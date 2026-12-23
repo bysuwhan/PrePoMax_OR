@@ -565,8 +565,8 @@ namespace PrePoMax
                     }
                     //
                     if (_settings.General.LastFileName != null)
-                        _form.SetTitle(Globals.ProgramName + "   " + _settings.General.LastFileName);
-                    else _form.SetTitle(Globals.ProgramName);
+                        _form.SetTitle(Globals.DisplayTitle + " - " + _settings.General.LastFileName);
+                    else _form.SetTitle(Globals.DisplayTitle);
                 }
             }
         }
@@ -941,7 +941,7 @@ namespace PrePoMax
         public void Clear()
         {
             _form.CloseAllForms();
-            _form.SetTitle(Globals.ProgramName);
+            _form.SetTitle(Globals.DisplayTitle);
             OpenedFileName = null;
             _savingFile = false;
             //

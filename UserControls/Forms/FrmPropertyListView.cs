@@ -142,6 +142,9 @@ namespace UserControls
             //
             bool result = base.PrepareForm(stepName, itemToEditName);
             //
+            // Preparation rebuilds the type list and locates the original English entries.
+            if (UiText.Enabled)
+                foreach (ListViewItem item in lvTypes.Items) item.Text = UiText.Get(item.Text);
             PreselectListViewItem(_preselectIndex);
             //
             return result;

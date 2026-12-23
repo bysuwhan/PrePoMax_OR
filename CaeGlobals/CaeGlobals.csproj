@@ -29,4 +29,7 @@
       <DependentUpon>StandardValueEditorUI.cs</DependentUpon>
     </EmbeddedResource>
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\ko.txt" LogicalName="CaeGlobals.Localization.ko" />
+  </ItemGroup>
 </Project>

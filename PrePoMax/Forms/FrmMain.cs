@@ -418,7 +418,7 @@ namespace PrePoMax
             //    this.Size = new Size(resolution.Width, resolution.Height);
             //    this.WindowState = FormWindowState.Maximized;
             //}
-            Text = Globals.ProgramName;
+            Text = Globals.DisplayTitle;
             //
             try
             {
@@ -444,6 +444,14 @@ namespace PrePoMax
                 _modelTree = new ModelTree();
                 // Controller
                 _controller = new Controller(this);
+                UiText.Initialize(_controller.Settings.General.Language, Globals.SystemUICulture);
+                UiTranslation.Apply(this);
+                tsslState.Text = UiText.Get(_stateText);
+                UiTranslation.Apply(_cmsViewport);
+                _modelTree.TranslateCaptions();
+                // The color selector matches the corresponding menu captions.
+                for (int i = 0; UiText.Enabled && i < tscbColorBy.Items.Count; i++)
+                    tscbColorBy.Items[i] = UiText.Get((string)tscbColorBy.Items[i]);
                 //
                 _modelTree.Name = "modelTree";
                 splitContainer1.Panel1.Controls.Add(this._modelTree);
@@ -1494,7 +1502,7 @@ namespace PrePoMax
                     throw new CaeException(error);
                 }
                 // Saving in progress
-                if (tsslState.Text != Globals.ReadyText)
+                if (_stateText != Globals.ReadyText)
                 {
                     if (!isUnattended)
                         response = MessageBoxes.ShowWarningQuestionOKCancel("There is a task running. Close anyway?");
@@ -3349,7 +3357,7 @@ namespace PrePoMax
                         ToolStripSeparator separator = new ToolStripSeparator();
                         tsmiOpenRecent.DropDownItems.Add(separator);
                     }
-                    menuItem = new ToolStripMenuItem("Clear Recent Files");
+                    menuItem = new ToolStripMenuItem(UiText.Get("Clear Recent Files"));
                     menuItem.Click += tsmiClearRecentFiles_Click;
                     tsmiOpenRecent.DropDownItems.Add(menuItem);
                 }
@@ -3539,23 +3547,23 @@ namespace PrePoMax
         {
             if (undo == null)
             {
-                tsmiUndo.Text = "Undo";
+                tsmiUndo.Text = UiText.Get("Undo");
                 tsmiUndo.Enabled = false;
             }
             else
             {
-                tsmiUndo.Text = "Undo - " + undo;
+                tsmiUndo.Text = UiText.Get("Undo") + " - " + undo;
                 tsmiUndo.Enabled = true;
             }
 
             if (redo == null)
             {
-                tsmiRedo.Text = "Redo";
+                tsmiRedo.Text = UiText.Get("Redo");
                 tsmiRedo.Enabled = false;
             }
             else
             {
-                tsmiRedo.Text = "Redo - " + redo;
+                tsmiRedo.Text = UiText.Get("Redo") + " - " + redo;
                 tsmiRedo.Enabled = true;
             }
         }
@@ -3924,11 +3932,11 @@ namespace PrePoMax
         // state only after the 300 ms it is delayed by
         private string GetPythonConsoleRefusal(string whatHappened)
         {
-            bool isAutomationCall = tsslState.Text == Globals.AutomationText;
+            bool isAutomationCall = _stateText == Globals.AutomationText;
             // Python would act on what the running operation is still changing - a file being opened, say
             if (!isAutomationCall && IsStateWorking() && !IsStateHeldByPython())
             {
-                return "PrePoMax is busy (" + tsslState.Text.TrimEnd('.') + "), so " + whatHappened + ". Wait for it " +
+                return "PrePoMax is busy (" + _stateText.TrimEnd('.') + "), so " + whatHappened + ". Wait for it " +
                        "to finish." + Environment.NewLine;
             }
             if (!isAutomationCall && !PythonEngineManager.IsExecuting) return null;
@@ -9475,7 +9483,7 @@ namespace PrePoMax
             // BatchRegenerationMode is not asked: it says this process was started for unattended work,
             // not that anything is running right now - a running regeneration shows in the state text
             // The state texts already end in an ellipsis, so nothing is added to them
-            if (tsslState.Text != Globals.ReadyText) return "PrePoMax is busy: " + tsslState.Text;
+            if (_stateText != Globals.ReadyText) return "PrePoMax is busy: " + _stateText;
             //
             Form openForm = GetOpenAutomationBlockingForm();
             string name = null;
@@ -9795,7 +9803,7 @@ namespace PrePoMax
         {
             _tsmiViewportUserViews.DropDownItems.Clear();
             //
-            ToolStripMenuItem saveUserView = new ToolStripMenuItem("Save Current View");
+            ToolStripMenuItem saveUserView = new ToolStripMenuItem(UiText.Get("Save Current View"));
             saveUserView.Click += tsmiSaveCurrentUserView_Click;
             _tsmiViewportUserViews.DropDownItems.Add(saveUserView);
             // The saved views are added to the main View menu as the model changes
@@ -9805,8 +9813,8 @@ namespace PrePoMax
         {
             UpdateViewportUserViews();
             _tsmiViewportCoorSys.Text = _controller.Settings.Widgets.CoorSysVisibility
-                ? "Hide Coordinate System"
-                : "Show Coordinate System";
+                ? UiText.Get("Hide Coordinate System")
+                : UiText.Get("Show Coordinate System");
             UpdateMirroredMenuItemsState(_cmsViewport.Items);
             //
             int x = Math.Max(0, Math.Min(vtkPoint.X, _vtk.Width - 1));
@@ -10309,7 +10317,7 @@ namespace PrePoMax
                 try
                 {                    
                     // Disable the form during regenerate - check that the state is ready
-                    if (tsslState.Text != Globals.RegeneratingText)
+                    if (_stateText != Globals.RegeneratingText)
                     {
                         // A session without a user cannot answer the model properties dialog, so what is
                         // undefined is set to the 3D model space and to no units
@@ -10378,7 +10386,7 @@ namespace PrePoMax
                 try
                 {
                     // Disable unit system selection during regenerate - check that the state is ready
-                    if (tsslState.Text != Globals.RegeneratingText)
+                    if (_stateText != Globals.RegeneratingText)
                     {
                         UnitSystemType unitSystemType = _controller.CurrentResult.UnitSystem.UnitSystemType;
                         //
@@ -10422,7 +10430,7 @@ namespace PrePoMax
         }
         public void UpdateUnitSystem(UnitSystem unitSystem)
         {
-            InvokeIfRequired(() => tsslUnitSystem.Text = "Unit system: " + unitSystem.UnitSystemType.GetDescription());
+            InvokeIfRequired(() => tsslUnitSystem.Text = UiText.Get("Unit system") + ": " + unitSystem.UnitSystemType.GetDescription());
             //
             SetScaleWidgetUnit(unitSystem);
         }
@@ -12324,7 +12332,7 @@ namespace PrePoMax
             else if (tsmiAnnotateMaterials.Checked) name = tsmiAnnotateMaterials.Text;
             else if (tsmiAnnotateSections.Checked) name = tsmiAnnotateSections.Text;
             else if (tsmiAnnotateSectionThicknesses.Checked) name = tsmiAnnotateSectionThicknesses.Text;
-            else name = Globals.ColorByNone;
+            else name = UiText.Get(Globals.ColorByNone);
             //
             if (tscbColorBy.SelectedItem != null && tscbColorBy.SelectedItem.ToString() == name) return;
             //
@@ -12908,11 +12916,13 @@ namespace PrePoMax
         #endregion  ################################################################################################################
 
         #region Status strip  ######################################################################################################
+        private string _stateText = Globals.ReadyText;
         public void SetState(string text, bool working)
         {
             InvokeIfRequired(() =>
             {
-                tsslState.Text = text;
+                _stateText = text;
+                tsslState.Text = UiText.Get(text);
                 // Progress
                 if (working) tspbProgress.Style = ProgressBarStyle.Marquee;
                 else tspbProgress.Style = ProgressBarStyle.Blocks;
@@ -12932,7 +12942,7 @@ namespace PrePoMax
         }
         public void SetStateReady(string currentText)
         {
-            if (tsslState.Text == currentText) // check that the same command is being canceled
+            if (_stateText == currentText) // check that the same command is being canceled
             {
                 SetState(Globals.ReadyText, false);
                 tsslCancel.Visible = false;
@@ -12940,7 +12950,7 @@ namespace PrePoMax
         }
         public bool SetStateWorking(string text, bool showCancelButton = false)
         {
-            if (tsslState.Text == Globals.ReadyText) // check that the state is ready
+            if (_stateText == Globals.ReadyText) // check that the state is ready
             {
                 SetState(text, true);
                 tsslCancel.Visible = showCancelButton;
@@ -12950,7 +12960,7 @@ namespace PrePoMax
         }
         private bool IsStateWorking()
         {
-            return tsslState.Text != Globals.ReadyText;
+            return _stateText != Globals.ReadyText;
         }
         // A long operation, or Python running anywhere - an agent call before its busy state shows, or a script of
         // the Python panel that let the window pump messages
@@ -12973,17 +12983,17 @@ namespace PrePoMax
         }
         public bool IsStateOpening()
         {
-            return tsslState.Text == Globals.OpeningText;
+            return _stateText == Globals.OpeningText;
         }
         public bool IsStateRegeneratingOrUndoing()
         {
-            return tsslState.Text == Globals.RegeneratingText || tsslState.Text == Globals.UndoingText;
+            return _stateText == Globals.RegeneratingText || _stateText == Globals.UndoingText;
         }
         // A script of the Python panel or an automation call holds the state for everything it does, so an
         // operation it starts itself is not another task
         private bool IsStateHeldByPython()
         {
-            return tsslState.Text == Globals.PythonScriptText || tsslState.Text == Globals.AutomationText;
+            return _stateText == Globals.PythonScriptText || _stateText == Globals.AutomationText;
         }
         //
         private void tsslCancel_MouseDown(object sender, MouseEventArgs e)

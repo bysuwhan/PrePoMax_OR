@@ -235,6 +235,7 @@ namespace PrePoMax
         {
             _controller.ClearSelectionHistoryAndCallSelectionChanged();
         }
+        private bool _expanded = true;
         private void btnMoreLess_Click(object sender, EventArgs e)
         {
             this.gbFEMesh.SuspendLayout();
@@ -243,9 +244,10 @@ namespace PrePoMax
             this.SuspendLayout();
             //
             Size size;
-            if (btnMoreLess.Text == "More")
+            if (!_expanded)
             {
-                btnMoreLess.Text = "Less";
+                _expanded = true;
+                btnMoreLess.Text = CaeGlobals.UiText.Get("Less");
                 size = _expandedSize;
                 //
                 Point locationAll = btnSelectAll.Location;
@@ -258,7 +260,8 @@ namespace PrePoMax
             }
             else
             {
-                btnMoreLess.Text = "More";
+                _expanded = false;
+                btnMoreLess.Text = CaeGlobals.UiText.Get("More");
                 size = new Size((int)Math.Round(207 * CurrentAutoScaleDimensions.Width / 7F),
                                 (int)Math.Round(325 * CurrentAutoScaleDimensions.Height / 15F));
                 //
@@ -417,7 +420,7 @@ namespace PrePoMax
             if (selectGeometry)
             {
                 // Hide mesh selection
-                if (btnMoreLess.Enabled && btnMoreLess.Text == "Less") btnMoreLess_Click(null, null);
+                if (btnMoreLess.Enabled && _expanded) btnMoreLess_Click(null, null);
                 //
                 if (forceInitialize)
                 {
@@ -446,7 +449,7 @@ namespace PrePoMax
             else
             {
                 // Show mesh selection
-                if (btnMoreLess.Enabled && btnMoreLess.Text == "More") btnMoreLess_Click(null, null);
+                if (btnMoreLess.Enabled && !_expanded) btnMoreLess_Click(null, null);
                 //
                 if (forceInitialize)
                 {
@@ -467,7 +470,7 @@ namespace PrePoMax
             {
                 bool selectGeometryByIds = rbSelectionByID.Checked;
                 SetGeometrySelection(true, selectGeometryByIds, forceInitialize);
-                if (btnMoreLess.Text == "Less") btnMoreLess_Click(null, null);
+                if (_expanded) btnMoreLess_Click(null, null);
                 btnMoreLess.Enabled = false;
             }
             else

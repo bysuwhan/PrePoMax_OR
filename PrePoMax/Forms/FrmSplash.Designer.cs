@@ -30,6 +30,8 @@
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(FrmSplash));
             this.labProgramName = new System.Windows.Forms.Label();
+            this.labBaseVersion = new System.Windows.Forms.Label();
+            this.llRepository = new System.Windows.Forms.LinkLabel();
             this.progressBar = new System.Windows.Forms.ProgressBar();
             this.panel1 = new System.Windows.Forms.Panel();
             this.llHomePage = new System.Windows.Forms.LinkLabel();
@@ -52,8 +54,26 @@
             this.labProgramName.Name = "labProgramName";
             this.labProgramName.Size = new System.Drawing.Size(547, 44);
             this.labProgramName.TabIndex = 0;
-            this.labProgramName.Text = "PrePoMax v0.0.0";
+            this.labProgramName.Text = "PrePoMax OR";
             this.labProgramName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // labBaseVersion
+            //
+            this.labBaseVersion.BackColor = System.Drawing.Color.Transparent;
+            this.labBaseVersion.Font = new System.Drawing.Font("Segoe UI", 11.25F);
+            this.labBaseVersion.Location = new System.Drawing.Point(46, 48);
+            this.labBaseVersion.Name = "labBaseVersion";
+            this.labBaseVersion.Size = new System.Drawing.Size(260, 24);
+            this.labBaseVersion.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // llRepository
+            //
+            this.llRepository.AutoSize = true;
+            this.llRepository.Font = new System.Drawing.Font("Segoe UI", 11.25F);
+            this.llRepository.Location = new System.Drawing.Point(12, 428);
+            this.llRepository.Name = "llRepository";
+            this.llRepository.TabIndex = 13;
+            this.llRepository.LinkClicked += this.llRepository_LinkClicked;
             // 
             // progressBar
             // 
@@ -89,7 +109,7 @@
             // llClose
             // 
             this.llClose.Font = new System.Drawing.Font("Segoe UI", 11.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(238)));
-            this.llClose.Location = new System.Drawing.Point(543, 399);
+            this.llClose.Location = new System.Drawing.Point(543, 428);
             this.llClose.Name = "llClose";
             this.llClose.Size = new System.Drawing.Size(45, 20);
             this.llClose.TabIndex = 5;
@@ -186,7 +206,9 @@
             this.BackgroundImage = global::PrePoMax.Properties.Resources.Splash_02;
             this.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
             this.CancelButton = this.llClose;
-            this.ClientSize = new System.Drawing.Size(600, 420);
+            this.ClientSize = new System.Drawing.Size(600, 458);
+            this.Controls.Add(this.labBaseVersion);
+            this.Controls.Add(this.llRepository);
             this.Controls.Add(this.llClose);
             this.Controls.Add(this.llCapgemini);
             this.Controls.Add(this.label1);
@@ -201,8 +223,8 @@
             this.Controls.Add(this.lHelp);
             this.DoubleBuffered = true;
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
-            this.MaximumSize = new System.Drawing.Size(600, 420);
-            this.MinimumSize = new System.Drawing.Size(600, 420);
+            this.MaximumSize = new System.Drawing.Size(600, 458);
+            this.MinimumSize = new System.Drawing.Size(600, 458);
             this.Name = "FrmSplash";
             this.ShowInTaskbar = false;
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
@@ -216,6 +238,8 @@
         #endregion
 
         private System.Windows.Forms.Label labProgramName;
+        private System.Windows.Forms.Label labBaseVersion;
+        private System.Windows.Forms.LinkLabel llRepository;
         private System.Windows.Forms.ProgressBar progressBar;
         private System.Windows.Forms.Panel panel1;
         private System.Windows.Forms.LinkLabel llHomePage;

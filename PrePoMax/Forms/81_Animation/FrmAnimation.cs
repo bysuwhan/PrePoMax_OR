@@ -105,17 +105,20 @@ namespace PrePoMax.Forms
         {
             Stop();
         }
+        private bool _expanded = true;
         private void btnMoreLess_Click(object sender, EventArgs e)
         {
             Size size;
-            if (btnMoreLess.Text == "More")
+            if (!_expanded)
             {
-                btnMoreLess.Text = "Less";
+                _expanded = true;
+                btnMoreLess.Text = CaeGlobals.UiText.Get("Less");
                 size = _expandedSize;
             }
             else
             {
-                btnMoreLess.Text = "More";
+                _expanded = false;
+                btnMoreLess.Text = CaeGlobals.UiText.Get("More");
                 size = new Size((int)Math.Round(320 * CurrentAutoScaleDimensions.Width / 7F),
                                 (int)Math.Round(118 * CurrentAutoScaleDimensions.Height / 15F));
             }

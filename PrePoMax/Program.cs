@@ -423,6 +423,7 @@ namespace PrePoMax
         private static void SetCultureAndLanguage()
         {
             Globals.SystemCulture = System.Globalization.CultureInfo.CurrentCulture;
+            Globals.SystemUICulture = System.Globalization.CultureInfo.CurrentUICulture;
             //
             System.Globalization.CultureInfo ci =
                 (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();

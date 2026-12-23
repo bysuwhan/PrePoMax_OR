@@ -4796,6 +4796,7 @@ F 10529.16 System.Int32 _numberOfSignificantDigits
 F 10529.17 #10555 _dateFormat
 F 10529.18 System.String _customDateFormat
 F 10529.19 #10556 _timeFormat
+F 10529.20 System.String _language
 T 10530 enum PrePoMax.BackgroundType
 E 10530.0 member White
 E 10530.1 member Solid

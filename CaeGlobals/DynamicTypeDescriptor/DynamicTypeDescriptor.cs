@@ -1569,12 +1569,12 @@ namespace DynamicTypeDescriptor
         //
         public void RenameBooleanPropertyToYesNo(string propertyName)
         {
-            RenameBooleanProperty(propertyName, "Yes", "No");
+            RenameBooleanProperty(propertyName, CaeGlobals.UiText.Get("Yes"), CaeGlobals.UiText.Get("No"));
         }
         //
         public void RenameBooleanPropertyToOnOff(string propertyName)
         {
-            RenameBooleanProperty(propertyName, "On", "Off");
+            RenameBooleanProperty(propertyName, CaeGlobals.UiText.Get("On"), CaeGlobals.UiText.Get("Off"));
         }
         public void RenameBooleanProperty(string propertyName, string trueName, string falseName)
         {
@@ -2010,7 +2010,7 @@ namespace DynamicTypeDescriptor
                 DisplayNameAttribute attr = (DisplayNameAttribute)m_Attributes.FirstOrDefault(a => a is DisplayNameAttribute);
                 if (attr != null)
                 {
-                    return attr.DisplayName;
+                    return CaeGlobals.UiText.Get(attr.DisplayName);
                 }
                 return base.DisplayName;
             }
@@ -2051,7 +2051,7 @@ namespace DynamicTypeDescriptor
                     sResult = base.Category;
                 }
                 //return sResult.PadLeft(base.Category.Length + m_TabAppendCount, '\t');
-                return sResult.PadLeft(base.Category.Length + m_TabAppendCount, '\u200B');
+                return new string('\u200B', m_TabAppendCount) + CaeGlobals.UiText.Get(sResult);
             }
         }
         public void SetCategory(string category)

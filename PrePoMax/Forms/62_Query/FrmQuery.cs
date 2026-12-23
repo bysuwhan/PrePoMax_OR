@@ -42,6 +42,11 @@ namespace PrePoMax.Forms
         public FrmQuery()
         {
             InitializeComponent();
+            foreach (ListViewItem item in lvQueries.Items)
+            {
+                item.Name = item.Text;
+                item.Text = UiText.Get(item.Name);
+            }
             _numOfNodesToSelect = -1;
         }
 
@@ -63,7 +68,7 @@ namespace PrePoMax.Forms
                     UpdateQueryNumberFormat();
                     double[] boundingBox = null;
                     double[] centerOfMass = null;
-                    switch (lvQueries.SelectedItem.Text)
+                    switch (lvQueries.SelectedItem.Name)
                     {
                         case "Vertex/Node":
                             _controller.SelectBy = vtkSelectBy.Node;
@@ -694,8 +699,8 @@ namespace PrePoMax.Forms
         {
             if (Form_WriteDataToOutput != null)
             {
-                if (lvQueries.SelectedItem.Text == "Angle") ComputeAngle(nodeId1, nodeId2, nodeId3);
-                else if (lvQueries.SelectedItem.Text == "Circle") ComputeCircle(nodeId1, nodeId2, nodeId3);
+                if (lvQueries.SelectedItem.Name == "Angle") ComputeAngle(nodeId1, nodeId2, nodeId3);
+                else if (lvQueries.SelectedItem.Name == "Circle") ComputeCircle(nodeId1, nodeId2, nodeId3);
             }
         }
         //

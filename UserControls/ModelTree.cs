@@ -618,6 +618,25 @@ namespace UserControls
         {
             GeometryMeshResultsEvent?.Invoke(GetViewType());
         }
+        // Called once before any user data is added. Node.Name remains the lookup key.
+        public void TranslateCaptions()
+        {
+            if (!UiText.Enabled) return;
+            UiTranslation.Apply(this);
+            UiTranslation.Apply(cmsTree);
+            foreach (var tree in new[] { cltvGeometry, cltvModel, cltvResults })
+                TranslateCategories(tree.Nodes);
+        }
+        private static void TranslateCategories(TreeNodeCollection nodes)
+        {
+            foreach (TreeNode node in nodes)
+            {
+                node.Text = UiText.Get(node.Text);
+                node.ToolTipText = UiText.Get(node.ToolTipText);
+                TranslateCategories(node.Nodes);
+            }
+        }
+
         public void SetGeometryTab()
         {
             tcGeometryModelResults.SelectedIndexChanged -= tcGeometryModelResults_SelectedIndexChanged;
@@ -3738,27 +3757,27 @@ namespace UserControls
             SetNumberOfUserKeywords(0);
             SetNumberOfModifiedKeywords(0);
             // Geometry
-            _geomParts.Text = _geomPartsName;
-            _meshSetupItems.Text = _meshSetupItemsName;
+            _geomParts.Text = UiText.Get(_geomPartsName);
+            _meshSetupItems.Text = UiText.Get(_meshSetupItemsName);
             // Model
-            _modelParts.Text = _modelPartsName;
-            _modelNodeSets.Text = _modelNodeSetsName;
-            _modelElementSets.Text = _modelElementSetsName;
-            _modelSurfaces.Text = _modelSurfacesName;
-            _modelFeatures.Text = _modelFeaturesName;
-            _modelReferencePoints.Text = _modelReferencePointsName;
-            _modelCoordinateSystems.Text = _modelCoordinateSystemsName;
-            _materials.Text = _materialsName;
-            _sections.Text = _sectionsName;
-            _materialOrientations.Text = _materialOrientationsName;
-            _constraints.Text = _constraintsName;
-            _surfaceInteractions.Text = _surfaceInteractionsName;
-            _contactPairs.Text = _contactPairsName;
-            _distributions.Text = _distributionsName;
-            _amplitudes.Text = _amplitudesName;
-            _initialConditions.Text = _initialConditionsName;
-            _steps.Text = _stepsName;
-            _analyses.Text = _analysesName;
+            _modelParts.Text = UiText.Get(_modelPartsName);
+            _modelNodeSets.Text = UiText.Get(_modelNodeSetsName);
+            _modelElementSets.Text = UiText.Get(_modelElementSetsName);
+            _modelSurfaces.Text = UiText.Get(_modelSurfacesName);
+            _modelFeatures.Text = UiText.Get(_modelFeaturesName);
+            _modelReferencePoints.Text = UiText.Get(_modelReferencePointsName);
+            _modelCoordinateSystems.Text = UiText.Get(_modelCoordinateSystemsName);
+            _materials.Text = UiText.Get(_materialsName);
+            _sections.Text = UiText.Get(_sectionsName);
+            _materialOrientations.Text = UiText.Get(_materialOrientationsName);
+            _constraints.Text = UiText.Get(_constraintsName);
+            _surfaceInteractions.Text = UiText.Get(_surfaceInteractionsName);
+            _contactPairs.Text = UiText.Get(_contactPairsName);
+            _distributions.Text = UiText.Get(_distributionsName);
+            _amplitudes.Text = UiText.Get(_amplitudesName);
+            _initialConditions.Text = UiText.Get(_initialConditionsName);
+            _steps.Text = UiText.Get(_stepsName);
+            _analyses.Text = UiText.Get(_analysesName);
             //
             // Fill trees
             //
@@ -3832,15 +3851,15 @@ namespace UserControls
             _resultFieldOutputs.Nodes.Clear();
             _resultHistoryOutputs.Nodes.Clear();
             //
-            _resultParts.Text = _resultPartsName;
-            _resultNodeSets.Text = _resultNodeSetsName;
-            _resultElementSets.Text = _resultElementSetsName;
-            _resultSurfaces.Text = _resultSurfacesName;
-            _resultFeatures.Text = _resultFeaturesName;
-            _resultReferencePoints.Text = _resultReferencePointsName;
-            _resultCoordinateSystems.Text = _resultCoordinateSystemsName;
-            _resultFieldOutputs.Text = _resultFieldOutputsName;
-            _resultHistoryOutputs.Text = _resultHistoryOutputsName;
+            _resultParts.Text = UiText.Get(_resultPartsName);
+            _resultNodeSets.Text = UiText.Get(_resultNodeSetsName);
+            _resultElementSets.Text = UiText.Get(_resultElementSetsName);
+            _resultSurfaces.Text = UiText.Get(_resultSurfacesName);
+            _resultFeatures.Text = UiText.Get(_resultFeaturesName);
+            _resultReferencePoints.Text = UiText.Get(_resultReferencePointsName);
+            _resultCoordinateSystems.Text = UiText.Get(_resultCoordinateSystemsName);
+            _resultFieldOutputs.Text = UiText.Get(_resultFieldOutputsName);
+            _resultHistoryOutputs.Text = UiText.Get(_resultHistoryOutputsName);
             // Fill the tree
             cltvResults.Nodes.Add(_resultModel);
             _resultModel.Nodes.Add(_resultMesh);
@@ -4765,7 +4784,7 @@ namespace UserControls
                 //
                 if (TryGetOrderedDictionaryContext(parent, out OrderedDictionaryTreeContext context))
                 {
-                    context.RootNode.Text = context.RootNode.Name;
+                    context.RootNode.Text = UiText.Get(context.RootNode.Name);
                     int itemCount = CountOrderedDictionaryItemNodes(context.RootNode);
                     if (itemCount > 0) context.RootNode.Text += " (" + itemCount + ")";
                 }
@@ -4777,7 +4796,7 @@ namespace UserControls
                 else if (parent.Tag is CompoundGeometryPart compoundPart) parent.Text = GetItemNodeText(compoundPart);
                 else
                 {
-                    parent.Text = parent.Name;
+                    parent.Text = parent.Tag == null ? UiText.Get(parent.Name) : parent.Name;
                     if (parent.Nodes.Count > 0) parent.Text += " (" + parent.Nodes.Count + ")";
                 }
             }
@@ -4830,8 +4849,8 @@ namespace UserControls
             }
             //
             int itemCount = CountOrderedDictionaryItemNodes(node);
-            if (countNodes && itemCount > 0) node.Text = initialNodeName + " (" + itemCount.ToString() + ")";
-            else node.Text = initialNodeName;
+            if (countNodes && itemCount > 0) node.Text = UiText.Get(initialNodeName) + " (" + itemCount.ToString() + ")";
+            else node.Text = UiText.Get(initialNodeName);
         }
         private void AddOrderedDictionaryLayoutNodes<TKey, TVal>(
             TreeNode parentNode, IEnumerable<OrderedDictionaryItemNode<string>> layoutNodes,
@@ -4941,7 +4960,7 @@ namespace UserControls
         }
         private void UpdateItemCountText(TreeNode parent)
         {
-            parent.Text = parent.Name;
+            parent.Text = parent.Tag == null ? UiText.Get(parent.Name) : parent.Name;
             int parentItemCount = _orderedDictionaryContexts.ContainsKey(parent)
                 ? CountOrderedDictionaryItemNodes(parent)
                 : parent.Nodes.Count;
@@ -4971,8 +4990,8 @@ namespace UserControls
         {
             foreach (var step in steps) AddStep(step);
             //
-            if (_steps.Nodes.Count > 0) _steps.Text = _stepsName + " (" + _steps.Nodes.Count.ToString() + ")";
-            else _steps.Text = _stepsName;
+            if (_steps.Nodes.Count > 0) _steps.Text = UiText.Get(_stepsName) + " (" + _steps.Nodes.Count.ToString() + ")";
+            else _steps.Text = UiText.Get(_stepsName);
             //
             _steps.Expand();
         }
@@ -5327,7 +5346,7 @@ namespace UserControls
             _resultFieldOutputs.Expand();
             //
             int n = _resultFieldOutputs.Nodes.Count;
-            if (n > 0) _resultFieldOutputs.Text = _resultFieldOutputsName + " (" + n + ")";
+            if (n > 0) _resultFieldOutputs.Text = UiText.Get(_resultFieldOutputsName) + " (" + n + ")";
             // Add result field outputs
             foreach (var resultFieldOutput in resultFieldOutputs)
             {
@@ -5416,7 +5435,7 @@ namespace UserControls
             _resultHistoryOutputs.Expand();
             //
             int n = _resultHistoryOutputs.Nodes.Count;
-            if (n > 0) _resultHistoryOutputs.Text = _resultHistoryOutputsName + " (" + n + ")";
+            if (n > 0) _resultHistoryOutputs.Text = UiText.Get(_resultHistoryOutputsName) + " (" + n + ")";
             // Add result history outputs
             TreeNode node;
             foreach (var resultHistoryOutput in resultHistoryOutputs)
@@ -5719,7 +5738,7 @@ namespace UserControls
         }
         private void UpdateNumberOfKeywords()
         {
-            _model.Text = _modelName;
+            _model.Text = UiText.Get(_modelName);
             List<string> counts = new List<string>();
             if (_numOfUserKeywords > 0) counts.Add("User Keywords: " + _numOfUserKeywords);
             if (_numOfModifiedKeywords > 0) counts.Add("Modified Keywords: " + _numOfModifiedKeywords);

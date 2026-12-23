@@ -110,7 +110,7 @@ namespace PrePoMax.Forms
             {
                 propertyGrid.SelectedObject = lvSettings.SelectedItems[0].Tag;
                 //
-                _previousSettings = lvSettings.SelectedItems[0].Text;
+                _previousSettings = lvSettings.SelectedItems[0].Name;
                 //
                 lvSettings.Focus();
             }
@@ -237,7 +237,7 @@ namespace PrePoMax.Forms
                 ListViewItem lvi;
                 foreach (var entry in _viewSettings)
                 {
-                    lvi = lvSettings.Items.Add(entry.Key);
+                    lvi = lvSettings.Items.Add(entry.Key, UiText.Get(entry.Key), -1);
                     lvi.Tag = entry.Value;
                 }
             }
@@ -246,7 +246,7 @@ namespace PrePoMax.Forms
             {
                 foreach (ListViewItem item in lvSettings.Items)
                 {
-                    if (item.Text == _previousSettings)
+                    if (item.Name == _previousSettings)
                     {
                         item.Selected = true;
                         break;

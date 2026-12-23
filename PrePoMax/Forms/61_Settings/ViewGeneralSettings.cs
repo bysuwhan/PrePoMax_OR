@@ -42,6 +42,16 @@ namespace PrePoMax.Settings
 
 
         // Properties                                                                                                               
+        [Category("Interface")]
+        [OrderedDisplayName(0, 1, "Language")]
+        [Description("Restart PrePoMax to apply the language change. / 언어 변경은 PrePoMax를 다시 시작하면 적용됩니다.")]
+        [Id(1, 6)]
+        public string Language
+        {
+            get { return UiText.Get(_generalSettings.Language); }
+            set { _generalSettings.Language = value == UiText.Get(UiText.SystemLanguage) ? UiText.SystemLanguage : value; }
+        }
+
         [Category("Files")]
         [OrderedDisplayName(0, 10, "Open last file")]
         [Description("When the program starts open the last file Saved/Opened.")]
@@ -193,6 +203,7 @@ namespace PrePoMax.Settings
             _generalSettings = generalSettings;
             //
             _dctd = ProviderInstaller.Install(this);
+            _dctd.PopulateProperty(nameof(Language), new[] { UiText.Get(UiText.SystemLanguage), UiText.English, UiText.Korean });
             // Now lets display Yes/No instead of True/False
             _dctd.RenameBooleanPropertyToYesNo(nameof(OpenLastFile));
             _dctd.RenameBooleanPropertyToYesNo(nameof(SaveResultsInPmx));

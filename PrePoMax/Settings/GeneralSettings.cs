@@ -77,6 +77,7 @@ namespace PrePoMax
     public class GeneralSettings : ISettings
     {
         // Variables                                                                                                                
+        [PmxKey(20)] private string _language;
         [PmxKey(0)] private bool _openLastFile;
         [PmxKey(1)] private string _lastFileName;
         [PmxKey(2)] private bool _saveResultsInPmx;
@@ -103,6 +104,11 @@ namespace PrePoMax
 
 
         // Properties                                                                                                               
+        public string Language
+        {
+            get { return _language ?? UiText.SystemLanguage; }
+            set { _language = value; }
+        }
         public bool OpenLastFile { get { return _openLastFile; } set { _openLastFile = value; } }
         public string LastFileName { get { return _lastFileName; } set { _lastFileName = value; } }
         public bool SaveResultsInPmx { get { return _saveResultsInPmx; } set { _saveResultsInPmx = value; } }
@@ -160,6 +166,7 @@ namespace PrePoMax
         }
         public void Reset()
         {
+            _language = UiText.SystemLanguage;
             _openLastFile = false;
             _lastFileName = null;
             _saveResultsInPmx = true;

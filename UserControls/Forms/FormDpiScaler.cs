@@ -31,6 +31,10 @@ namespace UserControls
                 _attachedForms.Add(form, null);
                 form.DpiChanged += Form_DpiChanged;
                 form.Load += Form_Load;
+                form.VisibleChanged += (_, _) =>
+                {
+                    if (form.Visible) UiTranslation.Apply(form);
+                };
             }
             SetContainerBounds(form);
         }

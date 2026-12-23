@@ -269,3 +269,5 @@ CLAUDE.md
 .claude/
 /Dev/
 /CaeMesh/Meshing/Gmsh/Sweep/Roadmap.md
+
+/ref/*

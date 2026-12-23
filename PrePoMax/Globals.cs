@@ -24,13 +24,20 @@ namespace PrePoMax
         public static string HomePage = "https://prepomax.fs.um.si/";
         public static string ReleaseCandidate = "";
         //
-        public static string ProgramName
+        public const string ForkRepository = "https://github.com/bysuwhan/PrePoMax_OR";
+        public const string ForkVersion = "0.1.0";
+        public const string ForkTitle = "PrePoMax OR v" + ForkVersion;
+        public static string BaseTitle => "(PrePoMax " + UpstreamVersion + ")";
+        public static string DisplayTitle => ForkTitle + " " + BaseTitle;
+
+        // Keep the original identifier for PMX files and version comparisons.
+        public static string ProgramName => "PrePoMax v" + UpstreamVersion;
+        private static string UpstreamVersion
         {
             get
             {
-                string name = "PrePoMax";
                 Version appVersion = Assembly.GetExecutingAssembly().GetName().Version;
-                name += " v" + appVersion.Major + "." + appVersion.Minor + "." + appVersion.Build;
+                string name = appVersion.ToString(3);
                 if (ReleaseCandidate != null && ReleaseCandidate.Length > 0) name += " " + ReleaseCandidate;
                 else if (appVersion.Build != 0) name += " dev";
                 return name;
@@ -101,6 +108,7 @@ namespace PrePoMax
         public static string UnitSystemSettingsName = "Unit System";
         // The regional culture of the user, taken before the program switches every thread to the invariant culture
         public static CultureInfo SystemCulture = CultureInfo.InvariantCulture;
+        public static CultureInfo SystemUICulture = CultureInfo.InvariantCulture;
         public static string DateTimeFormat = "yyyy-MM-dd HH:mm:ss";
         public static IFormatProvider DateTimeFormatProvider = CultureInfo.InvariantCulture;
         public static string AutomationSettingsName = "Automation";

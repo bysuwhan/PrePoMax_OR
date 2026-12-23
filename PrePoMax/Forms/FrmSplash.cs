@@ -23,7 +23,7 @@ namespace PrePoMax.Forms
     public partial class FrmSplash : Form
     {
         private Size _collapsedSize = new Size(600, 280);
-        private Size _expandedSize = new Size(600, 420);
+        private Size _expandedSize = new Size(600, 458);
         private bool _topMostWhileApplicationIsInForeground;
         private volatile bool _closeRequested;
         //
@@ -78,7 +78,10 @@ namespace PrePoMax.Forms
             InitializeComponent();
             //
             ShowHelp = false;
-            labProgramName.Text = Globals.ProgramName;
+            Text = Globals.DisplayTitle;
+            labProgramName.Text = Globals.ForkTitle;
+            labBaseVersion.Text = Globals.BaseTitle;
+            llRepository.Text = Globals.ForkRepository;
             // Select the image
             Random rand = new Random(DateTime.Now.Millisecond);
             int splashId = rand.Next(2) + 1;
@@ -121,6 +124,7 @@ namespace PrePoMax.Forms
             set
             {
                 llHomePage.Visible = value;
+                llRepository.Visible = value;
                 llClose.Visible = value;
                 //progressBar.Visible = !value;
                 if (value) progressBar.Style = ProgressBarStyle.Continuous;
@@ -147,6 +151,13 @@ namespace PrePoMax.Forms
         private void llClose_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
             this.Close();
+        }
+        private void llRepository_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Globals.ForkRepository)
+            {
+                UseShellExecute = true
+            });
         }
         private void llHomePage_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
