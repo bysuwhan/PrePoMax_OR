@@ -37,6 +37,7 @@ namespace PrePoMax.Python
         }
         public string GetSolverExecutable(FEMSolverEnum femSolver)
         {
+            if (femSolver == FEMSolverEnum.OpenRadioss) return _controller.Settings.Solver.RadiossExe;
             if (femSolver == FEMSolverEnum.Abaqus) return _controller.Settings.Solver.AbaqusExe;
             else if (femSolver == FEMSolverEnum.FEMaster) return _controller.Settings.Solver.FEMasterExe;
             else return _controller.Settings.Solver.CalculixExe;
@@ -86,6 +87,10 @@ namespace PrePoMax.Python
         // question of the Ask setting is decided before the open is recorded: where nobody can answer it - an
         // automation call, an unattended run - it is answered yes, as an unattended run answers it, rather than
         // refused after the open. Where a user can, the user is asked, as the Results action asks
+        public void ExportRad(string prefix, AnalysisJob job)
+        {
+            FileInOut.Output.RadiossFileWriter.Write(prefix, _controller.Model, job.Radioss);
+        }
         public void OpenResults(string jobName)
         {
             bool runsPostprocessing = _controller.Form != null && !_controller.IsCommandRecordingSuppressed &&

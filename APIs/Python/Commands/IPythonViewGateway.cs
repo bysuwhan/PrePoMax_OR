@@ -17,6 +17,9 @@ namespace APIs.Python
     // enumerations belong to the application and the API may not reference it.
     public interface IPythonViewGateway
     {
+        bool GetInvertZoom();
+        bool GetShiftZoom();
+        void SetNavigation(bool? invertZoom, bool? shiftZoom);
         string GetCurrentView();
         void SetCurrentView(string view);
         //

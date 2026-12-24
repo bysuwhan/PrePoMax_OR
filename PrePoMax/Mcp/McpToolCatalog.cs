@@ -239,7 +239,7 @@ namespace PrePoMax.Mcp
             tools.Add(new McpTool("run_job", "Run an analysis",
                 "Writes the solver input file and starts the analysis, without waiting for it, and returns the " +
                 "status it started with. The solver runs while the user keeps working; no monitor is opened " +
-                "for it. Poll get_job for the status, and open the results with run_python when it reports OK. " +
+                "for it. Poll get_job for the status. For OpenRadioss read the files in radioss_directory. " +
                 "If the user opens the monitor of the analysis, it is a dialog like any other: every tool but " +
                 "get_status, get_call, cancel_call, get_guide and list_sessions is refused as busy until it is " +
                 "closed.",
@@ -249,7 +249,8 @@ namespace PrePoMax.Mcp
                 "Reports the status of an analysis - None, InQueue, Running, OK, Killed, TimedOut, Failed or " +
                 "FailedWithResults - and is_up_to_date, which is false when the results file was modified after the " +
                 "run or the analysis has not finished one; it does not say whether the model changed since. On " +
-                "request it also returns everything the solver wrote to its output.",
+                "request it also returns everything the solver wrote to its output. Includes fem_solver " +
+                "and the OpenRadioss run folder (radioss_directory).",
                 SessionSchema("\"name\": {\"type\": \"string\", \"description\": " +
                               "\"The name of the analysis.\"}, " +
                               "\"include_output\": {\"type\": \"boolean\", \"description\": " +
@@ -444,6 +445,9 @@ namespace PrePoMax.Mcp
                 bool includeOutput = JsonReader.GetBool(arguments, "include_output", false);
                 string job = "pmx.jobs[" + Quote(jobName) + "]";
                 string expression = "{'status': " + job + ".status, 'is_up_to_date': " + job + ".is_up_to_date" +
+                                    ", 'fem_solver': " + job + ".fem_solver" +
+                                    ", 'radioss_directory': " + job + ".radioss_directory if " + job +
+                                    ".fem_solver == 'OpenRadioss' else None" +
                                     (includeOutput ? ", 'output': " + job + ".get_output()" : "") + "}";
                 Dictionary<string, object> parameters = new Dictionary<string, object>();
                 parameters.Add("expression", expression);

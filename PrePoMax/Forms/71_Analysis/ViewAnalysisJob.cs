@@ -46,6 +46,7 @@ namespace PrePoMax.Forms
         [OrderedDisplayName(1, 10, "FEM solver")]
         [DescriptionAttribute("FEM solver to be used for analysis.")]
         [Id(2, 1)]
+        [RefreshProperties(RefreshProperties.All)]
         public FEMSolverEnum FEMSolver
         {
             get { return _job.FEMSolver; }
@@ -89,7 +90,120 @@ namespace PrePoMax.Forms
         public bool CompatibilityMode { get { return _job.CompatibilityMode; } set { _job.CompatibilityMode = value; } }
 
 
-        // Constructor                                                                                                              
+        // OpenRadioss
+        [Category("OpenRadioss"), Id(1, 3)]
+        [OrderedDisplayName(0, 20, "CPU threads")]
+        public int Threads
+        {
+            get { return _job.NumCPUs; }
+            set { _job.NumCPUs = Math.Max(1, value); _job.NumCPUsOverridden = true; }
+        }
+
+        [Category("OpenRadioss"), Id(2, 3)]
+        [OrderedDisplayName(1, 20, "RTCL material")]
+        [Description("Leave blank to disable RTCL. Select a plastic material to enable it.")]
+        public string FailureMaterial
+        {
+            get { return _job.Radioss.FailureMaterial; }
+            set { _job.Radioss.FailureMaterial = value; }
+        }
+
+        [Category("OpenRadioss"), Id(3, 3)]
+        [OrderedDisplayName(2, 20, "EPScal")]
+        public double EpsCal
+        {
+            get { return _job.Radioss.EpsCal; }
+            set { _job.Radioss.EpsCal = value; }
+        }
+
+        [Category("OpenRadioss"), Id(4, 3)]
+        [OrderedDisplayName(3, 20, "TYPE24 Idel")]
+        public int Idel
+        {
+            get { return _job.Radioss.Idel; }
+            set { _job.Radioss.Idel = value; }
+        }
+
+        [Category("OpenRadioss"), Id(5, 3)]
+        [OrderedDisplayName(4, 20, "Mass scaling time step (0 disables)")]
+        [Description("A positive value enables mass scaling. Check the added mass after running.")]
+        public double TargetStep
+        {
+            get { return _job.Radioss.TargetStep; }
+            set { _job.Radioss.TargetStep = value; }
+        }
+
+        [Category("OpenRadioss"), Id(6, 3)]
+        [OrderedDisplayName(5, 20, "Time step scale factor")]
+        public double StepFactor
+        {
+            get { return _job.Radioss.StepFactor; }
+            set { _job.Radioss.StepFactor = value; }
+        }
+
+        [Category("OpenRadioss"), Id(8, 3)]
+        [OrderedDisplayName(7, 20, "Element deletion time")]
+        public bool DeletionTime
+        {
+            get { return _job.Radioss.DeletionTime; }
+            set { _job.Radioss.DeletionTime = value; }
+        }
+
+        [Category("OpenRadioss"), Id(9, 3)]
+        [OrderedDisplayName(8, 20, "Reaction rigid body")]
+        [Description("Leave blank to disable rigid body history output.")]
+        public string RigidBody
+        {
+            get { return _job.Radioss.RigidBody; }
+            set { _job.Radioss.RigidBody = value; }
+        }
+
+        [Category("OpenRadioss"), Id(10, 3)]
+        [OrderedDisplayName(9, 20, "Force and moment components")]
+        [Description("Select components separated by commas (FX, FY, FZ, MX, MY, MZ).")]
+        public string Components
+        {
+            get { return _job.Radioss.Components; }
+            set { _job.Radioss.Components = value; }
+        }
+
+        [Category("OpenRadioss"), Id(11, 3)]
+        [OrderedDisplayName(10, 20, "Rigid body history name")]
+        public string HistoryName
+        {
+            get { return _job.Radioss.HistoryName; }
+            set { _job.Radioss.HistoryName = value; }
+        }
+
+        [Category("OpenRadioss"), Id(12, 3)]
+        [OrderedDisplayName(11, 20, "History time interval")]
+        public double HistoryInterval
+        {
+            get { return _job.Radioss.HistoryInterval; }
+            set { _job.Radioss.HistoryInterval = value; }
+        }
+
+        public void SetRadiossChoices(string[] materials, string[] bodies)
+        {
+            _dctd.PopulateProperty(nameof(FailureMaterial), materials.Prepend("").ToArray());
+            _dctd.PopulateProperty(nameof(RigidBody), bodies.Prepend("").ToArray());
+            UpdateVisibility();
+        }
+
+        private void UpdateVisibility()
+        {
+            bool radioss = FEMSolver == FEMSolverEnum.OpenRadioss;
+            _dctd.GetProperty(nameof(Argument)).SetIsBrowsable(!radioss);
+            _dctd.GetProperty(nameof(CompatibilityMode)).SetIsBrowsable(!radioss);
+            foreach (var property in new[]
+            {
+                nameof(Threads), nameof(FailureMaterial), nameof(EpsCal), nameof(Idel),
+                nameof(TargetStep), nameof(StepFactor), nameof(DeletionTime),
+                nameof(RigidBody), nameof(Components), nameof(HistoryName), nameof(HistoryInterval)
+            })
+                _dctd.GetProperty(property).SetIsBrowsable(radioss);
+        }
+
         public ViewAnalysisJob(AnalysisJob job)
         {
             _job = job;
@@ -97,6 +211,7 @@ namespace PrePoMax.Forms
             _dctd = ProviderInstaller.Install(this);
             //
             _dctd.RenameBooleanPropertyToOnOff(nameof(CompatibilityMode));
+            _dctd.RenameBooleanPropertyToOnOff(nameof(DeletionTime));
         }
 
 
@@ -125,6 +240,7 @@ namespace PrePoMax.Forms
             string[] settings = _solverSettings[_job.FEMSolver];
             _job.Executable = settings[0];
             _job.WorkDirectory = settings[1];
+            UpdateVisibility();
         }
     }
 }

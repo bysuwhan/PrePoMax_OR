@@ -30,20 +30,34 @@ namespace APIs.Python
 
         // Methods
         [PythonAPI("Adds an analysis using command history. The solver executable and the work directory " +
-                   "come from the application settings unless they are given; a given one must be a valid path.",
+                   "come from the application settings unless they are given. For OpenRadioss use " +
+                   "fem_solver='OpenRadioss'. Set output timing on the dynamic step. The job properties " +
+                   "describe each OpenRadioss option.",
                    Arguments = "name: str, fem_solver: str = None, executable: str = None, " +
                                "argument: str = None, work_directory: str = None, " +
                                "compatibility_mode: bool = None, number_of_cpus: int = None, " +
-                               "environment_variables: list[EnvironmentVariable] = None", Returns = "Job",
+                               "environment_variables: list[EnvironmentVariable] = None, " +
+                               "failure_material: str = None, epscal: float = None, " +
+                               "idel: int = None, target_step: float = None, " +
+                               "step_factor: float = None, rigid_body: str = None, " +
+                               "components: str = None, history_name: str = None, " +
+                               "history_interval: float = None, deletion_time: bool = None", Returns = "Job",
                    Example = "job = pmx.jobs.add('Job-1')")]
         public JobAPI add(object name, object fem_solver = null, object executable = null,
                           object argument = null, object work_directory = null,
-                          object compatibility_mode = null, object number_of_cpus = null, object environment_variables = null)
+                          object compatibility_mode = null, object number_of_cpus = null, object environment_variables = null,
+                              object failure_material = null, object epscal = null,
+                              object idel = null, object target_step = null,
+                              object step_factor = null, object rigid_body = null,
+                              object components = null, object history_name = null,
+                              object history_interval = null, object deletion_time = null)
         {
             string nameText = PythonValueConverter.ToText(name, "name", false);
             _service.ValidateName(nameText, null);
             AnalysisJob job = _service.Build(nameText, fem_solver, executable, argument, work_directory,
                                              compatibility_mode, number_of_cpus, environment_variables);
+            JobService.ApplyRadioss(job, failure_material, epscal, idel, target_step, step_factor,
+                                     rigid_body, components, history_name, history_interval, deletion_time);
             _service.Add(job);
             //
             return this[nameText];
@@ -61,7 +75,12 @@ namespace APIs.Python
                               object executable = null, object argument = null, object work_directory = null,
                               object compatibility_mode = null, object number_of_cpus = null, object environment_variables = null,
                               object inherit_executable = null, object inherit_work_directory = null,
-                              object inherit_number_of_cpus = null, object inherit_environment_variables = null)
+                              object inherit_number_of_cpus = null, object inherit_environment_variables = null,
+                              object failure_material = null, object epscal = null,
+                              object idel = null, object target_step = null,
+                              object step_factor = null, object rigid_body = null,
+                              object components = null, object history_name = null,
+                              object history_interval = null, object deletion_time = null)
         {
             string oldName = PythonValueConverter.ToText(old_name, "old_name", false);
             string nameText = PythonValueConverter.ToText(name, "name", true);
@@ -70,6 +89,8 @@ namespace APIs.Python
                                                         environment_variables, inherit_executable,
                                                         inherit_work_directory, inherit_number_of_cpus,
                                                         inherit_environment_variables);
+            JobService.ApplyRadioss(job, failure_material, epscal, idel, target_step, step_factor,
+                                     rigid_body, components, history_name, history_interval, deletion_time);
             _service.Replace(oldName, job);
             return this[job.Name];
         }

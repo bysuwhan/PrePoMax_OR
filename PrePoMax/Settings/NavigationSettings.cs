@@ -53,6 +53,7 @@ namespace PrePoMax
         [PmxKey(6)] private bool _invertY;
         [PmxKey(7)] private bool _invertZoom;
         [PmxKey(8)] private bool _smoothZoom;
+        [PmxKey(9)] private bool _shiftZoom;
 
 
         // Properties                                                                                                               
@@ -79,6 +80,7 @@ namespace PrePoMax
         }
         public bool InvertX { get { return _invertX; } set { _invertX = value; } }
         public bool InvertY { get { return _invertY; } set { _invertY = value; } }
+        public bool ShiftZoom { get => _shiftZoom; set => _shiftZoom = value; }
         public bool InvertZoom { get { return _invertZoom; } set { _invertZoom = value; } }
         public bool SmoothZoom { get { return _smoothZoom; } set { _smoothZoom = value; } }
         //
@@ -110,6 +112,7 @@ namespace PrePoMax
             _invertX = false;
             _invertY = false;
             _invertZoom = false;
+            _shiftZoom = false;
             _smoothZoom = true;
         }
         private static double LimitSensitivity(double value)

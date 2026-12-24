@@ -31,6 +31,7 @@ namespace PrePoMax
         [PmxKey(7)] private bool _binaryResultsFile;
         [PmxKey(8)] private string _abaqusExe;
         [PmxKey(9)] private string _femasterExe;
+        [PmxKey(10)] private string _radiossExe;
         public static string NonEnglishDirectoryWarning = "The selected work directory path contains non-English characters. " +
                                                           "Some program features might not work as expected.";
 
@@ -85,6 +86,24 @@ namespace PrePoMax
             get { return Tools.GetGlobalPath(_abaqusExe); }
             set { _abaqusExe = SetExecutable(value, "Abaqus"); }
         }
+        public string RadiossExe
+        {
+            get
+            {
+                if (_radiossExe != null) return Tools.GetGlobalPath(_radiossExe);
+                string root = Environment.GetEnvironmentVariable("OPENRADIOSS_PATH");
+                if (!string.IsNullOrEmpty(root)) return Path.Combine(root, "exec", "starter_win64.exe");
+                foreach (var drive in DriveInfo.GetDrives())
+                {
+                    if (drive.DriveType != DriveType.Fixed) continue;
+                    var path = Path.Combine(drive.Name, "OpenRadioss", "exec", "starter_win64.exe");
+                    if (File.Exists(path)) return path;
+                }
+                return null;
+            }
+            set { _radiossExe = SetExecutable(value, "OpenRadioss"); }
+        }
+
         public string FEMasterExe
         {
             get { return Tools.GetGlobalPath(_femasterExe); }
@@ -115,6 +134,7 @@ namespace PrePoMax
             _binaryResultsFile = false;
             _abaqusExe = null;
             _femasterExe = null;
+            _radiossExe = null;
         }
         private static string SetExecutable(string value, string solverName)
         {

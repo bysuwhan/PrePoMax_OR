@@ -194,7 +194,7 @@ namespace vtkn
         rwi->Render();
     }
 
-    // The middle button turns the camera, with shift it pans and with ctrl it zooms (the trackball states)
+    // The trackball selects ROTATE, PAN (Shift) or SPIN (Ctrl) on button down.
     void InteractorStyle::OnMiddleButtonDown()
     {
         InteractionHappened();
@@ -321,11 +321,13 @@ namespace vtkn
                 InvokeEvent(vtkCommand::InteractionEvent, nullptr);
                 break;
             case VTKIS_PAN:
-                Pan();
+                if (ShiftZoom) Zoom();
+                else Pan();
                 InvokeEvent(vtkCommand::InteractionEvent, nullptr);
                 break;
             case VTKIS_SPIN:
-                Zoom();
+                if (ShiftZoom) Pan();
+                else Zoom();
                 InvokeEvent(vtkCommand::InteractionEvent, nullptr);
                 break;
             default:
@@ -518,7 +520,7 @@ namespace vtkn
         if (render) rwi->Render();
     }
 
-    // Zoom on mouse move with ctrl and the middle button: the slow zoom
+    // Slow zoom with a modified middle drag
     void InteractorStyle::Zoom()
     {
         Owner->Widgets.ClearHighlights();

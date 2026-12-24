@@ -43,11 +43,12 @@ namespace CaeJob
     {
         Calculix,
         Abaqus,
-        FEMaster
+        FEMaster,
+        OpenRadioss
     }
     //
     [PmxType(6002)]
-    public class AnalysisJob : NamedClass
+    public partial class AnalysisJob : NamedClass
     {
         // Variables                                                                                                                        
         [PmxKey(0)] protected string _workDirectory;                                // ISerializable
@@ -127,6 +128,7 @@ namespace CaeJob
         {
             get
             {
+                if (_femSolver == FEMSolverEnum.OpenRadioss) return Path.Combine(RadiossDirectory, Name + (_onlyCheckModel ? "_0000.out" : "_0001.out"));
                 if (_femSolver == FEMSolverEnum.Calculix) return Path.Combine(WorkDirectory, _name + ".frd");
                 else if (_femSolver == FEMSolverEnum.Abaqus) return Path.Combine(WorkDirectory, _name + ".odb");
                 else if (_femSolver == FEMSolverEnum.FEMaster) return Path.Combine(WorkDirectory, _name + ".frd");
@@ -314,7 +316,7 @@ namespace CaeJob
             _tag = null;
             _jobStatus = JobStatus.None;
             //
-            _inputFileName = Path.Combine(_workDirectory, _name + ".inp");  // must be first for the timer to work
+            _inputFileName = _femSolver == FEMSolverEnum.OpenRadioss ? Path.Combine(RadiossDirectory, Name + "_0000.rad") : Path.Combine(_workDirectory, _name + ".inp");  // must be first for the timer to work
             //
             _numOfRunSteps = numOfRunSteps;
             _currentRunStep = -1;
@@ -406,6 +408,7 @@ namespace CaeJob
         }
         private void bwStart_DoWork(object sender, DoWorkEventArgs e)
         {
+            if (_femSolver == FEMSolverEnum.OpenRadioss) { RunRadioss(); return; }
             string fileName = Path.GetFileName(Name);
             _outputFileName = Path.Combine(_workDirectory, "_output_" + fileName + ".txt");
             _errorFileName = Path.Combine(_workDirectory, "_error_" + fileName + ".txt");
@@ -418,6 +421,16 @@ namespace CaeJob
         }
         private void bwStart_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
         {
+            if (_femSolver == FEMSolverEnum.OpenRadioss)
+            {
+                if (e?.Error != null)
+                {
+                    AppendDataToOutput(e.Error.Message);
+                    _jobStatus = JobStatus.Failed;
+                }
+                AllRunsCompleted();
+                return;
+            }
             bool resultsExist = false;
             if (_femSolver == FEMSolverEnum.Calculix)
             {
@@ -719,6 +732,11 @@ namespace CaeJob
         }
         public void Kill(string message)
         {
+            if (_femSolver == FEMSolverEnum.OpenRadioss)
+            {
+                StopRadioss(message);
+                return;
+            }
             try
             {
                 if (_exe != null)
@@ -801,9 +819,12 @@ namespace CaeJob
                 //
                 if (_outputFileName != null) File.AppendAllText(_outputFileName, outputData);
                 //
-                GetDatFileContents();
-                GetStatusFileContents();
-                GetConvergenceFileContents();
+                if (_femSolver != FEMSolverEnum.OpenRadioss)
+                {
+                    GetDatFileContents();
+                    GetStatusFileContents();
+                    GetConvergenceFileContents();
+                }
                 //
                 DataOutputEvent?.Invoke(this, outputData);
                 //
@@ -938,6 +959,7 @@ namespace CaeJob
         //
         public static string GetDefaultArgument(FEMSolverEnum femSolver, string name)
         {
+            if (femSolver == FEMSolverEnum.OpenRadioss) return "-i " + name + "_0000.rad";
             if (femSolver == FEMSolverEnum.Calculix) return name;
             else if (femSolver == FEMSolverEnum.Abaqus) return "job=" + name;
             else if (femSolver == FEMSolverEnum.FEMaster) return name + ".inp";
@@ -990,6 +1012,7 @@ namespace CaeJob
         private string GetArgument()
         {
             string argument = "";
+            if (_femSolver == FEMSolverEnum.OpenRadioss) return GetDefaultArgument(_femSolver, Name) + " -nt " + NumCPUs + " -np 1";
             if (_femSolver == FEMSolverEnum.Calculix) argument = _argument;
             else if (_femSolver == FEMSolverEnum.Abaqus)
             {

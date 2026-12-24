@@ -135,6 +135,17 @@ namespace PrePoMax.Settings
             set { _solverSettings.AbaqusExe = value; }
         }
         //
+        [CategoryAttribute("OpenRadioss")]
+        [OrderedDisplayName(0, 10, "Starter executable")]
+        [DescriptionAttribute("Select starter_win64.exe in the OpenRadioss exec folder.")]
+        [EditorAttribute(typeof(System.Windows.Forms.Design.FileNameEditor), typeof(UITypeEditor))]
+        [Id(1, 6)]
+        public string RadiossExe
+        {
+            get { return _solverSettings.RadiossExe; }
+            set { _solverSettings.RadiossExe = value; }
+        }
+
         [CategoryAttribute("FEMaster")]
         [OrderedDisplayName(0, 10, "Executable")]
         [DescriptionAttribute("Select the FEMaster executable file (FEMaster.exe).")]

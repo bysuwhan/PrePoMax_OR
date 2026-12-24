@@ -99,7 +99,8 @@ typedef enum vtkn_navigation
     VTKN_NAVIGATE_FIRE_SELECTION_TIMER = 10,   /* the mouse move pick a timer makes in an embedded view */
     VTKN_NAVIGATE_SET_BOX_ZOOM = 11,           /* a: 1 to start a box zoom */
     VTKN_NAVIGATE_SET_ANIMATING = 12,          /* a: 1 while an animation runs; the style takes no input */
-    VTKN_NAVIGATE_SET_OWNER_BOX_ZOOM = 13      /* a: 1 when the owner zooms to the box of a box zoom */
+    VTKN_NAVIGATE_SET_OWNER_BOX_ZOOM = 13,     /* a: 1 when the owner zooms to the box of a box zoom */
+    VTKN_NAVIGATE_SET_SHIFT_ZOOM = 14          /* a: 1 for Shift zoom and Ctrl pan on middle drag */
 } vtkn_navigation;
 
 /* The settings of the style (the mouse settings of PrePoMax) */

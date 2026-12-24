@@ -136,7 +136,7 @@ namespace APIs.Python.Model
                 ModelItemValueReader.AddArguments(names, "steady_state", "relative_error", "modal_damping");
             else if (step is DynamicStep)
                 ModelItemValueReader.AddArguments(names, "alpha", "solution_procedure", "relative_to_absolute",
-                                                  "damping");
+                                                  "damping", "output_mode", "output_intervals", "output_time_interval");
             else if (step is HeatTransferStep) ModelItemValueReader.AddArguments(names, "steady_state", "deltmx");
             // The step types that take the arguments of add_static derive from the static step
             if (step is StaticStep)
@@ -176,6 +176,7 @@ namespace APIs.Python.Model
             // A value the step does not use is kept hidden, as the dialog hides it, and would be refused back
             if (StepFactory.GetUnusedValueReason(step, nameText) != null) return null;
             // A frequency limit that is not set is stored as NaN, and a count as the smallest integer
+            if (nameText == "output_time_interval" && value is double interval && interval == 0) return null;
             if (value is double number && double.IsNaN(number)) return null;
             if (value is int count) return FromUnsetInt(count);
             //

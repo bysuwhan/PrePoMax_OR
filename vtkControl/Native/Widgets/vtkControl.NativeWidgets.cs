@@ -116,6 +116,7 @@ namespace vtkControl
             settings.SelectionBoxEnabled = _selectionBoxEnabled ? 1 : 0;
             settings.SelectionDistance = _selectionDistance;
             _nativeMirror.SetInteractionSettings(settings);
+            _nativeMirror.Navigate(VtkNativeNavigation.SetShiftZoom, _shiftZoom ? 1 : 0);
         }
         // AnimateCamera: the native style takes no input while the camera of this control is animated, as
         // vtkInteractorStyleControl.Animating

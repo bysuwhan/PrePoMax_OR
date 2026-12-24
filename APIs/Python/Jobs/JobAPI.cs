@@ -23,7 +23,39 @@ namespace APIs.Python
         // Properties
         [PythonAPI("The analysis name.", Returns = "str")]
         public string name { get { return Resolve().Name; } }
-        [PythonAPI("The FEM solver: Calculix, Abaqus or FEMaster.", Returns = "str")]
+        [PythonAPI("OpenRadioss. Plastic material name for RTCL. An empty string disables failure.", Returns = "str")]
+        public string failure_material => Resolve().Radioss.FailureMaterial;
+        [PythonAPI("OpenRadioss. Positive RTCL calibration strain.", Returns = "float")]
+        public double epscal => Resolve().Radioss.EpsCal;
+        [PythonAPI("OpenRadioss. TYPE24 deletion option (0, 1 or 2).", Returns = "int")]
+        public int idel => Resolve().Radioss.Idel;
+        [PythonAPI("OpenRadioss. Mass scaling target time step. Zero disables mass scaling.", Returns = "float")]
+        public double target_step => Resolve().Radioss.TargetStep;
+        [PythonAPI("OpenRadioss. Time step scale factor in (0, 1].", Returns = "float")]
+        public double step_factor => Resolve().Radioss.StepFactor;
+        [PythonAPI("OpenRadioss. Rigid body name for history output. An empty string disables history.", Returns = "str")]
+        public string rigid_body => Resolve().Radioss.RigidBody;
+        [PythonAPI("OpenRadioss. Comma-separated rigid body channels from FX,FY,FZ,MX,MY,MZ.", Returns = "str")]
+        public string components => Resolve().Radioss.Components;
+        [PythonAPI("OpenRadioss. Rigid body history title.", Returns = "str")]
+        public string history_name => Resolve().Radioss.HistoryName;
+        [PythonAPI("OpenRadioss. Positive time interval for history output.", Returns = "float")]
+        public double history_interval => Resolve().Radioss.HistoryInterval;
+        [PythonAPI("OpenRadioss. Include element deletion time in field output.", Returns = "bool")]
+        public bool deletion_time => Resolve().Radioss.DeletionTime;
+        [PythonAPI("OpenRadioss run folder, or work directory before a run.", Returns = "str")]
+        public string radioss_directory => Resolve().RadiossDirectory;
+
+        [PythonAPI("Writes the OpenRadioss Starter and Engine decks without running the solver. " +
+                   "Returns the absolute Starter path. Existing files require overwrite=True.",
+                   Arguments = "file_name: str, overwrite: bool = False", Returns = "str",
+                   Example = "pmx.jobs['Shear'].export_rad('Shear.rad')")]
+        public string export_rad(object file_name, object overwrite = null)
+        {
+            return _service.ExportRad(_jobName, file_name, overwrite);
+        }
+
+        [PythonAPI("The FEM solver: Calculix, Abaqus, FEMaster or OpenRadioss.", Returns = "str")]
         public string fem_solver { get { return Resolve().FEMSolver.ToString(); } }
         [PythonAPI("The solver executable file.", Returns = "str")]
         public string executable { get { return Resolve().Executable; } }

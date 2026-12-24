@@ -124,15 +124,19 @@ namespace PrePoMax.Forms
             {
                 Job = _controller.GetJob(_jobToEditName); // to clone
             }
+            if (!Job.NumCPUsOverridden) Job.NumCPUs = _controller.Settings.Solver.NumCPUs;
             _viewJob.PopulateSolverSettings(new FEMSolverEnum[] { FEMSolverEnum.Calculix,
                                                                   FEMSolverEnum.Abaqus,
-                                                                  FEMSolverEnum.FEMaster},
+                                                                  FEMSolverEnum.FEMaster, FEMSolverEnum.OpenRadioss },
                                             new string[] { _controller.Settings.Solver.CalculixExe,
                                                            _controller.Settings.Solver.AbaqusExe,
-                                                           _controller.Settings.Solver.FEMasterExe },
+                                                           _controller.Settings.Solver.FEMasterExe, _controller.Settings.Solver.RadiossExe },
                                             new string[] { _controller.Settings.GetWorkDirectory(),
                                                            _controller.Settings.GetWorkDirectory(),
+                                                           _controller.Settings.GetWorkDirectory(),
                                                            _controller.Settings.GetWorkDirectory()});
+            _viewJob.SetRadiossChoices(_controller.Model.Materials.Keys.ToArray(),
+                _controller.Model.Constraints.Values.OfType<CaeModel.RigidBody>().Where(r => r.Active).Select(r => r.Name).ToArray());
             //
             propertyGrid.SelectedObject = _viewJob;
             //

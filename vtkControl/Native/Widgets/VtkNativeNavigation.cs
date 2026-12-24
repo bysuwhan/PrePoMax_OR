@@ -25,6 +25,7 @@ namespace vtkControl.Native
         FireSelectionTimer = 10,
         SetBoxZoom = 11,
         SetAnimating = 12,
-        SetOwnerBoxZoom = 13
+        SetOwnerBoxZoom = 13,
+        SetShiftZoom = 14
     }
 }

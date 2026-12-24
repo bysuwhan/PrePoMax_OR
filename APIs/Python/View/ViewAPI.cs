@@ -40,6 +40,21 @@ namespace APIs.Python
 
 
         // Properties
+        [PythonAPI("True if wheel and pinch zoom are reversed together.", Returns = "bool")]
+        public bool invert_zoom => Resolve().GetInvertZoom();
+        [PythonAPI("True for Shift + middle drag to zoom and Ctrl to pan. False swaps the keys.", Returns = "bool")]
+        public bool shift_zoom => Resolve().GetShiftZoom();
+
+        [PythonAPI("Updates application navigation preferences. Omitted settings are preserved. " +
+                   "These settings apply outside the model and are not part of model history.",
+                   Arguments = "invert_zoom: bool = None, shift_zoom: bool = None", Returns = "None")]
+        public void set_navigation(object invert_zoom = null, object shift_zoom = null)
+        {
+            if (invert_zoom == null && shift_zoom == null) return;
+            Resolve().SetNavigation(invert_zoom == null ? null : PythonValueConverter.ToBool(invert_zoom, "invert_zoom"),
+                                    shift_zoom == null ? null : PythonValueConverter.ToBool(shift_zoom, "shift_zoom"));
+        }
+
         [PythonAPI("The displayed tree: 'geometry', 'femodel' or 'results'. Setting it is what the tabs above " +
                    "the model tree do.", Returns = "str")]
         public object current

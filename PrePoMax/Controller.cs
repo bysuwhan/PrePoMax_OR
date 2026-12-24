@@ -23590,7 +23590,8 @@ namespace PrePoMax
             _form.DrawColorBarBorder(ws.ColorBarDrawBorder);
             // Navigation settings
             NavigationSettings ns = _settings.Navigation;
-            _form.SetNavigationSensitivity(ns.RotateSensitivity, ns.ZoomSensitivity, ns.InvertZoom, ns.SmoothZoom);
+            _form.SetNavigationSensitivity(ns.RotateSensitivity, ns.ZoomSensitivity, ns.InvertZoom, ns.SmoothZoom,
+                                           ns.ShiftZoom);
             _form.SetTrackpadNavigation(ns.GesturesEnabled, ns.UseWheelFallback,
                                         ns.TwoFingerDrag == TwoFingerDragEnum.Pan, ns.PanSensitivity,
                                         ns.InvertX, ns.InvertY);
@@ -23632,12 +23633,12 @@ namespace PrePoMax
                         if (!entry.Value.NumCPUsOverridden)
                             entry.Value.NumCPUs = ss.NumCPUs;
                     }
-                    else if (entry.Value.FEMSolver == FEMSolverEnum.FEMaster)
+                    else if (entry.Value.FEMSolver == FEMSolverEnum.FEMaster || entry.Value.FEMSolver == FEMSolverEnum.OpenRadioss)
                     {
                         if (!entry.Value.WorkDirectoryOverridden)
                             entry.Value.WorkDirectory = _settings.GetWorkDirectory();
                         if (!entry.Value.ExecutableOverridden)
-                            entry.Value.Executable = ss.FEMasterExe;
+                            entry.Value.Executable = entry.Value.FEMSolver == FEMSolverEnum.OpenRadioss ? ss.RadiossExe : ss.FEMasterExe;
                         if (!entry.Value.NumCPUsOverridden)
                             entry.Value.NumCPUs = ss.NumCPUs;
                     }
@@ -24271,6 +24272,15 @@ namespace PrePoMax
             //
             _watch = Stopwatch.StartNew();
             //
+            if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
+            {
+                if (!File.Exists(job.Executable))
+                    throw new CaeException(UiText.Get("Select starter_win64.exe in solver settings."));
+                if (_model.Properties.ModelType != ModelType.GeneralModel)
+                    throw new CaeException("OpenRadioss: use a general model.");
+                if (!CheckModelBeforeJobRun(job.FEMSolver)) return false;
+                return RunJob(inputFileName, job, useBackgroundWorker, timeoutMilliseconds);
+            }
             if (File.Exists(job.Executable))
             {
                 if (CheckModelBeforeJobRun(job.FEMSolver) && DeleteFilesBeforeJobRun(inputFileName, job)) // must be separate due to exception
@@ -24588,6 +24598,9 @@ namespace PrePoMax
         {
             if (job.FEMSolver == FEMSolverEnum.Calculix) ExportToCalculix(inputFileName);
             else if (job.FEMSolver == FEMSolverEnum.Abaqus) ExportToAbaqus(inputFileName);
+            else if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
+                RadiossFileWriter.Write(job.PrepareRadiossRun(_model.StepCollection.StepsList
+                    .OfType<DynamicStep>().FirstOrDefault(s => s.Active)?.TimePeriod ?? 0), _model, job.Radioss);
             else if (job.FEMSolver == FEMSolverEnum.FEMaster) ExportToCalculix(inputFileName, null, false);
             else throw new NotSupportedException();
             //

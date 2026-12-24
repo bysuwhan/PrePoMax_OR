@@ -2080,9 +2080,9 @@ namespace DynamicTypeDescriptor
                 DescriptionAttribute attr = (DescriptionAttribute)m_Attributes.FirstOrDefault(a => a is DescriptionAttribute);
                 if (attr != null)
                 {
-                    return attr.Description;
+                    return CaeGlobals.UiText.Get(attr.Description);
                 }
-                return base.Description;
+                return CaeGlobals.UiText.Get(base.Description);
             }
         }
         public void SetDescription(string description)

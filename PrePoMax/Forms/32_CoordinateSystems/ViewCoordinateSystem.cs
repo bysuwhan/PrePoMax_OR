@@ -165,7 +165,7 @@ namespace PrePoMax.Forms
         //
         [Category("Point on 1-2 plane")]
         [OrderedDisplayName(0, 10, "Create by/from  ")] // must be a different name
-        [DescriptionAttribute("Select the method for the creation of the point in the 1st axis direction.")]
+        [DescriptionAttribute("Select the method for the creation of the point on the 1-2 plane.")]
         [Id(1, 4)]
         public CsPointCreatedFromEnum PointXYCreatedFrom
         {

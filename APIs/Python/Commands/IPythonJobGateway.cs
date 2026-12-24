@@ -28,6 +28,7 @@ namespace APIs.Python
         // A run started with runSynchronous returns only when the solver has finished
         bool PrepareAndRunJob(string jobName, bool onlyCheckModel, bool runSynchronous, int timeoutMilliseconds = 0);
         void KillJob(string jobName, string message);
+        void ExportRad(string prefix, AnalysisJob job);
         void OpenResults(string jobName);
     }
 }

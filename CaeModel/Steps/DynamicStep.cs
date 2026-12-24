@@ -34,6 +34,14 @@ namespace CaeModel
         ExplicitExplicit = 3
     }
 
+    [PmxType(3293)]
+    public enum StepOutputMode
+    {
+        Increments,
+        TimeInterval,
+        EqualIntervals
+    }
+
     [PmxType(3232)]
     public class DynamicStep : StaticStep
     {
@@ -46,6 +54,40 @@ namespace CaeModel
 
 
         // Properties                                                                                                               
+        [PmxKey(4)] private StepOutputMode _outputMode;
+        [PmxKey(5)] private double _outputTimeInterval;
+        [PmxKey(6)] private int _outputIntervals;
+
+        public StepOutputMode OutputMode
+        {
+            get => _outputMode;
+            set
+            {
+                if (value == StepOutputMode.TimeInterval && _outputTimeInterval == 0)
+                    OutputTimeInterval = TimePeriod / OutputIntervals;
+                _outputMode = value;
+            }
+        }
+        public double OutputTimeInterval
+        {
+            get => _outputTimeInterval;
+            set
+            {
+                if (!double.IsFinite(value) || value <= 0)
+                    throw new CaeException("Output time interval must be positive.");
+                _outputTimeInterval = value;
+            }
+        }
+        public int OutputIntervals
+        {
+            get => _outputIntervals == 0 ? RadiossOptions.DefaultIntervals : _outputIntervals;
+            set
+            {
+                if (value <= 0) throw new CaeException("Number of output intervals must be positive.");
+                _outputIntervals = value;
+            }
+        }
+
         public double Alpha
         {
             get { return _alpha; }

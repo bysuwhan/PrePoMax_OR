@@ -104,10 +104,30 @@ Then `run_job`, which starts the solver and returns at once, and poll `get_job`.
 finished. Open the results with `pmx.jobs.open_results('Job-1')` and read values through
 `pmx.results.current`; result steps and increments are indexed by result IDs, not by model step names.
 
+## OpenRadioss
+
+Use `read_model` to inspect job options and the dynamic step output schedule. For a supported
+solid model with one active ExplicitExplicit dynamic step, use `run_python` with calls like
+
+```python
+pmx.model.steps.replace_dynamic('Step-1', output_intervals=120)
+job = pmx.jobs.add('Shear', fem_solver='OpenRadioss', idel=2)
+job.export_rad('Shear.rad')
+```
+
+Use actual model names. Set `output_time_interval` instead for fixed time spacing. Configure RTCL
+with `failure_material` and `epscal` on the job, and reactions with `rigid_body`, `components` and
+`history_interval`. A positive `target_step` enables mass scaling. Review added mass after a run.
+Export is optional. It writes both RAD files without running. Use `run_job` and poll `get_job` for
+the run folder. The .out file is a solver listing. OpenRadioss field results require external
+postprocessing.
+
 ## Looking at it
 
 `pmx.view` is what the application shows, and none of it is a model change, so none of it is
-recorded. Set the view before a screenshot and put it back afterwards:
+recorded. The application preferences `pmx.view.invert_zoom` and `pmx.view.shift_zoom` can be changed
+with `pmx.view.set_navigation` when the user requests it.
+Set the view before a screenshot and put it back afterwards:
 
 ```python
 camera = pmx.view.get_parameters()

@@ -73,6 +73,10 @@ namespace PrePoMax.Python.Journal
                               PythonValueFormatter.Text(dynamic.SolutionProcedure.ToString()));
                 arguments.Add("relative_to_absolute=" + PythonValueFormatter.Format(dynamic.RelativeToAbsolute));
                 arguments.Add("damping=" + GetDamping(dynamic.Damping));
+                arguments.Add("output_mode=" + PythonValueFormatter.Format(dynamic.OutputMode));
+                arguments.Add("output_intervals=" + PythonValueFormatter.Format(dynamic.OutputIntervals));
+                if (dynamic.OutputTimeInterval > 0)
+                    arguments.Add("output_time_interval=" + PythonValueFormatter.Number(dynamic.OutputTimeInterval));
                 AddStaticValues(arguments, dynamic);
                 return "dynamic";
             }

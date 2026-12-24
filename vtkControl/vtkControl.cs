@@ -149,6 +149,7 @@ namespace vtkControl
         private double _rotateSensitivity;
         private double _zoomSensitivity;
         private bool _invertZoom;
+        private bool _shiftZoom;
         private bool _smoothZoom;
         private double _trackpadDragX;
         private double _trackpadDragY;
@@ -287,11 +288,13 @@ namespace vtkControl
             if (selectableActors != null) _selectableActorsFilter = new HashSet<string>(selectableActors);
             else _selectableActorsFilter = null;
         }
-        public void SetNavigationSensitivity(double rotateSensitivity, double zoomSensitivity, bool invertZoom, bool smoothZoom)
+        public void SetNavigationSensitivity(double rotateSensitivity, double zoomSensitivity, bool invertZoom, bool smoothZoom,
+                                             bool shiftZoom)
         {
             _rotateSensitivity = rotateSensitivity;
             _zoomSensitivity = zoomSensitivity;
             _invertZoom = invertZoom;
+            _shiftZoom = shiftZoom;
             _smoothZoom = smoothZoom;
             //
             ApplyNavigationSensitivity();

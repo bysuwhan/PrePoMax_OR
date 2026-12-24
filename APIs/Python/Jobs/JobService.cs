@@ -116,6 +116,59 @@ namespace APIs.Python
             ApplyInheritance(job, inheritEnvironment, environmentVariables, "environment_variables");
             return job;
         }
+        internal static void ApplyRadioss(AnalysisJob job, object failure_material, object epscal,
+                              object idel, object target_step,
+                              object step_factor, object rigid_body,
+                              object components, object history_name,
+                              object history_interval, object deletion_time)
+        {
+            if (failure_material == null && epscal == null && idel == null && target_step == null &&
+                step_factor == null && rigid_body == null && components == null && history_name == null &&
+                history_interval == null && deletion_time == null) return;
+            if (job.FEMSolver != FEMSolverEnum.OpenRadioss)
+                throw new PythonAPIException("OpenRadioss settings require fem_solver='OpenRadioss'.");
+            var options = job.Radioss;
+            if (failure_material != null) options.FailureMaterial = PythonValueConverter.ToText(failure_material, "failure_material", false);
+            if (epscal != null) options.EpsCal = PythonValueConverter.ToFiniteDouble(epscal, "epscal");
+            if (idel != null) options.Idel = PythonValueConverter.ToInt(idel, "idel");
+            if (target_step != null) options.TargetStep = PythonValueConverter.ToFiniteDouble(target_step, "target_step");
+            if (step_factor != null) options.StepFactor = PythonValueConverter.ToFiniteDouble(step_factor, "step_factor");
+            if (rigid_body != null) options.RigidBody = PythonValueConverter.ToText(rigid_body, "rigid_body", false);
+            if (components != null) options.Components = PythonValueConverter.ToText(components, "components", false);
+            if (history_name != null) options.HistoryName = PythonValueConverter.ToText(history_name, "history_name", false);
+            if (history_interval != null) options.HistoryInterval = PythonValueConverter.ToFiniteDouble(history_interval, "history_interval");
+            if (deletion_time != null) options.DeletionTime = PythonValueConverter.ToBool(deletion_time, "deletion_time");
+            if (options.EpsCal <= 0 || options.Idel is < 0 or > 2 || options.TargetStep < 0 ||
+                options.StepFactor is <= 0 or > 1 || options.HistoryInterval <= 0)
+                throw new PythonAPIException("Require epscal > 0, idel in 0..2, target_step >= 0, " +
+                                             "0 < step_factor <= 1 and history_interval > 0.");
+            var fields = options.Components.ToUpperInvariant().Split(',', StringSplitOptions.TrimEntries);
+            if (fields.Distinct().Count() != fields.Length ||
+                fields.Any(f => f is not ("FX" or "FY" or "FZ" or "MX" or "MY" or "MZ")))
+                throw new PythonAPIException("Use unique components from FX,FY,FZ,MX,MY,MZ.");
+            if (!string.IsNullOrEmpty(options.RigidBody) && string.IsNullOrWhiteSpace(options.HistoryName))
+                throw new PythonAPIException("A rigid body history requires history_name.");
+        }
+
+        public string ExportRad(string name, object fileName, object overwrite)
+        {
+            EnsureCommandsAvailable();
+            AnalysisJob job = ResolveJob(name);
+            EnsureNotRunning(job, "exported");
+            if (job.FEMSolver != FEMSolverEnum.OpenRadioss)
+                throw new PythonAPIException("Select OpenRadioss before exporting RAD files.");
+            string path = Tools.GetFullPath(AsPath(fileName, "file_name"));
+            if (!path.EndsWith(".rad", StringComparison.OrdinalIgnoreCase))
+                throw new PythonAPIException("Use a .rad file name.");
+            string prefix = path[..^4];
+            if (prefix.EndsWith("_0000") || prefix.EndsWith("_0001")) prefix = prefix[..^5];
+            bool replace = overwrite != null && PythonValueConverter.ToBool(overwrite, "overwrite");
+            if (!replace && (File.Exists(prefix + "_0000.rad") || File.Exists(prefix + "_0001.rad")))
+                throw new PythonAPIException("RAD files already exist. Give overwrite=True to replace them.");
+            _jobGateway.ExportRad(prefix, job);
+            return prefix + "_0000.rad";
+        }
+
         private static void ApplyInheritance(AnalysisJob job, object inherit, object supplied, string name)
         {
             if (inherit == null) return;
@@ -290,6 +343,8 @@ namespace APIs.Python
             if (job.JobStatus == JobStatus.Running || job.JobStatus == JobStatus.InQueue)
                 throw new PythonAPIException("The analysis '" + job.Name + "' is still running. Open its results " +
                                              "once it has finished.");
+            if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
+                throw new PythonAPIException("OpenRadioss field results are not imported. Use the job's radioss_directory.");
             string resultsFileName = GetResultsFileName(job);
             if (!File.Exists(resultsFileName))
                 throw new PythonAPIException("The results file of the analysis '" + job.Name + "' does not exist: " +

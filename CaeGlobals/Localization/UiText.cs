@@ -38,8 +38,10 @@ namespace CaeGlobals
             while (reader.ReadLine() is string line)
             {
                 int separator = line.IndexOf('=');
+                while (separator > 0 && line[separator - 1] == '\\')
+                    separator = line.IndexOf('=', separator + 1);
                 if (separator > 0 && separator < line.Length - 1)
-                    messages[line[..separator].Replace(@"\n", Environment.NewLine)] =
+                    messages[line[..separator].Replace(@"\=", "=").Replace(@"\n", Environment.NewLine)] =
                         line[(separator + 1)..].Replace(@"\n", Environment.NewLine);
             }
             return messages;
@@ -60,7 +62,9 @@ namespace CaeGlobals
             int start = 0;
             while (start < text.Length && (text[start] == '\u200B' || text[start] == ' ')) start++;
             string key = text[start..].TrimEnd(' ');
-            if (!_messages.TryGetValue(key, out string translated)) return text;
+            if (!_messages.TryGetValue(key, out string translated) &&
+                (!key.Contains('\n') || !_messages.TryGetValue(key.ReplaceLineEndings(), out translated)))
+                return text;
             return text[..start] + translated + text[(start + key.Length)..];
         }
     }

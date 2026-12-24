@@ -27,6 +27,39 @@ namespace PrePoMax
 
 
         // Properties                                                                                                               
+        [Category("Results"), Id(0, 10)]
+        [OrderedDisplayName(0, 11, "Output mode")]
+        [Description("CalculiX uses the increment frequency. OpenRadioss uses time or equal intervals. In increment mode OpenRadioss keeps the previous job setting or defaults to 121 intervals.")]
+        [RefreshProperties(RefreshProperties.All)]
+        public StepOutputMode OutputMode
+        {
+            get => _dynamicStep.OutputMode;
+            set
+            {
+                _dynamicStep.OutputMode = value;
+                UpdateVisibility();
+            }
+        }
+
+        [Category("Results"), Id(2, 10)]
+        [OrderedDisplayName(1, 10, "Time interval")]
+        [Description("Time between OpenRadioss field outputs. The history output interval is independent.")]
+        [TypeConverter(typeof(StringTimeConverter))]
+        public double OutputTimeInterval
+        {
+            get => _dynamicStep.OutputTimeInterval;
+            set => _dynamicStep.OutputTimeInterval = value;
+        }
+
+        [Category("Results"), Id(3, 10)]
+        [OrderedDisplayName(1, 10, "Number of intervals")]
+        [Description("Divide the step duration into this many equal intervals for OpenRadioss field output.")]
+        public int OutputIntervals
+        {
+            get => _dynamicStep.OutputIntervals;
+            set => _dynamicStep.OutputIntervals = value;
+        }
+
         [CategoryAttribute("Data")]
         [OrderedDisplayName(4, 10, "Alpha")]
         [DescriptionAttribute("Enter the value between -1/3 and 0 to control the dissipation of the high frequency response " +
@@ -111,12 +144,26 @@ namespace PrePoMax
             base.InstallProvider();
             //
             _dctd.RenameBooleanPropertyToOnOff(nameof(RelativeToAbsolute));
+            foreach (var item in _dctd.GetProperty(nameof(OutputMode)).StatandardValues)
+            {
+                item.DisplayName = UiText.Get((StepOutputMode)item.Value switch
+                {
+                    StepOutputMode.Increments => "Increment interval (CalculiX)",
+                    StepOutputMode.TimeInterval => "Time interval (OpenRadioss)",
+                    StepOutputMode.EqualIntervals => "Equal intervals (OpenRadioss)",
+                    _ => throw new NotSupportedException()
+                });
+            }
         }
         public override void UpdateVisibility()
         {
             base.UpdateVisibility();
             //
-            //_dctd.GetProperty(nameof(Nlgeom)).SetIsBrowsable(false);
+            bool explicitStep = SolutionProcedure == SolutionProcedureEnum.ExplicitExplicit;
+            _dctd.GetProperty(nameof(OutputMode)).SetIsBrowsable(explicitStep);
+            _dctd.GetProperty(nameof(OutputFrequency)).SetIsBrowsable(!explicitStep || OutputMode == StepOutputMode.Increments);
+            _dctd.GetProperty(nameof(OutputTimeInterval)).SetIsBrowsable(explicitStep && OutputMode == StepOutputMode.TimeInterval);
+            _dctd.GetProperty(nameof(OutputIntervals)).SetIsBrowsable(explicitStep && OutputMode == StepOutputMode.EqualIntervals);
             //
             bool browsable = _dynamicStep.Damping.DampingType == DampingTypeEnum.Rayleigh;
             _dctd.GetProperty(nameof(AlphaRayleigh)).SetIsBrowsable(browsable);

@@ -1,0 +1,97 @@
+#requires -Version 7.6
+# Run in a fresh PowerShell process after building Debug x64.
+# Uses the local legacy v2.6.0 SHEAR_SIM fixture. All changes to the model are in memory.
+param(
+    [string]$Fixture = "$PSScriptRoot\..\ref\mrs15_ori\SHEAR_SIM.pmx",
+    [string]$Output = "$PSScriptRoot\..\ref\RadiossTests",
+    [string]$Starter
+)
+$ErrorActionPreference = 'Stop'
+$lib = (Resolve-Path "$PSScriptRoot\..\PrePoMax\bin\x64\Debug\lib").Path
+foreach ($file in 'CaeGlobals','CaeMesh','CaeModel','CaeJob','CaeResults','PrePoMax.LegacyImport','PrePoMax') {
+    $assembly = [Reflection.Assembly]::LoadFrom("$lib\$file.dll")
+}
+$program = $assembly.GetType('PrePoMax.Program')
+$program.GetMethod('SetObjectSerializer', [Reflection.BindingFlags]'Static,NonPublic').Invoke($null, @())
+$reader = [IO.BinaryReader]::new([IO.File]::OpenRead((Resolve-Path $Fixture)))
+try {
+    $version = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(32)).TrimEnd([char]0)
+    if ($version -ne 'PrePoMax v2.6.0') { throw "Unexpected fixture version $version" }
+    $compressed = [IO.MemoryStream]::new($reader.ReadBytes($reader.ReadInt32()))
+    $data = [IO.BinaryReader]::new([CaeGlobals.Tools]::Decompress($compressed))
+    $model = [CaeGlobals.Tools]::LoadDumpFromFile[object]($data)[0].Model
+    [CaeModel.FeModel]::ReadFromBinaryReader($model, $data, 2006000)
+}
+finally {
+    if ($data) { $data.Dispose() }
+    $reader.Dispose()
+}
+
+if (!$Starter) { $Starter = [PrePoMax.SolverSettings]::new().RadiossExe }
+if (!$Starter -or !(Test-Path -LiteralPath $Starter)) { throw 'Supply -Starter with the path to starter_win64.exe.' }
+$directory = (New-Item -ItemType Directory -Force -Path $Output).FullName
+$job = [CaeJob.AnalysisJob]::new('Shear', $Starter, '', $directory)
+$view = [PrePoMax.Forms.ViewAnalysisJob]::new($job)
+$view.PopulateSolverSettings(@('Calculix','OpenRadioss'), @('ccx.exe',$Starter), @($directory,$directory))
+$view.SetRadiossChoices(@('S185','S420'), @('Rigid_Body-1','Rigid_Body-2'))
+$view.FEMSolver = 'OpenRadioss'
+$view.Threads = 6
+$view.FailureMaterial = 'S185'
+$view.TargetStep = 1e-5
+$view.RigidBody = 'Rigid_Body-1'
+$view.HistoryName = 'Upper_blade_force'
+$step = $model.StepCollection.StepsList[-1]
+$step.TimePeriod = 0.0002
+$stepView = [PrePoMax.ViewDynamicStep]::new($step)
+$stepView.OutputFrequency = 7
+$stepView.OutputMode = 'TimeInterval'
+$stepView.OutputTimeInterval = 0.00005
+$stepView.OutputMode = 'EqualIntervals'
+$stepView.OutputIntervals = 3
+$copy = [CaeGlobals.ObjectSerializer]::Default.Clone[CaeModel.DynamicStep]($step)
+if ($copy.OutputMode -ne 'EqualIntervals' -or $copy.OutputIntervals -ne 3 -or
+    $copy.OutputFrequency -ne 7 -or $copy.OutputTimeInterval -ne 0.00005) { throw 'Step output round trip failed.' }
+
+$stream = [IO.MemoryStream]::new()
+[CaeGlobals.ObjectSerializer]::Default.Serialize($stream, $job)
+$stream.Position = 0
+$job = [CaeGlobals.ObjectSerializer]::Default.Deserialize($stream)
+$stream.Dispose()
+if ($job.Radioss.FailureMaterial -ne 'S185' -or $job.NumCPUs -ne 6) { throw 'Settings round trip failed.' }
+
+$prefix = $job.PrepareRadiossRun($step.TimePeriod)
+function Test-OutputSchedule($mode, $expected) {
+    $stepView.OutputMode = $mode
+    [FileInOut.Output.RadiossFileWriter]::Write($prefix, $model, $job.Radioss)
+    $engine = Get-Content -LiteralPath "$($prefix)_0001.rad"
+    $anim = [Array]::IndexOf($engine, '/ANIM/DT')
+    $history = [Array]::IndexOf($engine, '/TFILE/4')
+    if ($anim -lt 0 -or $history -lt 0 -or
+        [Math]::Abs([double]($engine[$anim+1].Split(' ')[1]) - $expected) -gt 1e-14 -or
+        [double]$engine[$history+1] -ne $job.Radioss.HistoryInterval) { throw "Invalid $mode schedule." }
+}
+$job.Radioss.Frames = 9 # Simulate a saved job from before step-level output settings.
+Test-OutputSchedule Increments ($step.TimePeriod / 9)
+Test-OutputSchedule TimeInterval 0.00005
+Test-OutputSchedule EqualIntervals ($step.TimePeriod / 3)
+$deck = Get-Content -LiteralPath "$($prefix)_0000.rad" -Raw
+foreach ($pattern in '/FAIL/RTCL/1', '/INTER/TYPE24/2', '/TH/RBODY/', 'Upper_blade_force',
+                     '185332\s+185319\s+185830\s+185131\s+186474\s+188039\s+188038\s+186449\s+186404\s+188040') {
+    if ($deck -notmatch $pattern) { throw "Missing or incorrect card $pattern" }
+}
+$job.Submit(1, 1, $false, 120000)
+if ($job.JobStatus -ne 'OK') { throw $job.GetAllOutputData() }
+foreach ($suffix in '_0000.out','_0001.out','T01','A001') {
+    if (!(Test-Path -LiteralPath "$prefix$suffix")) { throw "Missing $suffix" }
+}
+$titles = Get-Content -LiteralPath "$($prefix)T01_TITLES" -Raw
+if ($titles -notmatch '(?s)FX.*FY.*MZ') { throw 'Missing rigid body reaction channels.' }
+Write-Output "Starter and Engine passed in $($job.RadiossDirectory)"
+
+$bad = $job.PrepareRadiossRun($step.TimePeriod)
+'Invalid deck' | Set-Content -LiteralPath "$($bad)_0000.rad"
+$job.Submit(1, 1, $false, 30000)
+if ($job.JobStatus -ne 'Failed' -or $job.GetAllOutputData().Contains('engine_win64.exe')) {
+    throw 'Starter failure must prevent Engine launch.'
+}
+Write-Output 'Starter failure handling passed.'

@@ -38,6 +38,18 @@ namespace PrePoMax.Python
 
 
         // Methods
+        public bool GetInvertZoom() => ResolveForm().InvokeIfRequired(() => _controller.Settings.Navigation.InvertZoom);
+        public bool GetShiftZoom() => ResolveForm().InvokeIfRequired(() => _controller.Settings.Navigation.ShiftZoom);
+        public void SetNavigation(bool? invertZoom, bool? shiftZoom)
+        {
+            ResolveForm().InvokeIfRequired(() =>
+            {
+                var settings = _controller.Settings;
+                if (invertZoom.HasValue) settings.Navigation.InvertZoom = invertZoom.Value;
+                if (shiftZoom.HasValue) settings.Navigation.ShiftZoom = shiftZoom.Value;
+                _controller.Settings = settings;
+            });
+        }
         public string GetCurrentView()
         {
             return ToViewName(_controller.CurrentView);

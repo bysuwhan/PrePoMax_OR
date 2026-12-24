@@ -81,6 +81,12 @@ namespace PrePoMax.Mcp
             "    for step_name in names(pmx.model, 'steps', 'model.steps') or []:\n" +
             "        step = pmx.model.steps[step_name]\n" +
             "        entry = {'name': step_name, 'type': value(step, 'item_type', step_name + '.item_type')}\n" +
+            "        if entry['type'] == 'dynamic':\n" +
+            "            for key in ('output_mode', 'output_time_interval', 'output_intervals'):\n" +
+            "                try:\n" +
+            "                    entry[key] = step.get_value(key)\n" +
+            "                except Exception as reason:\n" +
+            "                    unreadable.append(step_name + '.' + key + ': ' + str(reason).splitlines()[0])\n" +
             "        for collection in STEP_COLLECTIONS:\n" +
             "            entry[collection] = names(step, collection, step_name + '.' + collection)\n" +
             "        steps.append(entry)\n" +
@@ -116,10 +122,15 @@ namespace PrePoMax.Mcp
             "    jobs = []\n" +
             "    for job_name in names(pmx, 'jobs', 'jobs') or []:\n" +
             "        job = pmx.jobs[job_name]\n" +
-            "        jobs.append({'name': job_name, 'status': value(job, 'status', job_name + '.status'),\n" +
-            "                     'is_up_to_date': value(job, 'is_up_to_date', job_name + '.is_up_to_date'),\n" +
-            "                     'results_file_name': value(job, 'results_file_name',\n" +
-            "                                                job_name + '.results_file_name')})\n" +
+            "        entry = {'name': job_name}\n" +
+            "        for key in ('fem_solver', 'status', 'is_up_to_date', 'results_file_name'):\n" +
+            "            entry[key] = value(job, key, job_name + '.' + key)\n" +
+            "        if entry['fem_solver'] == 'OpenRadioss':\n" +
+            "            for key in ('failure_material', 'epscal', 'idel', 'target_step', 'step_factor',\n" +
+            "                        'rigid_body', 'components', 'history_name', 'history_interval',\n" +
+            "                        'deletion_time', 'radioss_directory'):\n" +
+            "                entry[key] = value(job, key, job_name + '.' + key)\n" +
+            "        jobs.append(entry)\n" +
             "    return jobs\n" +
             "\n" +
             "\n" +

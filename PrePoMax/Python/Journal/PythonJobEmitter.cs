@@ -36,6 +36,7 @@ namespace PrePoMax.Python.Journal
             if (job.NumCPUsOverridden) arguments.Add("number_of_cpus=" + job.NumCPUs);
             if (job.EnvironmentVariablesOverridden) arguments.Add(GetEnvironmentVariables(job));
             //
+            AddRadioss(arguments, job);
             writer.Statement(writer.Call("pmx.jobs", "add", arguments.ToArray()));
             writer.CountEmittedCommand();
         }
@@ -58,9 +59,26 @@ namespace PrePoMax.Python.Journal
             if (!job.NumCPUsOverridden) arguments.Add("inherit_number_of_cpus=True");
             if (!job.EnvironmentVariablesOverridden) arguments.Add("inherit_environment_variables=True");
             //
+            AddRadioss(arguments, job);
             writer.Statement(writer.Call("pmx.jobs", "replace", arguments.ToArray()));
             writer.CountEmittedCommand();
         }
+        private static void AddRadioss(List<string> arguments, AnalysisJob job)
+        {
+            if (job.FEMSolver != FEMSolverEnum.OpenRadioss) return;
+            var options = job.Radioss;
+            arguments.Add("failure_material=" + PythonValueFormatter.Format(options.FailureMaterial));
+            arguments.Add("epscal=" + PythonValueFormatter.Format(options.EpsCal));
+            arguments.Add("idel=" + PythonValueFormatter.Format(options.Idel));
+            arguments.Add("target_step=" + PythonValueFormatter.Format(options.TargetStep));
+            arguments.Add("step_factor=" + PythonValueFormatter.Format(options.StepFactor));
+            arguments.Add("rigid_body=" + PythonValueFormatter.Format(options.RigidBody));
+            arguments.Add("components=" + PythonValueFormatter.Format(options.Components));
+            arguments.Add("history_name=" + PythonValueFormatter.Format(options.HistoryName));
+            arguments.Add("history_interval=" + PythonValueFormatter.Format(options.HistoryInterval));
+            arguments.Add("deletion_time=" + PythonValueFormatter.Format(options.DeletionTime));
+        }
+
         public static void Run(PythonJournalWriter writer, string jobName, bool onlyCheckModel,
                                int timeoutMilliseconds)
         {

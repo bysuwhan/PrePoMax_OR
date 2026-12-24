@@ -3254,12 +3254,25 @@ namespace PrePoMax
             {
                 string fileName;
                 int filterIndex;
-                string filter = "CalculiX files (*.inp)|*.inp|Abaqus files (*.inp)|*.inp";
+                string filter = "CalculiX files (*.inp)|*.inp|Abaqus files (*.inp)|*.inp|OpenRadioss (*.rad)|*.rad";
                 if (GetExportFileName(filter, out fileName, out filterIndex))
                 {
                     SetStateWorking(Globals.ExportingText);
                     //
                     if (filterIndex == 1) _controller.ExportToAbaqusCommand(fileName);
+                    else if (filterIndex == 2)
+                    {
+                        var jobs = _controller.GetAllJobs().Where(j => j.FEMSolver == FEMSolverEnum.OpenRadioss).ToArray();
+                        if (jobs.Length == 0) throw new CaeException(UiText.Get("Create an OpenRadioss analysis first."));
+                        SelectOneEntity(UiText.Get("Select an OpenRadioss analysis"), jobs, name =>
+                        {
+                            string prefix = Path.ChangeExtension(fileName, null);
+                            if (prefix.EndsWith("_0000") || prefix.EndsWith("_0001")) prefix = prefix[..^5];
+                            if ((File.Exists(prefix + "_0000.rad") || File.Exists(prefix + "_0001.rad")) &&
+                                MessageBoxes.ShowWarningQuestionOKCancel("Overwrite existing analysis files?") != DialogResult.OK) return;
+                            RadiossFileWriter.Write(prefix, _controller.Model, _controller.GetJob(name).Radioss);
+                        });
+                    }
                     else _controller.ExportToCalculixCommand(fileName);
                 }
             }
@@ -10570,7 +10583,7 @@ namespace PrePoMax
                 if (job.JobStatus != JobStatus.Running)
                 {
                     string inputFileName = _controller.GetCalculiXInpFileName(jobName);
-                    if (File.Exists(inputFileName))
+                    if (job.FEMSolver != FEMSolverEnum.OpenRadioss && File.Exists(inputFileName))
                     {
                         if (MessageBoxes.ShowWarningQuestionOKCancel("Overwrite existing analysis files?") != DialogResult.OK) return;
                     }
@@ -10645,6 +10658,12 @@ namespace PrePoMax
             //
             AnalysisJob job = _controller.GetJob(jobName);
             //
+            if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
+            {
+                if (!Directory.Exists(job.RadiossDirectory)) throw new CaeException(job.RadiossDirectory);
+                Process.Start(new ProcessStartInfo(job.RadiossDirectory) { UseShellExecute = true });
+                return;
+            }
             bool openResults = true;
             string parameters = Globals.FromMonitorForm;
             //
@@ -13839,9 +13858,11 @@ namespace PrePoMax
         {
             InvokeIfRequired(() => _vtk.SetAmbientOcclusion(enabled, relativeRadius, kernelSize, redraw));
         }
-        public void SetNavigationSensitivity(double rotateSensitivity, double zoomSensitivity, bool invertZoom, bool smoothZoom)
+        public void SetNavigationSensitivity(double rotateSensitivity, double zoomSensitivity, bool invertZoom, bool smoothZoom,
+                                             bool shiftZoom)
         {
-            InvokeIfRequired(() => _vtk.SetNavigationSensitivity(rotateSensitivity, zoomSensitivity, invertZoom, smoothZoom));
+            InvokeIfRequired(() => _vtk.SetNavigationSensitivity(rotateSensitivity, zoomSensitivity, invertZoom, smoothZoom,
+                                                               shiftZoom));
         }
         public void SetTrackpadNavigation(bool enabled, bool useWheelFallback, bool twoFingerDragPans,
                                           double panSensitivity, bool invertX, bool invertY)

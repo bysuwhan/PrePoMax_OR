@@ -68,6 +68,7 @@ namespace vtkn
         void ResetRotationCenter();
         void UpdateRotationCenterDisplay();
         void SetAnimating(bool animating);
+        void SetShiftZoom(bool enabled) { ShiftZoom = enabled; }
         void SetOwnerBoxZoom(bool ownerBoxZoom) { OwnerBoxZoom = ownerBoxZoom; }
         bool GetAnimating() const { return Animating; }
         bool IsBoxSelectionActive() const { return BoxSelection; }
@@ -131,6 +132,7 @@ namespace vtkn
         bool SelectionBoxEnabled = true;
         bool BoxZoomEnabled = false;
         bool Animating = false;
+        bool ShiftZoom = false;
         bool OwnerBoxZoom = false;
         int X = 0;
         int Y = 0;

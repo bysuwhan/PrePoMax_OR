@@ -454,7 +454,9 @@ namespace APIs.Python.Model
                    "shared ones, as add_static does.",
                    Arguments = "name: str, alpha: float = None, solution_procedure: str = None, " +
                                "relative_to_absolute: bool = None, damping: Damping = None, the arguments of " +
-                               "add_static, and the shared step arguments", Returns = "Step")]
+                               "add_static, and the shared step arguments, output_mode: str = None " +
+                               "(Increments for CalculiX, TimeInterval or EqualIntervals for OpenRadioss), " +
+                               "output_time_interval: float = None, output_intervals: int = None", Returns = "Step")]
         public StepAPI add_dynamic(object name, object alpha = null, object solution_procedure = null,
                                    object relative_to_absolute = null, object damping = null,
                                    object time_period = null, object initial_time_increment = null,
@@ -462,7 +464,9 @@ namespace APIs.Python.Model
                                    object nlgeom = null, object max_increments = null,
                                    object incrementation_type = null, object solver_type = null,
                                    object output_frequency = null, object perturbation = null,
-                                   object run_analysis = null, object copy_bcs_and_loads = null)
+                                   object run_analysis = null, object copy_bcs_and_loads = null,
+                                   object output_mode = null, object output_time_interval = null,
+                                   object output_intervals = null)
         {
             string nameText = PythonValueConverter.ToText(name, "name", false);
             _service.ValidateName(nameText, null);
@@ -472,6 +476,7 @@ namespace APIs.Python.Model
             ApplyStatic(step, time_period, initial_time_increment, min_time_increment, max_time_increment,
                         Common(nlgeom, max_increments, incrementation_type, solver_type,
                                output_frequency, perturbation, run_analysis), false);
+            StepFactory.ApplyOutputSchedule(step, output_mode, output_time_interval, output_intervals);
             _service.Add(step, copy_bcs_and_loads);
             //
             return this[nameText];
@@ -488,7 +493,9 @@ namespace APIs.Python.Model
                                        object nlgeom = null, object max_increments = null,
                                        object incrementation_type = null, object solver_type = null,
                                        object output_frequency = null, object perturbation = null,
-                                       object run_analysis = null)
+                                       object run_analysis = null,
+                                       object output_mode = null, object output_time_interval = null,
+                                       object output_intervals = null)
         {
             string oldName = PythonValueConverter.ToText(old_name, "old_name", false);
             string nameText = PythonValueConverter.ToText(name, "name", true);
@@ -497,6 +504,7 @@ namespace APIs.Python.Model
             ApplyStatic(step, time_period, initial_time_increment, min_time_increment, max_time_increment,
                         Common(nlgeom, max_increments, incrementation_type, solver_type,
                                output_frequency, perturbation, run_analysis), true);
+            StepFactory.ApplyOutputSchedule(step, output_mode, output_time_interval, output_intervals);
             //
             return Replace(oldName, nameText, step);
         }

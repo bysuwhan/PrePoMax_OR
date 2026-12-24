@@ -301,6 +301,21 @@ namespace APIs.Python.Model
             if (timeUpper != null) step.TimeUpper = upperTime;
             if (modalDamping != null) step.ModalDamping = ToModalDamping(modalDamping);
         }
+        public static void ApplyOutputSchedule(DynamicStep step, object mode, object timeInterval, object intervals)
+        {
+            if (mode == null && timeInterval != null && intervals != null)
+                throw new PythonAPIException("Specify output_mode when providing both output intervals.");
+            if (intervals != null)
+                step.OutputIntervals = PythonValueConverter.ToInt(intervals, "output_intervals");
+            if (timeInterval != null)
+                step.OutputTimeInterval = PythonValueConverter.ToFiniteDouble(timeInterval, "output_time_interval");
+            if (mode != null)
+                step.OutputMode = PythonValueConverter.ToEnum<StepOutputMode>(
+                    PythonValueConverter.ToText(mode, "output_mode", false), "output_mode");
+            else if (timeInterval != null) step.OutputMode = StepOutputMode.TimeInterval;
+            else if (intervals != null) step.OutputMode = StepOutputMode.EqualIntervals;
+        }
+
         public static void ApplyDynamicValues(DynamicStep step, object alpha, object solutionProcedure,
                                               object relativeToAbsolute, object damping)
         {

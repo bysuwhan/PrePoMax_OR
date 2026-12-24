@@ -118,9 +118,14 @@ namespace PrePoMax.Forms
             analysisProgressView.SetTimeUnit(_controller.Model.UnitSystem.TimeUnitAbbreviation);
             analysisProgressView.SetEnergyUnit(_controller.Model.UnitSystem.EnergyUnitAbbreviation);
             //
-            //if (_job.FEMSolver == FEMSolverEnum.Calculix) btnResults.Enabled = true;
-            //else if (_job.FEMSolver == FEMSolverEnum.Abaqus) btnResults.Enabled = false;
-            //else throw new NotSupportedException();
+            bool radioss = _job.FEMSolver == FEMSolverEnum.OpenRadioss;
+            btnResults.Text = UiText.Get(radioss ? "Folder" : "Results");
+            foreach (var page in new[] { tpProgress, tpStatus, tpCovergence, tpDatFile })
+            {
+                if (radioss) tabControl1.TabPages.Remove(page);
+                else if (!tabControl1.TabPages.Contains(page)) tabControl1.TabPages.Add(page);
+            }
+            pbAnalysisStatus.Value = 0;
             //
             UpdateProgress();
             _plottedStatusData = null;
@@ -154,8 +159,9 @@ namespace PrePoMax.Forms
                 }
                 else
                 {
-                    if (_job != null)
+                    if (_job != null && _job == job)
                     {
+                        if (job.FEMSolver == FEMSolverEnum.OpenRadioss) UpdateProgress();
                         // It's on the same thread, no need for Invoke
                         tbOutput.AutoScrollAppendText(data);
                         tbDatFile.AutoScrollSetText(_job.DatFileData);
@@ -198,13 +204,24 @@ namespace PrePoMax.Forms
                 if (_job.JobStatus == JobStatus.Running)
                 {
                     pbAnalysisStatus.Style = ProgressBarStyle.Marquee;
-                    labAnalysisStatus.Text = "      " + _job.JobStatus.ToString();
+                    labAnalysisStatus.Text = "      " + UiText.Get("Running");
+                    if (_job.FEMSolver == FEMSolverEnum.OpenRadioss)
+                    {
+                        int percent = _job.RadiossPercent;
+                        labAnalysisStatus.Text = percent < 0 ? "      Starter" : $"      Engine {percent}%";
+                        if (percent >= 0)
+                        {
+                            pbAnalysisStatus.Style = ProgressBarStyle.Blocks;
+                            pbAnalysisStatus.Value = percent;
+                        }
+                    }
                     labAnalysisStatus.Image = Properties.Resources.Running;
                 }
                 else if (_job.JobStatus == JobStatus.OK)
                 {
                     pbAnalysisStatus.Style = ProgressBarStyle.Blocks;
-                    labAnalysisStatus.Text = "      " + "Finished";
+                    labAnalysisStatus.Text = "      " + UiText.Get("Finished");
+                    if (_job.FEMSolver == FEMSolverEnum.OpenRadioss) pbAnalysisStatus.Value = 100;
                     labAnalysisStatus.Image = Properties.Resources.OK;
                 }
                 else if (_job.JobStatus == JobStatus.FailedWithResults)
@@ -216,7 +233,7 @@ namespace PrePoMax.Forms
                 else
                 {
                     pbAnalysisStatus.Style = ProgressBarStyle.Blocks;
-                    labAnalysisStatus.Text = "      " + _job.JobStatus.ToString();
+                    labAnalysisStatus.Text = "      " + UiText.Get(_job.JobStatus.ToString());
                     labAnalysisStatus.Image = Properties.Resources.NoResult;
                 }
             }

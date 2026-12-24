@@ -168,11 +168,13 @@ class PipeProbe(object):
 class ChildSession(object):
     """A PrePoMax session with no window of its own, serving its own MCP endpoint."""
 
-    def __init__(self, model=None, unit_system="MM_TON_S_C"):
+    def __init__(self, model=None, unit_system="MM_TON_S_C", executable=None, settings=None):
         self.directory = tempfile.mkdtemp(prefix="mcp_flow_")
         self.log = open(os.path.join(self.directory, "child.log"), "w")
-        arguments = [sys.executable, "--rpc", "On", "--rpcPort", str(free_port()), "-g", "No",
+        arguments = [executable or sys.executable, "--rpc", "On", "--rpcPort", str(free_port()), "-g", "No",
                      "--noSettingsSave", "--timeout", str(CHILD_TIMEOUT), "-w", self.directory]
+        if settings is not None:
+            arguments += ["--settings", str(settings)]
         if model is not None:
             arguments += ["-f", os.path.join(MODELS, model), "-u", unit_system]
         self.process = subprocess.Popen(arguments, stdout=self.log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
@@ -490,4 +492,5 @@ def main():
     print("TEST PASSED")
 
 
-main()
+if __name__ == "__main__":
+    main()

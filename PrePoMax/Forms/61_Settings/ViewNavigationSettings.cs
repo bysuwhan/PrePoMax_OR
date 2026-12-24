@@ -52,6 +52,26 @@ namespace PrePoMax.Settings
             set { _navigationSettings.InvertZoom = value; }
         }
         //
+        [CategoryAttribute("Mouse")]
+        [OrderedDisplayName(1, 10, "Middle drag zoom key")]
+        [DescriptionAttribute("Hold this key and drag the middle mouse button to zoom. The other key pans.")]
+        [RefreshProperties(RefreshProperties.All)]
+        public bool ShiftZoom
+        {
+            get => _navigationSettings.ShiftZoom;
+            set => _navigationSettings.ShiftZoom = value;
+        }
+
+        [CategoryAttribute("Mouse")]
+        [OrderedDisplayName(2, 10, "Middle drag pan key")]
+        [DescriptionAttribute("Hold this key and drag the middle mouse button to pan. The other key zooms.")]
+        [RefreshProperties(RefreshProperties.All)]
+        public bool ShiftPan
+        {
+            get => !_navigationSettings.ShiftZoom;
+            set => _navigationSettings.ShiftZoom = !value;
+        }
+
         [CategoryAttribute("Common")]
         [OrderedDisplayName(3, 10, "Smooth zoom")]
         [DescriptionAttribute("Set the mouse wheel to reach the new zoom level over a few frames " +
@@ -117,16 +137,17 @@ namespace PrePoMax.Settings
         }
 
 
-        // Constructors                                                                               
+        // Constructors
         public ViewNavigationSettings(NavigationSettings navigationSettings)
         {
             _navigationSettings = navigationSettings;
             _dctd = ProviderInstaller.Install(this);
             //
-            _dctd.RenameBooleanProperty(nameof(InvertZoom), "Reversed", "Normal");
-            _dctd.RenameBooleanProperty(nameof(SmoothZoom), "On", "Off");
-            _dctd.RenameBooleanProperty(nameof(InvertX), "Reversed", "Normal");
-            _dctd.RenameBooleanProperty(nameof(InvertY), "Reversed", "Normal");
+            _dctd.RenameBooleanProperty(nameof(ShiftZoom), "Shift", "Ctrl");
+            _dctd.RenameBooleanProperty(nameof(ShiftPan), "Shift", "Ctrl");
+            _dctd.RenameBooleanPropertyToOnOff(nameof(SmoothZoom));
+            foreach (string name in new[] { nameof(InvertZoom), nameof(InvertX), nameof(InvertY) })
+                _dctd.RenameBooleanProperty(name, UiText.Get("Reversed"), UiText.Get("Normal direction"));
             //
             UpdateVisibilities();
         }
