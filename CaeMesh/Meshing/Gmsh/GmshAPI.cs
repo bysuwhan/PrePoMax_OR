@@ -195,6 +195,7 @@ namespace CaeMesh
         /// The share of its number of elements an edge may gain or lose for the partial layout of a face left free.
         /// </summary>
         private const double MaxPartialCountChange = 0.5;
+        private const double MaxCutFaceStretch = 2;
         private const double MaxSplinterAngleDeg = 15;
         private const double MinPartialCountShare = 0.75;
         /// <summary>
@@ -1077,6 +1078,14 @@ namespace CaeMesh
                                                            .Where(IsPeriodicSurface));
             }
             if (recombine) SetShellRecombination(unrecombinedSurfaceIds);
+            // The nodes of the edges are spaced only for the regions that stay
+            bool edgesAreMeshed = meshEdgesFirst;
+            if (_patchRegions.Count > 0)
+            {
+                if (!edgesAreMeshed) GenerateMesh(1);
+                edgesAreMeshed = true;
+                LeaveCrossingRegions();
+            }
             //
             bool movedEdgeNodes = false;
             List<GmshShellGridQuality> trialGrids = new List<GmshShellGridQuality>();
@@ -1090,10 +1099,9 @@ namespace CaeMesh
             SubmapFace[] spacingSubmaps = _submapFaces.Where(face => !_lensFallbackFaces.ContainsKey(face.FaceId) &&
                                                                      !searchedSubmapIds.Contains(face.FaceId))
                                                      .ToArray();
-            bool edgesAreMeshed = meshEdgesFirst;
             if (_shellSpacingFaces != null || spacingSubmaps.Length > 0)
             {
-                Action meshEdges = meshEdgesFirst ? (Action)null : () =>
+                Action meshEdges = edgesAreMeshed ? (Action)null : () =>
                 {
                     GenerateMesh(1);
                     edgesAreMeshed = true;
@@ -1207,6 +1215,7 @@ namespace CaeMesh
                 foreach (GmshFaceSymmetry symmetry in _faceSymmetries.Values) symmetry.PlaceNodes();
                 movedEdgeNodes = true;
             }
+            LeaveCrossingRegions();
             // Define the corner patches on the parent CAD faces before the 2D mesher assigns any interior nodes.
             var cornerPlans = new Dictionary<int, List<PatchCornerSweep>>();
             if (_isOCC && _mirrorPlanes.Count == 0 && gmshSetupItem.AlgorithmRecombine == GmshAlgorithmRecombineEnum.QuadDominant)
@@ -1692,6 +1701,29 @@ namespace CaeMesh
             return new HashSet<int>(group.MappedRegions.Select(region => region.FaceId)
                                                        .Where(id => !structuredSurfaceIds.Contains(id)));
         }
+        /// <summary>
+        /// Leaves the faces split into regions whole where the rim of a region crosses itself, and their mirror images.
+        /// </summary>
+        private void LeaveCrossingRegions()
+        {
+            HashSet<int> parentIds = new HashSet<int>(
+                _patchRegions.Where(group => group.Surfaces.Any(id => GmshQuadSurface.IsPlane(id) &&
+                                                                      GmshDetachedMesher.HasCrossingRim(id)))
+                             .Select(group => group.Parent));
+            foreach (GmshMirrorPlane plane in _mirrorPlanes)
+            {
+                parentIds.UnionWith(plane.SurfaceIdImageId.Where(entry => parentIds.Contains(entry.Key))
+                                                          .Select(entry => entry.Value).ToArray());
+            }
+            foreach (GmshPatchRegions group in _patchRegions.Where(group => parentIds.Contains(group.Parent)).ToArray())
+            {
+                _patchRegions.Remove(group);
+                _submapFaces.RemoveAll(face => group.Surfaces.Contains(face.FaceId));
+                _refusedPatchSurfaceIds.Add(group.Parent);
+                if (_refinedParents.TryGetValue(group.Parent, out int parentId)) _rejectedRefinements.Add(parentId);
+                group.Remove();
+            }
+        }
         private void RaiseWeakElements(IEnumerable<int> surfaceIds, HashSet<int> structuredSurfaceIds,
                                        GmshBoundaryLayerEnum boundaryLayer)
         {
@@ -2019,11 +2051,17 @@ namespace CaeMesh
         }
         /// <summary>
         /// The worst corner of a free mesh of the face on the nodes its edges have now, which is not kept. The regions around
-        /// its irregular nodes are not meshed again, so that nodes crowded on an edge still show in it.
+        /// its irregular nodes are not meshed again, so that nodes crowded on an edge still show in it. A flat face whose rim
+        /// crosses itself is the worst there is: gmsh does not end on it. So is a face with cuts between its holes whose edges
+        /// have an element of more than MaxCutFaceStretch times their mean length, which its corners do not show.
         /// </summary>
         private double? TrialFreeShellSurface(int surfaceId, bool quadDominant)
         {
             if (IsPeriodicSurface(surfaceId) || Gmsh.Model.GetVisibility(2, surfaceId) != 1) return null;
+            if (GmshQuadSurface.IsPlane(surfaceId) && GmshDetachedMesher.HasCrossingRim(surfaceId)) return -1;
+            if ((_refusedPatchSurfaceIds.Contains(surfaceId) ||
+                 _patchRegions.Any(group => group.IsPartial && group.Parent == surfaceId)) &&
+                GmshDetachedMesher.GetMaxRimStretch(surfaceId) > MaxCutFaceStretch) return -1;
             try
             {
                 MeshShellSurfaceFreely(surfaceId, quadDominant, false);

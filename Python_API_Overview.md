@@ -1136,7 +1136,11 @@ at least one and a half maximum element sizes of room asks for as many elements 
 ring, which is longer than the hole, at the maximum element size, where its curvature has not given it as many
 already; a number of elements or an element size set on its edges is kept. A
 hole turned off the outline by more than 20 degrees from a multiple of 90, such as a diamond, an elliptic hole, and a
-disc are not submapped. A face of exactly two loops that run roughly parallel - an annulus, a washer, an elliptic ring,
+disc are not submapped. Neither is a face with holes that has a rounded end - a side that lies for the most part on edges
+the grid turns at - and sides across it more than 1.9 times as long, as a lug that widens has: both would carry as many
+elements, those along the arc much shorter than the element size. With one hole such a face is split into patches, with
+several it is meshed freely, with the cuts below, as the rows of patches would wind around the holes.
+A face of exactly two loops that run roughly parallel - an annulus, a washer, an elliptic ring,
 a tube with or without corner radii, a plate with a large bore, a diamond or an elliptic hole - is meshed as a ring
 instead, unless its inner loop is shorter than a quarter of its outer one, as a small hole is, or its loops do not run
 side by side, as with a bore far off the centre or a round hole in a long face, where a line of the ring would meet a

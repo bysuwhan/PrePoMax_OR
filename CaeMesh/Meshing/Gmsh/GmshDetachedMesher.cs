@@ -107,6 +107,34 @@ namespace CaeMesh
                 neighbours[node].Add(next);
             }
         }
+        internal static bool HasCrossingRim(int surfaceId)
+        {
+            return TryGetLoops(surfaceId, out _, out double[][] points, out List<int[]> loops) &&
+                   HasCrossings(GmshSurfaceProjector.GetParameters(surfaceId, points.SelectMany(point => point).ToArray()), loops);
+        }
+        /// <summary>
+        /// The length of the longest element of an edge of the surface over the mean one of that edge, the largest of all edges.
+        /// </summary>
+        internal static double GetMaxRimStretch(int surfaceId)
+        {
+            Gmsh.Model.GetBoundary(new[] { Tuple.Create(2, surfaceId) }, out Tuple<int, int>[] boundary, false, false, false);
+            double stretch = 1;
+            foreach (int edgeId in boundary.Select(dimTag => dimTag.Item2))
+            {
+                Gmsh.Model.Mesh.GetNodes(out IntPtr[] tags, out double[] coor, 1, edgeId, true, false);
+                Dictionary<long, int> tagNode = new Dictionary<long, int>();
+                for (int k = 0; k < tags.Length; k++) tagNode[tags[k].ToInt64()] = k;
+                Gmsh.Model.Mesh.GetElements(out _, out _, out IntPtr[][] elementNodes, 1, edgeId);
+                double[] lengths = elementNodes.SelectMany(group => Enumerable.Range(0, group.Length / 2).Select(k =>
+                {
+                    int a = 3 * tagNode[group[2 * k].ToInt64()];
+                    int b = 3 * tagNode[group[2 * k + 1].ToInt64()];
+                    return Math.Sqrt(Enumerable.Range(0, 3).Sum(c => Math.Pow(coor[a + c] - coor[b + c], 2)));
+                })).ToArray();
+                if (lengths.Length > 0) stretch = Math.Max(stretch, lengths.Max() / lengths.Average());
+            }
+            return stretch;
+        }
         // Whether two elements of the edges cross, as the chords of close arcs may: gmsh does not end on such a rim
         internal static bool HasCrossings(double[] uv, List<int[]> loops)
         {
