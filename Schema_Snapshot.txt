@@ -2033,6 +2033,7 @@ F 3183.0 #1019[][] _stressStrainTemp
 F 3183.1 #3182 _hardening
 F 3183.2 System.Boolean _rtcl
 F 3183.3 System.Double _epsCal
+F 3183.4 System.Double _combinedHardening
 T 3184 class CaeModel.SlipWear
 F 3184.0 #1019 _hardness
 F 3184.1 #1019 _wearCoefficient
@@ -4288,6 +4289,7 @@ F 10375.0 System.Collections.Generic.List`1<#10363> _points
 F 10375.1 #3182 _hardening
 F 10375.2 System.Boolean _rtcl
 F 10375.3 System.Double _epsCal
+F 10375.4 System.Double _combinedHardening
 T 10376 class PrePoMax.ViewSlipWear
 F 10376.0 #3184 _slipWear
 T 10377 class PrePoMax.ViewSpecificHeat

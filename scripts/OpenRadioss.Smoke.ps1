@@ -4,6 +4,8 @@
 param(
     [string]$Fixture = "$PSScriptRoot\..\ref\mrs15_ori\SHEAR_SIM.pmx",
     [string]$Output = "$PSScriptRoot\..\ref\RadiossTests",
+    [ValidateSet('Isotropic','Kinematic','Combined')]
+    [string]$Hardening = 'Isotropic',
     [string]$Starter
 )
 $ErrorActionPreference = 'Stop'
@@ -40,6 +42,12 @@ $material = $model.Materials['S185']
 $plastic = $material.GetProperty[CaeModel.Plastic]()
 $pv = [PrePoMax.ViewPlastic]::new($plastic)
 if ($pv.Rtcl -or $pv.EpsCal -ne 0.8 -or $pv.DynamicCustomTypeDescriptor.GetProperty('EpsCal').IsBrowsable) { throw 'Legacy defaults' }
+if ($pv.CombinedHardening -ne 0.5) { throw 'Legacy combined hardening default' }
+$pv.Hardening = $Hardening
+if ($pv.DynamicCustomTypeDescriptor.GetProperty('CombinedHardening').IsBrowsable -ne ($Hardening -eq 'Combined')) {
+    throw 'Incorrect C_hard visibility'
+}
+if ($Hardening -eq 'Combined') { $pv.CombinedHardening = 0.35 }
 $pv.Rtcl = $true
 $pv.EpsCal = 0.76
 if (!$pv.DynamicCustomTypeDescriptor.GetProperty('EpsCal').IsBrowsable) { throw 'Hidden EPScal' }
@@ -90,6 +98,11 @@ foreach ($pattern in '/FAIL/RTCL/1\s+0\.76', '/INTER/TYPE24/2', '/TH/RBODY/', 'U
 }
 $job.Submit(1, 1, $false, 120000)
 if ($job.JobStatus -ne 'OK') { throw $job.GetAllOutputData() }
+$listing = Get-Content -LiteralPath "$($prefix)_0000.out" -Raw
+$expectedFactor = @{Isotropic=0; Kinematic=1; Combined=0.35}[$Hardening]
+if ($listing -notmatch 'ISO-KINEMATIC HARDENING FACTOR.*?=\s*(\S+)' -or [double]$Matches[1] -ne $expectedFactor) {
+    throw "Unexpected Starter hardening factor for $Hardening"
+}
 foreach ($suffix in '_0000.out','_0001.out','T01','A001') {
     if (!(Test-Path -LiteralPath "$prefix$suffix")) { throw "Missing $suffix" }
 }

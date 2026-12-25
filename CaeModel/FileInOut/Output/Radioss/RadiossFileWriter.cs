@@ -210,7 +210,7 @@ namespace FileInOut.Output
             var plastic = props.OfType<Plastic>().SingleOrDefault();
             Require(mat.Active && !mat.TemperatureDependent && elastic?.Length == 1 && density?.Length == 1 &&
                     props.All(p => p is Elastic or Density or Plastic or ThermalExpansion or ThermalConductivity or SpecificHeat),
-                    "Use constant density, elasticity and optional isotropic plasticity: " + mat.Name);
+                    "Use constant density, elasticity and optional plasticity: " + mat.Name);
             bool failure = plastic?.Rtcl == true || options.FailureMaterial == mat.Name;
             double epsCal = plastic?.Rtcl == true ? plastic.EpsCal : options.EpsCal;
             Require(!failure || (plastic != null && double.IsFinite(epsCal) && epsCal > 0), "RTCL requires a plastic material and positive EPScal.");
@@ -219,9 +219,15 @@ namespace FileInOut.Output
             Card(density[0][0].Value, 0d);
             double modulus = elastic[0][0].Value, poisson = elastic[0][1].Value;
             if (plastic == null) { Card(modulus, poisson); return; }
-            Require(plastic.Hardening == PlasticHardening.Isotropic, "Only isotropic hardening is supported.");
+            double cHard = plastic.Hardening switch
+            {
+                PlasticHardening.Isotropic => 0d,
+                PlasticHardening.Kinematic => 1d,
+                PlasticHardening.Combined => Plastic.ValidateCombinedHardening(plastic.CombinedHardening),
+                _ => throw new CaeException("Unsupported hardening rule: " + plastic.Hardening)
+            };
             Card(modulus, poisson, 0d, 0d, 0d);
-            Card(1, 0, 0d, 0d, 0d, 0d);
+            Card(1, 0, cHard, 0d, 0d, 0d);
             Card(0, 0d, 0, 0d, 0d);
             Card(++functionId);
             Card(0d, 0d, 0d, 0d, 0d);

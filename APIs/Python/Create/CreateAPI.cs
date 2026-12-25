@@ -205,14 +205,17 @@ namespace APIs.Python
 
         [PythonAPI("Creates a plastic material property. Every row is [stress, strain, temperature]. " +
                    "Possible hardening values are Isotropic, Kinematic and Combined; it defaults to " +
-                   "Isotropic. Any value of a row may be an equation string. Set rtcl=True for OpenRadioss failure with positive EPScal.",
-                   Arguments = "stress_strain: list[list[float]], hardening: str = None, rtcl: bool = False, epscal: float = 0.8",
+                   "Isotropic. Any value of a row may be an equation string. Set rtcl=True for OpenRadioss failure with positive EPScal. " +
+                   "For Combined hardening, c_hard is the kinematic fraction in OpenRadioss (0 < c_hard < 1).",
+                   Arguments = "stress_strain: list[list[float]], hardening: str = None, rtcl: bool = False, epscal: float = 0.8, c_hard: float = 0.5",
                    Returns = "MaterialProperty",
                    Example = "pmx.create.plastic([[250, 0, 0], [300, 0.05, 0]], hardening='Kinematic')")]
-        public MaterialPropertyAPI plastic(object stress_strain, object hardening = null, object rtcl = null, object epscal = null)
+        public MaterialPropertyAPI plastic(object stress_strain, object hardening = null, object rtcl = null, object epscal = null,
+                                           object c_hard = null)
         {
             string hardeningText = PythonValueConverter.ToText(hardening, "hardening", true);
             Plastic plastic = MaterialPropertyFactory.CreatePlastic(stress_strain, hardeningText);
+            if (c_hard != null) plastic.CombinedHardening = PythonValueConverter.ToFiniteDouble(c_hard, "c_hard");
             plastic.Rtcl = PythonValueConverter.ToBoolOrDefault(rtcl, false, "rtcl");
             if (epscal != null) plastic.EpsCal = PythonValueConverter.ToFiniteDouble(epscal, "epscal");
             return new MaterialPropertyAPI(plastic);

@@ -30,6 +30,17 @@ namespace PrePoMax
         [PmxKey(2)] private bool _rtcl;
         [PmxKey(3)] private double _epsCal;
 
+        [PmxKey(4)] private double _combinedHardening;
+
+        [Category("OpenRadioss")]
+        [DisplayName("Combined hardening (C_hard)")]
+        [Description("Enter a value above 0 and below 1. Values closer to 1 give more weight to kinematic hardening.")]
+        public double CombinedHardening
+        {
+            get => _combinedHardening;
+            set => _combinedHardening = Plastic.ValidateCombinedHardening(value);
+        }
+
         [Category("OpenRadioss")]
         [DisplayName("RTCL failure")]
         [Description("Enable the RTCL failure model for this plastic material in OpenRadioss.")]
@@ -59,7 +70,17 @@ namespace PrePoMax
         //
         [CategoryAttribute("Data")]
         [Description("Select the hardening rule.")]
-        public PlasticHardening Hardening { get { return _hardening; } set { _hardening = value; } }
+        [RefreshProperties(RefreshProperties.All)]
+        public PlasticHardening Hardening
+        {
+            get => _hardening;
+            set
+            {
+                _hardening = value;
+                DynamicCustomTypeDescriptor.GetProperty(nameof(CombinedHardening))
+                                           .SetIsBrowsable(value == PlasticHardening.Combined);
+            }
+        }
 
 
         // Constructors                                                                                                             
@@ -74,9 +95,10 @@ namespace PrePoMax
                                                  plastic.StressStrainTemp[i][1],
                                                  plastic.StressStrainTemp[i][2]));
             }
-            _hardening = plastic.Hardening;
+            _combinedHardening = plastic.CombinedHardening;
             //
             base.DynamicCustomTypeDescriptor = ProviderInstaller.Install(this);
+            Hardening = plastic.Hardening;
             DynamicCustomTypeDescriptor.RenameBooleanPropertyToOnOff(nameof(Rtcl));
             DynamicCustomTypeDescriptor.GetProperty(nameof(EpsCal)).SetIsBrowsable(Rtcl);
         }
@@ -99,6 +121,7 @@ namespace PrePoMax
             }
             Plastic plastic = new Plastic(stressStrainTemp);
             plastic.Hardening = _hardening;
+            plastic.CombinedHardening = CombinedHardening;
             plastic.Rtcl = Rtcl;
             plastic.EpsCal = EpsCal;
             //

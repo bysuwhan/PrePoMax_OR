@@ -36,6 +36,22 @@ namespace CaeModel
         [PmxKey(2)] private bool _rtcl;
         [PmxKey(3)] private double _epsCal;
 
+        [PmxKey(4)] private double _combinedHardening;
+
+        public const double DefaultCombinedHardening = 0.5;
+        public double CombinedHardening
+        {
+            // Older projects lack this field. The endpoints belong to the two pure hardening rules.
+            get => _combinedHardening == 0 ? DefaultCombinedHardening : _combinedHardening;
+            set => _combinedHardening = ValidateCombinedHardening(value);
+        }
+        public static double ValidateCombinedHardening(double value)
+        {
+            if (!(value > 0 && value < 1))
+                throw new CaeException("Combined hardening requires C_hard strictly between 0 and 1.");
+            return value;
+        }
+
         public bool Rtcl { get => _rtcl; set => _rtcl = value; }
         public double EpsCal
         {

@@ -123,6 +123,8 @@ namespace PrePoMax.Python.Journal
                                                 Table(Used(plastic.StressStrainTemp, temperatureDependent, false),
                                                       "plastic"),
                                                 "hardening=" + PythonValueFormatter.Text(plastic.Hardening.ToString()),
+                                                plastic.CombinedHardening != Plastic.DefaultCombinedHardening
+                                                    ? "c_hard=" + PythonValueFormatter.Format(plastic.CombinedHardening) : null,
                                                 plastic.Rtcl ? "rtcl=True" : null,
                                                 plastic.EpsCal != 0.8 ? "epscal=" + PythonValueFormatter.Format(plastic.EpsCal) : null);
             if (property is SlipWear slipWear)

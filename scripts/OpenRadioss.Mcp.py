@@ -25,7 +25,7 @@ original = pmx.view.invert_zoom, pmx.view.shift_zoom
 pmx.view.set_navigation(invert_zoom=not original[0], shift_zoom=not original[1])
 assert pmx.view.invert_zoom != original[0] and pmx.view.shift_zoom != original[1]
 pmx.view.set_navigation(*original)
-pmx.model.materials.add('TestSteel', [pmx.create.plastic([[250,0,0],[300,0.1,0]], rtcl=True, epscal=0.71)])
+pmx.model.materials.add('TestSteel', [pmx.create.plastic([[250,0,0],[300,0.1,0]], hardening="Combined", c_hard=0.65, rtcl=True, epscal=0.71)])
 step = pmx.model.steps.add_dynamic('TestStep', solution_procedure='ExplicitExplicit', output_intervals=8)
 assert step.get_value('output_mode') == 'EqualIntervals'
 step = pmx.model.steps.replace_dynamic('TestStep', output_time_interval=0.02)
@@ -49,6 +49,9 @@ assert job.epscal == 0.8 and job.idel == 2 and job.history_name == 'Force1' and 
     run("pmx.jobs.remove(['Shear'])\npmx.model.steps.remove(['TestStep'])\npmx.model.materials.remove(['TestSteel'])")
     run(journal["source"])
     run("assert pmx.model.materials['TestSteel'].rtcl and pmx.model.materials['TestSteel'].epscal == 0.71")
+    run("assert pmx.model.materials['TestSteel'].get_properties()[0].get_values()['c_hard'] == 0.65")
+    for invalid in (0, 1, -0.2, 1.1):
+        endpoint.failing_python(f"pmx.create.plastic([[250,0,0]], hardening='Combined', c_hard={invalid})")
     endpoint.failing_python("pmx.create.plastic([[250,0,0]], rtcl=True, epscal=0)")
     run("assert pmx.jobs['Shear'].epscal == 0.8 and pmx.model.steps['TestStep'].get_value('output_mode') == 'TimeInterval'")
     print("MCP settings, discovery, validation and journal replay passed.")
@@ -62,7 +65,7 @@ props = pmx.model.materials['S185'].get_properties()
 for i, prop in enumerate(props):
     if prop.property_type == 'plastic':
         values = prop.get_values()
-        props[i] = pmx.create.plastic(values['stress_strain'], rtcl=True, epscal=0.78)
+        props[i] = pmx.create.plastic(values['stress_strain'], hardening='Combined', c_hard=0.6, rtcl=True, epscal=0.78)
         assert props[i].get_values()['rtcl']
 pmx.model.materials.replace('S185', properties=props)
 job = pmx.jobs.add('Short', fem_solver='OpenRadioss', work_directory={session.directory!r},
@@ -104,6 +107,8 @@ job.export_rad({str(deck)!r})
         time.sleep(0.5)
     assert job["status"] == "OK" and job["fem_solver"] == "OpenRadioss", job
     assert (Path(job["radioss_directory"]) / "Short_0001.out").is_file()
+    listing = (Path(job["radioss_directory"]) / "Short_0000.out").read_text(errors="replace")
+    assert float(listing.split("ISO-KINEMATIC HARDENING FACTOR")[1].split("=")[1].split()[0]) == 0.6
     print("MCP RAD export, overwrite protection, Starter and Engine passed.")
 
 

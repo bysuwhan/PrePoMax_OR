@@ -143,6 +143,7 @@ namespace APIs.Python
                 values["stress_strain"] = ToTable(plastic.StressStrainTemp);
                 values["hardening"] = plastic.Hardening.ToString();
                 values["rtcl"] = plastic.Rtcl;
+                values["c_hard"] = plastic.CombinedHardening;
                 values["epscal"] = plastic.EpsCal;
             }
             else if (_property is SlipWear slipWear)
