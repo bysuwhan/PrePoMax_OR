@@ -35,6 +35,7 @@ namespace CaeMesh.Sweep
     {
         // Variables
         private const int _numOfReportedLines = 20;
+        private const double _sharpEdgeAngleDeg = 80;
         private const string _inputFileName = "SweepTetrahedralFill.vol";
         private const string _outputFileName = "SweepTetrahedralFillMesh.vol";
 
@@ -93,6 +94,118 @@ namespace CaeMesh.Sweep
             CheckBoundaryPoints(points, pointTags, nodeTagIndex, coor);
             AddVolumeMesh(volumeIds, cellNames, points, cellElements, pointTags, writeOutput);
             writeOutput?.Invoke("Done.");
+        }
+        /// <summary>
+        /// Splits the quadrilaterals along the edges where two faces of a volume meet at a sharp angle, since the pyramids
+        /// on them would run into each other. The quadrilaterals of the kept surfaces are left as they are.
+        /// </summary>
+        public static void SplitQuadsAtSharpEdges(int[] volumeIds, HashSet<int> keptSurfaceIds, Action<string> writeOutput)
+        {
+            IntPtr[] nodeTags;
+            double[] coor;
+            Gmsh.Model.Mesh.GetNodes(out nodeTags, out coor, -1, -1, false, false);
+            Dictionary<long, int> nodeTagIndex = new Dictionary<long, int>(nodeTags.Length);
+            for (int i = 0; i < nodeTags.Length; i++) nodeTagIndex[nodeTags[i].ToInt64()] = i;
+            //
+            HashSet<(long, long)> sharpEdges = new HashSet<(long, long)>();
+            foreach (var volumeId in volumeIds)
+                AddSharpEdges(GetOutwardBoundary(volumeId, "volume " + volumeId, nodeTagIndex, coor), nodeTagIndex, coor,
+                              sharpEdges);
+            if (sharpEdges.Count == 0) return;
+            //
+            int numOfSplitQuads = 0;
+            Tuple<int, int>[] surfaceDimTags;
+            Gmsh.Model.GetEntities(out surfaceDimTags, 2);
+            foreach (var surfaceDimTag in surfaceDimTags)
+            {
+                if (keptSurfaceIds == null || !keptSurfaceIds.Contains(surfaceDimTag.Item2))
+                    numOfSplitQuads += SplitQuads(surfaceDimTag.Item2, sharpEdges, nodeTagIndex, coor);
+            }
+            if (numOfSplitQuads > 0)
+                writeOutput?.Invoke(numOfSplitQuads + " quadrilaterals at the sharp edges of the volumes, where no pyramid " +
+                                    "fits, are split into triangles.");
+        }
+        private static void AddSharpEdges(List<long[]> faces, Dictionary<long, int> nodeTagIndex, double[] coor,
+                                          HashSet<(long, long)> sharpEdges)
+        {
+            Dictionary<(long, long), Vec3D> edgeNormal = new Dictionary<(long, long), Vec3D>();
+            foreach (var face in faces)
+            {
+                Vec3D normal = GetNormal(face, nodeTagIndex, coor);
+                for (int i = 0; i < face.Length; i++) edgeNormal[(face[i], face[(i + 1) % face.Length])] = normal;
+            }
+            // The angle inside the volume is 180 degrees less the turn of the outward normal across the edge
+            foreach (var entry in edgeNormal)
+            {
+                (long a, long b) = entry.Key;
+                Vec3D neighbourNormal;
+                if (a > b || !edgeNormal.TryGetValue((b, a), out neighbourNormal)) continue;
+                //
+                Vec3D direction = GetPoint(b, nodeTagIndex, coor) - GetPoint(a, nodeTagIndex, coor);
+                direction.Normalize();
+                double turn = Math.Atan2(Vec3D.DotProduct(Vec3D.CrossProduct(entry.Value, neighbourNormal), direction),
+                                         Vec3D.DotProduct(entry.Value, neighbourNormal));
+                if (180 - turn * 180 / Math.PI < _sharpEdgeAngleDeg) sharpEdges.Add((a, b));
+            }
+        }
+        private static int SplitQuads(int surfaceId, HashSet<(long, long)> sharpEdges, Dictionary<long, int> nodeTagIndex,
+                                      double[] coor)
+        {
+            int[] elementTypes;
+            IntPtr[][] elementTags;
+            IntPtr[][] elementNodeTags;
+            Gmsh.Model.Mesh.GetElements(out elementTypes, out elementTags, out elementNodeTags, 2, surfaceId);
+            int quadTypeId = Array.IndexOf(elementTypes, (int)GmshElementType.LinearQuadrilateral);
+            if (quadTypeId == -1) return 0;
+            //
+            IntPtr[] quad = new IntPtr[4];
+            IntPtr[] quadNodeTags = elementNodeTags[quadTypeId];
+            List<IntPtr> quadNodes = new List<IntPtr>();
+            List<IntPtr> triangleNodes = new List<IntPtr>();
+            for (int i = 0; i < quadNodeTags.Length; i += 4)
+            {
+                Array.Copy(quadNodeTags, i, quad, 0, 4);
+                if (Enumerable.Range(0, 4).Any(j => sharpEdges.Contains(GetEdgeKey(quad[j].ToInt64(),
+                                                                                   quad[(j + 1) % 4].ToInt64()))))
+                {
+                    Vec3D[] points = quad.Select(tag => GetPoint(tag.ToInt64(), nodeTagIndex, coor)).ToArray();
+                    if ((points[2] - points[0]).Len2 <= (points[3] - points[1]).Len2)
+                        triangleNodes.AddRange(new IntPtr[] { quad[0], quad[1], quad[2], quad[0], quad[2], quad[3] });
+                    else triangleNodes.AddRange(new IntPtr[] { quad[1], quad[2], quad[3], quad[1], quad[3], quad[0] });
+                }
+                else quadNodes.AddRange(quad);
+            }
+            int numOfSplitQuads = triangleNodes.Count / 6;
+            if (numOfSplitQuads == 0) return 0;
+            //
+            int triangleTypeId = Array.IndexOf(elementTypes, (int)GmshElementType.LinearTriangle);
+            if (triangleTypeId != -1) triangleNodes.AddRange(elementNodeTags[triangleTypeId]);
+            //
+            IntPtr maxTag;
+            Gmsh.Model.Mesh.GetMaxElementTag(out maxTag);
+            long elementTag = maxTag.ToInt64();
+            IntPtr[] quadTags = new IntPtr[quadNodes.Count / 4];
+            IntPtr[] triangleTags = new IntPtr[triangleNodes.Count / 3];
+            for (int i = 0; i < quadTags.Length; i++) quadTags[i] = new IntPtr(++elementTag);
+            for (int i = 0; i < triangleTags.Length; i++) triangleTags[i] = new IntPtr(++elementTag);
+            //
+            Gmsh.Model.Mesh.RemoveElements(2, surfaceId);
+            AddElementsOfOneType(surfaceId, (int)GmshElementType.LinearQuadrilateral, quadTags.ToList(), quadNodes, 2);
+            AddElementsOfOneType(surfaceId, (int)GmshElementType.LinearTriangle, triangleTags.ToList(), triangleNodes, 2);
+            return numOfSplitQuads;
+        }
+        private static Vec3D GetPoint(long tag, Dictionary<long, int> nodeTagIndex, double[] coor)
+        {
+            int index = 3 * nodeTagIndex[tag];
+            return new Vec3D(coor[index], coor[index + 1], coor[index + 2]);
+        }
+        private static Vec3D GetNormal(long[] face, Dictionary<long, int> nodeTagIndex, double[] coor)
+        {
+            Vec3D[] points = face.Select(tag => GetPoint(tag, nodeTagIndex, coor)).ToArray();
+            Vec3D normal = face.Length == 4 ? Vec3D.CrossProduct(points[2] - points[0], points[3] - points[1]) :
+                                              Vec3D.CrossProduct(points[1] - points[0], points[2] - points[0]);
+            normal.Normalize();
+            return normal;
         }
         private static List<long[]> GetOutwardBoundary(int volumeId, string cellName, Dictionary<long, int> nodeTagIndex,
                                                        double[] coor)
@@ -504,11 +617,12 @@ namespace CaeMesh.Sweep
                 writeOutput?.Invoke(cellNames[i] + ": " + counts + ".");
             }
         }
-        private static void AddElementsOfOneType(int volumeId, int elementType, List<IntPtr> tags, List<IntPtr> nodes)
+        private static void AddElementsOfOneType(int entityId, int elementType, List<IntPtr> tags, List<IntPtr> nodes,
+                                                 int dim = 3)
         {
             if (tags.Count == 0) return;
             //
-            Gmsh.Model.Mesh.AddElements(3, volumeId, new int[] { elementType }, new IntPtr[][] { tags.ToArray() },
+            Gmsh.Model.Mesh.AddElements(dim, entityId, new int[] { elementType }, new IntPtr[][] { tags.ToArray() },
                                         new IntPtr[][] { nodes.ToArray() });
         }
     }

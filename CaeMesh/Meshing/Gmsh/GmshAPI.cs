@@ -2137,9 +2137,12 @@ namespace CaeMesh
             if (recombine) Gmsh.Option.SetNumber("Mesh.RecombineAll", 1);
             //
             if (preview) GenerateMesh(1);
-            else if (_gmshData.PyramidFaceIds != null && _gmshData.PyramidFaceIds.Count > 0)
+            else if ((_gmshData.PyramidFaceIds != null && _gmshData.PyramidFaceIds.Count > 0) ||
+                     (recombine && VolumesShareSurface()))
             {
                 GenerateMesh(2);
+                if (recombine && VolumesShareSurface())
+                    SweepTetrahedralFill.SplitQuadsAtSharpEdges(GetVolumeIds(), _gmshData.PyramidFaceIds, _writeOutput);
                 FillWithPyramids();
                 return;
             }
@@ -2153,18 +2156,35 @@ namespace CaeMesh
         }
         /// <summary>
         /// Meshes the volumes by tetrahedra with a pyramid on every quadrilateral of their surfaces. Netgen does it, as for
-        /// the cells a sweep leaves, since gmsh optimizes no volume that holds a pyramid.
+        /// the cells a sweep leaves, since gmsh optimizes no volume that holds a pyramid and stands none on both sides of
+        /// a surface two volumes share.
         /// </summary>
         private void FillWithPyramids()
         {
-            Tuple<int, int>[] volumeDimTags;
-            Gmsh.Model.GetEntities(out volumeDimTags, 3);
-            int[] volumeIds = volumeDimTags.Select(dimTag => dimTag.Item2).ToArray();
+            int[] volumeIds = GetVolumeIds();
             SweepTetrahedralFill.Fill(volumeIds, volumeIds.Select(GetVolumePartName).ToArray(),
                                       _gmshData.NetgenMesherFileName, _gmshData.NetgenMeshParametersFileName,
                                       Path.GetDirectoryName(Path.GetFullPath(_gmshData.InpFileName)),
                                       message => _writeOutput?.Invoke(NameGmshEntities(message)),
                                       "the volumes with pyramids");
+        }
+        private static int[] GetVolumeIds()
+        {
+            Tuple<int, int>[] volumeDimTags;
+            Gmsh.Model.GetEntities(out volumeDimTags, 3);
+            return volumeDimTags.Select(dimTag => dimTag.Item2).ToArray();
+        }
+        private static bool VolumesShareSurface()
+        {
+            int[] volumeIds;
+            Tuple<int, int>[] surfaceDimTags;
+            Gmsh.Model.GetEntities(out surfaceDimTags, 2);
+            foreach (var surfaceDimTag in surfaceDimTags)
+            {
+                Gmsh.Model.GetAdjacencies(2, surfaceDimTag.Item2, out volumeIds, out _);
+                if (volumeIds.Length > 1) return true;
+            }
+            return false;
         }
         private void TransfiniteMesh(bool preview)
         {
