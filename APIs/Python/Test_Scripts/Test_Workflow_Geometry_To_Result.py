@@ -142,7 +142,7 @@ def test_solve_and_read(bottom, top, expected_metadata):
 
 
 def test_save():
-    file_name = os.path.join(tempfile.gettempdir(), PREFIX + "model.pmx")
+    file_name = os.path.join(tempfile.gettempdir(), PREFIX + "model.pmxor")
     if os.path.isfile(file_name):
         os.remove(file_name)
     pmx.save(file_name)

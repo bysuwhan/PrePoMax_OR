@@ -116,7 +116,7 @@ job.export_rad('Shear.rad')
 ```
 
 Use actual model names. Set `output_time_interval` instead for fixed time spacing. Configure RTCL
-with `failure_material` and `epscal` on the job, and reactions with `rigid_body`, `components` and
+per material with `pmx.create.plastic(rows, rtcl=True, epscal=0.8)`, and reactions with `rigid_body`, `components` and
 `history_interval`. A positive `target_step` enables mass scaling. Review added mass after a run.
 Export is optional. It writes both RAD files without running. Use `run_job` and poll `get_job` for
 the run folder. The .out file is a solver listing. OpenRadioss field results require external
@@ -241,7 +241,7 @@ it has run, and it goes on to the end and records its commands as usual.
 
 Everything you recorded is in **Edit - Edit History**, which lists it, removes it and reorders it, and
 **Edit - Regenerate History** rebuilds the model without it. Say so when you tell the user what you changed.
-A call that opens a `.pmx` or starts a new model replaces the history; its answer says `historyReplaced`, and
+A call that opens a `.pmxor` or `.pmx` or starts a new model replaces the history; its answer says `historyReplaced`, and
 `recordedCommands` lists only what the call made, not the history the opened file brings.
 `get_history`, its journal and the command count of `get_status` leave out what the user undid; a call
 that records after an undo drops the undone commands, as a user's next action does.

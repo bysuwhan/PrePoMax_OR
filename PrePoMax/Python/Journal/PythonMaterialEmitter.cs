@@ -122,7 +122,9 @@ namespace PrePoMax.Python.Journal
                 return PythonJournalWriter.Join("pmx.create.plastic",
                                                 Table(Used(plastic.StressStrainTemp, temperatureDependent, false),
                                                       "plastic"),
-                                                "hardening=" + PythonValueFormatter.Text(plastic.Hardening.ToString()));
+                                                "hardening=" + PythonValueFormatter.Text(plastic.Hardening.ToString()),
+                                                plastic.Rtcl ? "rtcl=True" : null,
+                                                plastic.EpsCal != 0.8 ? "epscal=" + PythonValueFormatter.Format(plastic.EpsCal) : null);
             if (property is SlipWear slipWear)
                 return PythonJournalWriter.Join("pmx.create.slip_wear", Scalar(slipWear.Hardness, "hardness"),
                                                 Scalar(slipWear.WearCoefficient, "wear_coefficient"));

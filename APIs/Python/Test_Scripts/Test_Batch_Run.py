@@ -139,7 +139,7 @@ def check_saved_script_regenerates():
             writer.write("pmx.model.properties.unit_system = 'MM_TON_S_C'\n"
                          "pmx.model.properties.model_space = 'ThreeD'\n"
                          "pmx.model.materials.add('PyTest_M', pmx.create.elastic(1.0, 0.3))\n")
-        saved = os.path.join(work_directory, "saved.pmx")
+        saved = os.path.join(work_directory, "saved.pmxor")
         for arguments in (["--script", script, "--save", saved], ["-r", saved]):
             completed = subprocess.run([launcher] + arguments + ["-g", "No", "-x", "Yes", "-w", work_directory,
                                                                  "--timeout", "120"],
@@ -193,7 +193,7 @@ def check_failed_part_mesh_fails_regeneration():
                          "selection = pmx.create.selection_by_ids('geometry', 'geometry', 'parts', [part.id])\n"
                          "pmx.model.mesh.setup_items.add_local_mesh_size('PyTest_LMS', selection, element_size=0.5)\n"
                          "pmx.model.mesh.generate([names[0], 'PyTest_Swap'])\n" % (keep, swap))
-        saved = os.path.join(work_directory, "mesh.pmx")
+        saved = os.path.join(work_directory, "mesh.pmxor")
         report_file = os.path.join(work_directory, "run.json")
         for arguments, scale, exit_code in ((["--script", script, "--save", saved], None, 0),
                                             (["-r", saved], None, 0),

@@ -309,7 +309,7 @@ namespace PrePoMax
                 return _regenerationWorkDirectory;
             }
             else if (_solver.UsePmxFolderAsWorkDirectory && lastFileName != null && File.Exists(lastFileName) &&
-                     Path.GetExtension(lastFileName) == ".pmx")
+                     ProjectFile.IsProject(lastFileName))
             {
                 return Path.GetDirectoryName(lastFileName);
             }

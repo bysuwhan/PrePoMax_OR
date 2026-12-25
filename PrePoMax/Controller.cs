@@ -1060,7 +1060,7 @@ namespace PrePoMax
         }
         public void SaveToPmxCommand(string fileName)
         {
-            CSaveToPmx comm = new CSaveToPmx(fileName);
+            CSaveToPmx comm = new CSaveToPmx(ProjectFile.SavePath(fileName));
             _commands.AddAndExecute(comm);
         }
         //
@@ -1143,7 +1143,7 @@ namespace PrePoMax
             {
                 string extension = Path.GetExtension(fileName).ToLower();
                 //
-                if (extension == ".pmx") OpenPmx(fileName, parameters);
+                if (ProjectFile.IsProject(fileName)) OpenPmx(fileName, parameters);
                 else if (extension == ".pmh") OpenPmh(fileName, parameters);
                 else if (extension == ".frd") OpenFrd(fileName, parameters);
                 else if (extension == ".dat") OpenDat(fileName, parameters);
@@ -1237,6 +1237,7 @@ namespace PrePoMax
             if (document.Jobs != null)
             {
                 _jobs = document.Jobs;
+                MigrateRadiossFailure();
                 ResetUnfinishedJobStatuses();
             }
             // The first draw is prepared while the model is set up on the user interface thread
@@ -2521,13 +2522,14 @@ namespace PrePoMax
             int build = 0;
             try
             {
-                byte[] versionBuffer = new byte[40];
+                byte[] versionBuffer = new byte[PmxContainer.HeaderLength];
                 using (FileStream fs = new FileStream(fileName, FileMode.Open))
                 {
-                    fs.Read(versionBuffer, 0, versionBuffer.Length);
+                    fs.ReadExactly(versionBuffer);
+                    Version forkVersion = PmxContainer.ReadForkVersion(versionBuffer);
                     programmNameVersion = Encoding.ASCII.GetString(versionBuffer, 0, 32).TrimEnd(new char[] { '\0' });
                     // A container file keeps the program name after its magic and its version
-                    if (programmNameVersion.StartsWith("PMX2"))
+                    if (programmNameVersion.StartsWith("PMX2") || programmNameVersion.StartsWith("PMXO"))
                         programmNameVersion = Encoding.ASCII.GetString(versionBuffer, 8, 32).TrimEnd(new char[] { '\0' });
                     //
                     string[] versions = programmNameVersion.Split(new string[] { " ", ".", "v" },
@@ -2537,6 +2539,11 @@ namespace PrePoMax
                     int.TryParse(versions[3], out build);
                     //
                     suffix = $"_v{major}.{minor}.{build}";
+                    if (forkVersion != null && forkVersion != new Version(Globals.ForkVersion))
+                    {
+                        programmNameVersion = $"PrePoMax OR v{forkVersion} ({programmNameVersion})";
+                        suffix = $"_OR_v{forkVersion}" + suffix;
+                    }
                 }
             }
             catch (Exception ex)
@@ -2564,7 +2571,7 @@ namespace PrePoMax
         }
         public static void StartPmxFileRead(string fileName)
         {
-            if (fileName == null || Path.GetExtension(fileName).ToLower() != ".pmx" || !File.Exists(fileName)) return;
+            if (fileName == null || !ProjectFile.IsProject(fileName) || !File.Exists(fileName)) return;
             //
             _startedPmxFileRead = Task.Run(() =>
             {
@@ -4390,7 +4397,7 @@ namespace PrePoMax
         }
         public void Save()
         {
-            if (OpenedFileName != null && Path.GetExtension(OpenedFileName) == ".pmx")
+            if (ProjectFile.IsWritableProject(OpenedFileName))
             {
                 SaveToPmxCommand(OpenedFileName);
             }
@@ -4403,6 +4410,7 @@ namespace PrePoMax
         }
         public void SaveToPmx(string fileName)
         {
+            fileName = ProjectFile.SavePath(fileName);
             try
             {
                 _savingFile = true;
@@ -4413,7 +4421,6 @@ namespace PrePoMax
                 //
                 bool[][] states = _form.GetTreeExpandCollapseState();
                 SidePanelsState sidePanelsState = _form.GetSidePanelsState();
-                OpenedFileName = fileName;
                 //
                 //_commands.SaveToSeparateFiles(Path.GetDirectoryName(fileName));
                 //
@@ -4461,14 +4468,14 @@ namespace PrePoMax
                 {
                     _allResults = allResults;
                 }
-                PmxContainer container = new PmxContainer(Globals.ProgramName);
+                PmxContainer container = new PmxContainer(Globals.ProgramName, new Version(Globals.ForkVersion));
                 foreach (var chunk in PmxContainer.CreateChunks(chunks, GetZstdLevel(compressionLevel))) container.Add(chunk);
                 using (FileStream fs = new FileStream(tmpFileName, FileMode.Create)) container.Write(fs);
                 //
                 ResumeExplodedViews(false);
                 //
-                File.Copy(tmpFileName, fileName, true);
-                File.Delete(tmpFileName);
+                File.Move(tmpFileName, fileName, true);
+                OpenedFileName = fileName;
                 // Settings
                 AddFileNameToRecentFiles(fileName); // this line redraws the scene
                 //
@@ -24806,6 +24813,26 @@ namespace PrePoMax
                 if (entry.Value.JobStatus == JobStatus.Running) KillJob(entry.Key);
             }
         }
+        private void MigrateRadiossFailure()
+        {
+            // Different legacy jobs can prescribe different failures for the same model.
+            // Keep those job-specific settings intact when a single material cannot represent them.
+            var options = _jobs.Values.Where(j => j.FEMSolver == FEMSolverEnum.OpenRadioss)
+                                      .Select(j => j.Radioss).ToArray();
+            if (options.Length == 0 || _model == null) return;
+            var first = options[0];
+            if (string.IsNullOrEmpty(first.FailureMaterial) || !double.IsFinite(first.EpsCal) || first.EpsCal <= 0 ||
+                options.Any(o => o.FailureMaterial != first.FailureMaterial || o.EpsCal != first.EpsCal) ||
+                !_model.Materials.TryGetValue(first.FailureMaterial, out var material) ||
+                material.GetProperty<Plastic>() is not Plastic plastic) return;
+            if (!plastic.Rtcl)
+            {
+                plastic.Rtcl = true;
+                plastic.EpsCal = first.EpsCal;
+            }
+            foreach (var option in options) option.FailureMaterial = "";
+        }
+
         private void ResetUnfinishedJobStatuses()
         {
             foreach (var entry in _jobs)

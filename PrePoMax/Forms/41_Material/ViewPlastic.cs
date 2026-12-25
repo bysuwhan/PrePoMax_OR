@@ -27,6 +27,27 @@ namespace PrePoMax
         [PmxKey(1)] private PlasticHardening _hardening;
 
 
+        [PmxKey(2)] private bool _rtcl;
+        [PmxKey(3)] private double _epsCal;
+
+        [Category("OpenRadioss")]
+        [DisplayName("RTCL failure")]
+        [Description("Enable the RTCL failure model for this plastic material in OpenRadioss.")]
+        [RefreshProperties(RefreshProperties.All)]
+        public bool Rtcl
+        {
+            get => _rtcl;
+            set
+            {
+                _rtcl = value;
+                DynamicCustomTypeDescriptor.GetProperty(nameof(EpsCal)).SetIsBrowsable(value);
+            }
+        }
+        [Category("OpenRadioss")]
+        [DisplayName("EPScal")]
+        [Description("Equivalent plastic strain at failure in uniaxial tension for RTCL. Enter a positive dimensionless value.")]
+        public double EpsCal { get => _epsCal; set => _epsCal = Plastic.ValidateEpsCal(value); }
+
         // Properties                                                                                                               
         public override string Name
         {
@@ -44,6 +65,8 @@ namespace PrePoMax
         // Constructors                                                                                                             
         public ViewPlastic(Plastic plastic)
         {
+            _rtcl = plastic.Rtcl;
+            _epsCal = plastic.EpsCal;
             _points = new List<PlasticDataPoint>();
             for (int i = 0; i < plastic.StressStrainTemp.Length; i++)
             {                
@@ -54,6 +77,8 @@ namespace PrePoMax
             _hardening = plastic.Hardening;
             //
             base.DynamicCustomTypeDescriptor = ProviderInstaller.Install(this);
+            DynamicCustomTypeDescriptor.RenameBooleanPropertyToOnOff(nameof(Rtcl));
+            DynamicCustomTypeDescriptor.GetProperty(nameof(EpsCal)).SetIsBrowsable(Rtcl);
         }
 
 
@@ -74,6 +99,8 @@ namespace PrePoMax
             }
             Plastic plastic = new Plastic(stressStrainTemp);
             plastic.Hardening = _hardening;
+            plastic.Rtcl = Rtcl;
+            plastic.EpsCal = EpsCal;
             //
             return plastic;
         }

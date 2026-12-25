@@ -33,10 +33,19 @@ $directory = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $job = [CaeJob.AnalysisJob]::new('Shear', $Starter, '', $directory)
 $view = [PrePoMax.Forms.ViewAnalysisJob]::new($job)
 $view.PopulateSolverSettings(@('Calculix','OpenRadioss'), @('ccx.exe',$Starter), @($directory,$directory))
-$view.SetRadiossChoices(@('S185','S420'), @('Rigid_Body-1','Rigid_Body-2'))
+$view.SetRadiossChoices(@('Rigid_Body-1','Rigid_Body-2'))
 $view.FEMSolver = 'OpenRadioss'
 $view.Threads = 6
-$view.FailureMaterial = 'S185'
+$material = $model.Materials['S185']
+$plastic = $material.GetProperty[CaeModel.Plastic]()
+$pv = [PrePoMax.ViewPlastic]::new($plastic)
+if ($pv.Rtcl -or $pv.EpsCal -ne 0.8 -or $pv.DynamicCustomTypeDescriptor.GetProperty('EpsCal').IsBrowsable) { throw 'Legacy defaults' }
+$pv.Rtcl = $true
+$pv.EpsCal = 0.76
+if (!$pv.DynamicCustomTypeDescriptor.GetProperty('EpsCal').IsBrowsable) { throw 'Hidden EPScal' }
+$updated = [CaeGlobals.ObjectSerializer]::Default.Clone[CaeModel.Plastic]($pv.GetBase())
+if (!$updated.Rtcl -or $updated.EpsCal -ne 0.76) { throw 'RTCL persistence' }
+$material.Properties[$material.Properties.IndexOf($plastic)] = $updated
 $view.TargetStep = 1e-5
 $view.RigidBody = 'Rigid_Body-1'
 $view.HistoryName = 'Upper_blade_force'
@@ -57,7 +66,7 @@ $stream = [IO.MemoryStream]::new()
 $stream.Position = 0
 $job = [CaeGlobals.ObjectSerializer]::Default.Deserialize($stream)
 $stream.Dispose()
-if ($job.Radioss.FailureMaterial -ne 'S185' -or $job.NumCPUs -ne 6) { throw 'Settings round trip failed.' }
+if ($job.Radioss.FailureMaterial -or $job.NumCPUs -ne 6) { throw 'Settings round trip failed.' }
 
 $prefix = $job.PrepareRadiossRun($step.TimePeriod)
 function Test-OutputSchedule($mode, $expected) {
@@ -75,7 +84,7 @@ Test-OutputSchedule Increments ($step.TimePeriod / 9)
 Test-OutputSchedule TimeInterval 0.00005
 Test-OutputSchedule EqualIntervals ($step.TimePeriod / 3)
 $deck = Get-Content -LiteralPath "$($prefix)_0000.rad" -Raw
-foreach ($pattern in '/FAIL/RTCL/1', '/INTER/TYPE24/2', '/TH/RBODY/', 'Upper_blade_force',
+foreach ($pattern in '/FAIL/RTCL/1\s+0\.76', '/INTER/TYPE24/2', '/TH/RBODY/', 'Upper_blade_force',
                      '185332\s+185319\s+185830\s+185131\s+186474\s+188039\s+188038\s+186449\s+186404\s+188040') {
     if ($deck -notmatch $pattern) { throw "Missing or incorrect card $pattern" }
 }

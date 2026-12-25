@@ -332,7 +332,7 @@ namespace PrePoMax.Commands
             if (command is SaveCommand || ExecuteCommandWithTimer(command, false, executeSynchronous))
             {
                 // There is no need to add open .pmx or open .pmh commands to the list
-                if (command is COpenFile cof && (cof.FileExtension == ".pmx" || cof.FileExtension == ".pmh"))
+                if (command is COpenFile cof && (ProjectFile.IsProject(cof.FileName) || cof.FileExtension == ".pmh"))
                 { }
                 else
                 {

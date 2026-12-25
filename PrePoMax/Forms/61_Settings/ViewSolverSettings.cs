@@ -52,8 +52,8 @@ namespace PrePoMax.Settings
         }
         //
         [CategoryAttribute("General")]
-        [OrderedDisplayName(1, 10, "Use .pmx folder as work directory")]
-        [DescriptionAttribute("Select yes to use the .pmx file folder as the work directory.")]
+        [OrderedDisplayName(1, 10, "Use .pmxor folder as work directory")]
+        [DescriptionAttribute("Select yes to use the .pmxor file folder as the work directory.")]
         [Id(2, 1)]
         public bool UsePmxFolderAsWorkDirectory
         {

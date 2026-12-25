@@ -61,8 +61,8 @@ namespace APIs.Python.Model
             if (IsResultFileExtension(extension))
                 throw new PythonAPIException("The file '" + fileName + "' is a result file, which pmx.results.open " +
                                              "opens beside the current model.");
-            if (extension != ".pmx" && extension != ".pmh")
-                throw new PythonAPIException("The argument 'file_name' must name a .pmx or .pmh file.");
+            if (!ProjectFile.IsProject(fullFileName) && extension != ".pmh")
+                throw new PythonAPIException("The argument 'file_name' must name a .pmxor, .pmx or .pmh file.");
             //
             EnsureCommandsAvailable();
             EnsureModelCanBeReplaced("Opening a file", discardChanges);
@@ -74,7 +74,7 @@ namespace APIs.Python.Model
         {
             string fullFileName = ResolveExistingFileName(fileName, "file_name");
             string extension = Path.GetExtension(fullFileName).ToLowerInvariant();
-            if (extension == ".pmx" || extension == ".pmh")
+            if (ProjectFile.IsProject(fullFileName) || extension == ".pmh")
                 throw new PythonAPIException("The file '" + fileName + "' is a model file, which replaces the " +
                                              "command history and is opened by pmx.open.");
             if (!IsResultFileExtension(extension))
@@ -117,7 +117,7 @@ namespace APIs.Python.Model
             string fullFileName = ResolveOutputFileName(fileName, "file_name");
             //
             EnsureCommandsAvailable();
-            _modelGateway.SaveToPmx(fullFileName);
+            _modelGateway.SaveToPmx(ProjectFile.SavePath(fullFileName));
         }
         public void ExportToCalculix(string fileName)
         {

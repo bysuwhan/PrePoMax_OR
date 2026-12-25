@@ -60,7 +60,7 @@ namespace PrePoMax.Commands
         public override void ToPython(PythonJournalWriter writer)
         {
             // A result file is opened beside the model, so the command history it belongs to goes on
-            if (FileExtension != ".pmx" && FileExtension != ".pmh")
+            if (!ProjectFile.IsProject(_fileName) && FileExtension != ".pmh")
             {
                 writer.Statement(writer.Call("pmx.results", "open", writer.Path(Tools.GetGlobalPath(_fileName))));
                 writer.CountEmittedCommand();

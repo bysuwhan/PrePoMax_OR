@@ -100,7 +100,7 @@ def main():
     work_directory = tempfile.mkdtemp(prefix="PyTest_Composite_Parameters_")
     try:
         shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "Models", MODEL), work_directory)
-        saved = os.path.join(work_directory, "layup.pmx")
+        saved = os.path.join(work_directory, "layup.pmxor")
         # The saved model, with the values of its parameters
         run(["-f", os.path.join(work_directory, MODEL), "-u", "MM_TON_S_C", "--script",
              write_build_script(work_directory), "--save", saved], work_directory)

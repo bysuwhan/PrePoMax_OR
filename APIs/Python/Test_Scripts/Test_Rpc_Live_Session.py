@@ -447,7 +447,7 @@ def check_reported_messages(client):
 
 def check_recording_across_open(client, directory):
     """A call that replaces the history lists only its own commands, never those an opened file brings."""
-    file_name = os.path.join(directory, "recording_across_open.pmx")
+    file_name = os.path.join(directory, "recording_across_open.pmxor")
     result = client.result("exec", {"source": "pmx.save(r'" + file_name + "')"})
     check(not result["failed"], "the model must be saved: " + result["error"])
     check("historyReplaced" not in result, "a save does not replace the history: " + str(result))
@@ -993,7 +993,7 @@ def read_compound_group_state(client):
 def check_journal_of_compound_group(client):
     """The group of a compound's mesh gets a new id whenever the compound is made, so a rename of it must replay."""
     directory = tempfile.mkdtemp(prefix="rpc_compound_group_")
-    saved = os.path.join(directory, "compound_group.pmx")
+    saved = os.path.join(directory, "compound_group.pmxor")
     model = "pmx.new_model('ThreeD', 'MM_TON_S_C')"
     result = client.result("exec", {"source": os.linesep.join([
         model,
@@ -1055,7 +1055,7 @@ def check_journal_of_compound_group(client):
 def check_result_file_opening(client):
     """A result file opens beside the model and a model file replaces it, so each goes through its own member."""
     directory = tempfile.mkdtemp(prefix="rpc_open_")
-    model_file = os.path.join(directory, "model.pmx")
+    model_file = os.path.join(directory, "model.pmxor")
     result_file = os.path.join(directory, "result.frd")
     for name in (model_file, result_file):
         open(name, "w").close()
@@ -2145,7 +2145,7 @@ def main():
         check_journal_round_trip(client)
         check_journal_of_output_files(client)
         check_exit_guards(client)
-        read_only_model = os.path.join(session.directory, "read_only.pmx")
+        read_only_model = os.path.join(session.directory, "read_only.pmxor")
         save_model_with_analysis(client, read_only_model)
     finally:
         code = session.close()

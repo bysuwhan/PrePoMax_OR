@@ -130,6 +130,8 @@ namespace PrePoMax.Mcp
             "                        'rigid_body', 'components', 'history_name', 'history_interval',\n" +
             "                        'deletion_time', 'radioss_directory'):\n" +
             "                entry[key] = value(job, key, job_name + '.' + key)\n" +
+            "            if not entry['failure_material']:\n" +
+            "                del entry['failure_material'], entry['epscal']\n" +
             "        jobs.append(entry)\n" +
             "    return jobs\n" +
             "\n" +
@@ -151,6 +153,11 @@ namespace PrePoMax.Mcp
             "    # A parameter is read whole: a name alone says nothing about what it drives\n" +
             "    model['parameters_detail'] = read_parameters()\n" +
             "    model['steps_detail'] = read_steps()\n" +
+            "    model['rtcl_materials'] = {}\n" +
+            "    for name in model['materials'] or []:\n" +
+            "        material = pmx.model.materials[name]\n" +
+            "        if value(material, 'rtcl', name + '.rtcl'):\n" +
+            "            model['rtcl_materials'][name] = {'epscal': value(material, 'epscal', name + '.epscal')}\n" +
             "    model['jobs'] = read_jobs()\n" +
             "    model['results'] = names(pmx, 'results', 'results')\n" +
             "    model['unreadable'] = unreadable\n" +

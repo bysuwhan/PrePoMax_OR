@@ -17,13 +17,13 @@ namespace CaeGlobals
 {
     // A file of named chunks, each compressed on its own and guarded by its own CRC-32, so that a damaged chunk is found
     // and named and the others still read:
-    //   0   "PMX2"                      magic
+    //   0   "PMX2" or "PMXO"            magic
     //   4   int32                       container version
     //   8   32 bytes ASCII              name and version of the program that wrote the file, zero padded
     //   40  int64                       offset of the chunk table
     //   48  int32                       length of the chunk table
     //   52  uint32                      CRC-32 of the chunk table
-    //   56  8 bytes                     reserved
+    //   56  8 bytes                     PMXO fork version (major, minor, patch as uint16, 2 reserved)
     //   64  chunks
     //   chunk table: int32 count, then per chunk: name, codec byte, int64 offset, int64 stored length, int64 raw length,
     //                uint32 CRC-32 of the stored bytes
@@ -35,19 +35,22 @@ namespace CaeGlobals
         public const int HeaderLength = 64;
         public const int ProgramNameLength = 32;
         private static readonly byte[] _magic = Encoding.ASCII.GetBytes("PMX2");
+        private static readonly byte[] _orMagic = Encoding.ASCII.GetBytes("PMXO");
         private readonly string _programName;
         private readonly List<PmxChunk> _chunks;
         private readonly Dictionary<string, PmxChunk> _chunkByName;
 
 
         // Properties                                                                                                               
+        public Version ForkVersion { get; }
         public string ProgramName { get { return _programName; } }
         public IReadOnlyList<PmxChunk> Chunks { get { return _chunks; } }
 
 
         // Constructors                                                                                                             
-        public PmxContainer(string programName)
+        public PmxContainer(string programName, Version forkVersion = null)
         {
+            ForkVersion = forkVersion;
             _programName = programName;
             _chunks = new List<PmxChunk>();
             _chunkByName = new Dictionary<string, PmxChunk>(StringComparer.Ordinal);
@@ -66,11 +69,7 @@ namespace CaeGlobals
         }
         private static bool IsMagic(byte[] bytes)
         {
-            for (int i = 0; i < _magic.Length; i++)
-            {
-                if (bytes[i] != _magic[i]) return false;
-            }
-            return true;
+            return bytes.AsSpan().StartsWith(_magic) || bytes.AsSpan().StartsWith(_orMagic);
         }
         // Compresses the chunks in parallel with Zstd; a compression level of zero stores them as they are
         public static List<PmxChunk> CreateChunks(IList<KeyValuePair<string, byte[]>> rawChunks, int compressionLevel)
@@ -109,7 +108,7 @@ namespace CaeGlobals
             if (table.Length != tableLength || PmxCrc32.Compute(table) != tableCrc32)
                 throw new PmxStorageException("The file is damaged: its table of contents is damaged.");
             //
-            PmxContainer container = new PmxContainer(programName);
+            PmxContainer container = new PmxContainer(programName, ReadForkVersion(header));
             using (BinaryReader tableReader = new BinaryReader(new MemoryStream(table), Encoding.UTF8))
             {
                 int count = tableReader.ReadInt32();
@@ -140,6 +139,12 @@ namespace CaeGlobals
                 }
             }
             return container;
+        }
+        public static Version ReadForkVersion(ReadOnlySpan<byte> header)
+        {
+            if (header.Length < HeaderLength || !header.StartsWith(_orMagic)) return null;
+            return new Version(BitConverter.ToUInt16(header[56..]), BitConverter.ToUInt16(header[58..]),
+                               BitConverter.ToUInt16(header[60..]));
         }
         public static string ReadProgramName(string fileName)
         {
@@ -197,7 +202,13 @@ namespace CaeGlobals
             long end = stream.Position;
             // Header
             byte[] header = new byte[HeaderLength];
-            Buffer.BlockCopy(_magic, 0, header, 0, _magic.Length);
+            Buffer.BlockCopy(ForkVersion == null ? _magic : _orMagic, 0, header, 0, _magic.Length);
+            if (ForkVersion != null)
+            {
+                BitConverter.GetBytes(checked((ushort)ForkVersion.Major)).CopyTo(header, 56);
+                BitConverter.GetBytes(checked((ushort)ForkVersion.Minor)).CopyTo(header, 58);
+                BitConverter.GetBytes(checked((ushort)ForkVersion.Build)).CopyTo(header, 60);
+            }
             BitConverter.GetBytes(ContainerVersion).CopyTo(header, 4);
             byte[] name = Encoding.ASCII.GetBytes(_programName ?? "");
             Buffer.BlockCopy(name, 0, header, 8, Math.Min(name.Length, ProgramNameLength));

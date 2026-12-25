@@ -135,7 +135,7 @@ namespace PrePoMax.Forms
                                                            _controller.Settings.GetWorkDirectory(),
                                                            _controller.Settings.GetWorkDirectory(),
                                                            _controller.Settings.GetWorkDirectory()});
-            _viewJob.SetRadiossChoices(_controller.Model.Materials.Keys.ToArray(),
+            _viewJob.SetRadiossChoices(
                 _controller.Model.Constraints.Values.OfType<CaeModel.RigidBody>().Where(r => r.Active).Select(r => r.Name).ToArray());
             //
             propertyGrid.SelectedObject = _viewJob;

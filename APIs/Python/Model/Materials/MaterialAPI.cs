@@ -40,6 +40,11 @@ namespace APIs.Python.Model
         public int property_count { get { return _service.ResolveMaterial(_materialName).Properties.Count; } }
 
 
+        [PythonAPI("Whether this material uses RTCL failure in OpenRadioss.", Returns = "bool")]
+        public bool rtcl => _service.ResolveMaterial(_materialName).GetProperty<Plastic>() is Plastic { Rtcl: true };
+        [PythonAPI("The RTCL calibration strain of this plastic material, or None without plasticity.", Returns = "float or None")]
+        public object epscal => (_service.ResolveMaterial(_materialName).GetProperty<Plastic>() as Plastic)?.EpsCal;
+
         // Constructors
         internal MaterialAPI(string materialName, MaterialService service)
         {

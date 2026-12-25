@@ -211,8 +211,9 @@ namespace FileInOut.Output
             Require(mat.Active && !mat.TemperatureDependent && elastic?.Length == 1 && density?.Length == 1 &&
                     props.All(p => p is Elastic or Density or Plastic or ThermalExpansion or ThermalConductivity or SpecificHeat),
                     "Use constant density, elasticity and optional isotropic plasticity: " + mat.Name);
-            bool failure = options.FailureMaterial == mat.Name;
-            Require(!failure || (plastic != null && options.EpsCal > 0), "RTCL requires a plastic material and positive EPScal.");
+            bool failure = plastic?.Rtcl == true || options.FailureMaterial == mat.Name;
+            double epsCal = plastic?.Rtcl == true ? plastic.EpsCal : options.EpsCal;
+            Require(!failure || (plastic != null && double.IsFinite(epsCal) && epsCal > 0), "RTCL requires a plastic material and positive EPScal.");
             Line(plastic == null ? $"/MAT/ELAST/{id}" : $"/MAT/PLAS_TAB/{id}");
             Title(mat.Name);
             Card(density[0][0].Value, 0d);
@@ -231,7 +232,7 @@ namespace FileInOut.Output
             if (failure)
             {
                 Line($"/FAIL/RTCL/{id}");
-                Card(options.EpsCal, 1, 0d);
+                Card(epsCal, 1, 0d);
             }
         }
 

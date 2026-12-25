@@ -111,8 +111,8 @@ namespace PrePoMax
             _zoomSensitivity = 1;
             _invertX = false;
             _invertY = false;
-            _invertZoom = false;
-            _shiftZoom = false;
+            _invertZoom = true;
+            _shiftZoom = true;
             _smoothZoom = true;
         }
         private static double LimitSensitivity(double value)

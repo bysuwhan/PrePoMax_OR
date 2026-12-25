@@ -156,7 +156,7 @@ namespace APIs.Python
             _documentService.NewModel(modelSpace, unitSystem, discardChanges);
         }
 
-        [PythonAPI("Opens a .pmx or .pmh model file. Not available inside a recorded script, because it " +
+        [PythonAPI("Opens a .pmxor, .pmx or .pmh model file. Not available inside a recorded script, because it " +
                    "replaces the command history. Refused while an analysis is running, naming it. A result file " +
                    "is opened by pmx.results.open. A relative file_name is taken from pmx.work_directory. In a " +
                    "session with a window, a model with unsaved changes is refused unless discard_changes is " +
@@ -183,7 +183,7 @@ namespace APIs.Python
             _documentService.ImportFile(fileName, onlyMaterials);
         }
 
-        [PythonAPI("Saves the model to a .pmx file using command history.", Arguments = "file_name: str",
+        [PythonAPI("Saves the model to a .pmxor file using command history.", Arguments = "file_name: str",
                    Returns = "None")]
         public void save(object file_name)
         {

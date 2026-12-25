@@ -33,6 +33,23 @@ namespace CaeModel
         [PmxKey(1)] private PlasticHardening _hardening;                    //ISerializable
 
 
+        [PmxKey(2)] private bool _rtcl;
+        [PmxKey(3)] private double _epsCal;
+
+        public bool Rtcl { get => _rtcl; set => _rtcl = value; }
+        public double EpsCal
+        {
+            // Earlier PMX files have no EPScal field.
+            get => _epsCal == 0 ? 0.8 : _epsCal;
+            set => _epsCal = ValidateEpsCal(value);
+        }
+        public static double ValidateEpsCal(double value)
+        {
+            if (!double.IsFinite(value) || value <= 0)
+                throw new CaeException("EPScal must be a positive finite number.");
+            return value;
+        }
+
         // Properties                                                                                                               
         public EquationContainer[][] StressStrainTemp { get { return _stressStrainTemp; } set { SetStressStrainTemp(value); } }
         public PlasticHardening Hardening { get { return _hardening; } set {_hardening = value; } }

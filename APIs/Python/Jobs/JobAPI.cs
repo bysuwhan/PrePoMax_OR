@@ -23,9 +23,9 @@ namespace APIs.Python
         // Properties
         [PythonAPI("The analysis name.", Returns = "str")]
         public string name { get { return Resolve().Name; } }
-        [PythonAPI("OpenRadioss. Plastic material name for RTCL. An empty string disables failure.", Returns = "str")]
+        [PythonAPI("Legacy job RTCL selection. Use pmx.create.plastic(rtcl=True) for new models.", Returns = "str")]
         public string failure_material => Resolve().Radioss.FailureMaterial;
-        [PythonAPI("OpenRadioss. Positive RTCL calibration strain.", Returns = "float")]
+        [PythonAPI("Legacy RTCL strain for failure_material. Read material.epscal for material settings.", Returns = "float")]
         public double epscal => Resolve().Radioss.EpsCal;
         [PythonAPI("OpenRadioss. TYPE24 deletion option (0, 1 or 2).", Returns = "int")]
         public int idel => Resolve().Radioss.Idel;

@@ -99,23 +99,6 @@ namespace PrePoMax.Forms
             set { _job.NumCPUs = Math.Max(1, value); _job.NumCPUsOverridden = true; }
         }
 
-        [Category("OpenRadioss"), Id(2, 3)]
-        [OrderedDisplayName(1, 20, "RTCL material")]
-        [Description("Leave blank to disable RTCL. Select a plastic material to enable it.")]
-        public string FailureMaterial
-        {
-            get { return _job.Radioss.FailureMaterial; }
-            set { _job.Radioss.FailureMaterial = value; }
-        }
-
-        [Category("OpenRadioss"), Id(3, 3)]
-        [OrderedDisplayName(2, 20, "EPScal")]
-        public double EpsCal
-        {
-            get { return _job.Radioss.EpsCal; }
-            set { _job.Radioss.EpsCal = value; }
-        }
-
         [Category("OpenRadioss"), Id(4, 3)]
         [OrderedDisplayName(3, 20, "TYPE24 Idel")]
         public int Idel
@@ -183,9 +166,8 @@ namespace PrePoMax.Forms
             set { _job.Radioss.HistoryInterval = value; }
         }
 
-        public void SetRadiossChoices(string[] materials, string[] bodies)
+        public void SetRadiossChoices(string[] bodies)
         {
-            _dctd.PopulateProperty(nameof(FailureMaterial), materials.Prepend("").ToArray());
             _dctd.PopulateProperty(nameof(RigidBody), bodies.Prepend("").ToArray());
             UpdateVisibility();
         }
@@ -197,7 +179,7 @@ namespace PrePoMax.Forms
             _dctd.GetProperty(nameof(CompatibilityMode)).SetIsBrowsable(!radioss);
             foreach (var property in new[]
             {
-                nameof(Threads), nameof(FailureMaterial), nameof(EpsCal), nameof(Idel),
+                nameof(Threads), nameof(Idel),
                 nameof(TargetStep), nameof(StepFactor), nameof(DeletionTime),
                 nameof(RigidBody), nameof(Components), nameof(HistoryName), nameof(HistoryInterval)
             })

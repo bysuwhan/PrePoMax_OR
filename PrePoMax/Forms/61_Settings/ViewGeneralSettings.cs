@@ -66,8 +66,8 @@ namespace PrePoMax.Settings
         public string LastFileName { get { return _generalSettings.LastFileName; } set { _generalSettings.LastFileName = value; } }
         //
         [Category("Files")]
-        [OrderedDisplayName(2, 10, "Save results in .pmx files")]
-        [Description("Save the results in the PrePoMax .pmx file.")]
+        [OrderedDisplayName(2, 10, "Save results in .pmxor files")]
+        [Description("Save the results in the PrePoMax .pmxor file.")]
         [Id(3, 1)]
         public bool SaveResultsInPmx
         {
@@ -76,8 +76,8 @@ namespace PrePoMax.Settings
         }
         //
         [Category("Files")]
-        [OrderedDisplayName(3, 10, "Compress .pmx files")]
-        [Description("Select the .pmx file compression level.")]
+        [OrderedDisplayName(3, 10, "Compress .pmxor files")]
+        [Description("Select the .pmxor file compression level.")]
         [Id(4, 1)]
         public CompressionEnum Compression
         {

@@ -353,7 +353,7 @@ def test_kill_and_open_results_refusals(work):
           "a refused remove or rename changed the analyses")
     check_refused(lambda: pmx.new_model('ThreeD', 'MM_TON_S_C'), [running_name, "running"],
                   "a new model was accepted while an analysis runs")
-    model_file_name = os.path.join(work, PREFIX + "Unopened.pmx")
+    model_file_name = os.path.join(work, PREFIX + "Unopened.pmxor")
     with open(model_file_name, "w") as model_file:
         model_file.write("")
     try:

@@ -25,6 +25,7 @@ original = pmx.view.invert_zoom, pmx.view.shift_zoom
 pmx.view.set_navigation(invert_zoom=not original[0], shift_zoom=not original[1])
 assert pmx.view.invert_zoom != original[0] and pmx.view.shift_zoom != original[1]
 pmx.view.set_navigation(*original)
+pmx.model.materials.add('TestSteel', [pmx.create.plastic([[250,0,0],[300,0.1,0]], rtcl=True, epscal=0.71)])
 step = pmx.model.steps.add_dynamic('TestStep', solution_procedure='ExplicitExplicit', output_intervals=8)
 assert step.get_value('output_mode') == 'EqualIntervals'
 step = pmx.model.steps.replace_dynamic('TestStep', output_time_interval=0.02)
@@ -41,11 +42,14 @@ assert job.epscal == 0.8 and job.idel == 2 and job.history_name == 'Force1' and 
     endpoint.failing_python("pmx.jobs.replace('Shear', idel=9)")
     model = endpoint.json_tool("read_model")
     assert model["jobs"][0]["epscal"] == 0.8 and model["jobs"][0]["idel"] == 2
+    assert model["rtcl_materials"]["TestSteel"]["epscal"] == 0.71
     assert model["steps_detail"][0]["output_mode"] == "TimeInterval"
     journal = endpoint.json_tool("get_history", {"include_journal": True})["journal"]
     assert not journal["refusals"]
-    run("pmx.jobs.remove(['Shear'])\npmx.model.steps.remove(['TestStep'])")
+    run("pmx.jobs.remove(['Shear'])\npmx.model.steps.remove(['TestStep'])\npmx.model.materials.remove(['TestSteel'])")
     run(journal["source"])
+    run("assert pmx.model.materials['TestSteel'].rtcl and pmx.model.materials['TestSteel'].epscal == 0.71")
+    endpoint.failing_python("pmx.create.plastic([[250,0,0]], rtcl=True, epscal=0)")
     run("assert pmx.jobs['Shear'].epscal == 0.8 and pmx.model.steps['TestStep'].get_value('output_mode') == 'TimeInterval'")
     print("MCP settings, discovery, validation and journal replay passed.")
 
@@ -54,12 +58,42 @@ assert job.epscal == 0.8 and job.idel == 2 and job.history_name == 'Force1' and 
     run(f"pmx.open({str(fixture)!r}, discard_changes=True)")
     run(f"""
 pmx.model.steps.replace_dynamic('Step-1', time_period=0.0002, output_intervals=3)
+props = pmx.model.materials['S185'].get_properties()
+for i, prop in enumerate(props):
+    if prop.property_type == 'plastic':
+        values = prop.get_values()
+        props[i] = pmx.create.plastic(values['stress_strain'], rtcl=True, epscal=0.78)
+        assert props[i].get_values()['rtcl']
+pmx.model.materials.replace('S185', properties=props)
 job = pmx.jobs.add('Short', fem_solver='OpenRadioss', work_directory={session.directory!r},
-                   failure_material='S185', target_step=1e-5, rigid_body='Rigid_Body-1',
+                   target_step=1e-5, rigid_body='Rigid_Body-1',
                    history_interval=0.0001, components='FX,FY,MZ', number_of_cpus=4)
 job.export_rad({str(deck)!r})
 """)
-    assert "/FAIL/RTCL/" in deck.read_text()
+    project = Path(session.directory) / "Shear test.pmxor"
+    original = project.with_suffix(".pmx")
+    original.write_bytes(b"protected")
+    endpoint.failing_python(f"pmx.save({str(original)!r})")
+    assert original.read_bytes() == b"protected"
+    run(f"pmx.save({str(project.with_suffix(''))!r})")
+    with project.open("rb") as stream:
+        header = stream.read(64)
+    assert header[:8] == b"PMXO\x01\0\0\0" and header[8:40].startswith(b"PrePoMax v")
+    assert header[56:62] == b"\x00\x00\x01\x00\x00\x00"
+    legacy = project.with_name("Legacy.PMX")
+    legacy.write_bytes(project.read_bytes())
+    with legacy.open("r+b") as stream:
+        stream.write(b"PMX2")
+        stream.seek(56)
+        stream.write(bytes(8))
+    run(f"pmx.open({str(legacy)!r}, discard_changes=True)")
+    endpoint.failing_python(f"pmx.save({str(legacy)!r})")
+    run(f"pmx.open({str(project)!r}, discard_changes=True)")
+    run("assert pmx.model.materials['S185'].rtcl and pmx.model.materials['S185'].epscal == 0.78")
+    run(f"pmx.save({str(project)!r})")
+    run("job = pmx.jobs['Short']")
+    print("PMXOR save, reopen, overwrite and legacy PMX protection passed.")
+    assert float(deck.read_text().split("/FAIL/RTCL/")[1].split()[1]) == 0.78
     assert "/ANIM/DT" in deck.with_name("Short_0001.rad").read_text()
     endpoint.failing_python(f"job.export_rad({str(deck)!r})")
     endpoint.json_tool("run_job", {"name": "Short"})

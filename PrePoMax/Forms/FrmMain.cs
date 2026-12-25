@@ -1267,7 +1267,7 @@ namespace PrePoMax
                     // The read started at start for the file on the command line is let go as soon as another file is opened
                     // instead, and only a model is opened before the dialogs are created
                     if (fileName != _cmdOptions.FileName) Controller.DiscardStartedPmxFileRead();
-                    if (fileName != null && Path.GetExtension(fileName).ToLower() != ".pmx") EnsureDialogsCreated();
+                    if (fileName != null && !ProjectFile.IsProject(fileName)) EnsureDialogsCreated();
                     //
                     if (File.Exists(fileName))
                     {
@@ -1275,7 +1275,7 @@ namespace PrePoMax
                         string extension = Path.GetExtension(fileName).ToLower();
                         HashSet<string> importExtensions = GetFileImportExtensions();
                         //
-                        if (extension == ".pmx" || extension == ".pmh" || extension == ".frd")
+                        if (ProjectFile.IsProject(fileName) || extension == ".pmh" || extension == ".frd")
                         {
                             bool opened = await Task.Run(() => OpenAsync(fileName, _controller.Open, true, null, parameters));
                             // The recovered history is in this session's own file from here on, and one that failed would
@@ -2918,7 +2918,7 @@ namespace PrePoMax
             if (_controller.ModelChanged)
             {
                 string extension = Path.GetExtension(fileName).ToLower();
-                if (extension == ".pmx" || extension == ".pmh")
+                if (ProjectFile.IsProject(fileName) || extension == ".pmh")
                 {
                     if (MessageBoxes.ShowWarningQuestionOKCancel("OK to close the current model?") != DialogResult.OK)
                         return false;
@@ -2990,7 +2990,7 @@ namespace PrePoMax
         public void Open(string fileName, Action<string, string> ActionOnFile, bool resetCamera = true, string parameters = null)
         {
             bool rendering = RenderingOn && Path.GetExtension(fileName).ToLower() != ".pmh";
-            bool isPmxFile = Path.GetExtension(fileName).ToLower() == ".pmx";
+            bool isPmxFile = ProjectFile.IsProject(fileName);
             bool historyKeptApart = isPmxFile && _controller.BeginOpeningHistoryFile();
             bool opened = false;
             try
@@ -13112,10 +13112,17 @@ namespace PrePoMax
             {
                 using (SaveFileDialog saveFileDialog = new SaveFileDialog())
                 {
-                    saveFileDialog.Filter = "PrePoMax files | *.pmx";
-                    //
-                    fileName = Path.GetFileName(_controller.OpenedFileName);
-                    saveFileDialog.FileName = fileName;
+                    saveFileDialog.Filter = "PrePoMax OR Project (*.pmxor)|*.pmxor";
+                    saveFileDialog.DefaultExt = "pmxor";
+                    saveFileDialog.AddExtension = true;
+                    saveFileDialog.FileName = Path.ChangeExtension(Path.GetFileName(_controller.OpenedFileName),
+                                                                   ProjectFile.Extension);
+                    saveFileDialog.FileOk += (sender, args) =>
+                    {
+                        if (ProjectFile.IsWritableProject(saveFileDialog.FileName)) return;
+                        args.Cancel = true;
+                        MessageBoxes.ShowWarning(UiText.Get(ProjectFile.SaveError));
+                    };
                     //
                     saveFileDialog.OverwritePrompt = true;
                     //
@@ -13150,8 +13157,8 @@ namespace PrePoMax
             // Debugger attached
             if (Debugger.IsAttached)
             {
-                filter = "All files|*.pmx;*.pmh;*.frd;*.dat;*.odb;*.foam" +
-                         "|PrePoMax files|*.pmx" +
+                filter = "All files|*.pmxor;*.pmx;*.pmh;*.frd;*.dat;*.odb;*.foam" +
+                         "|PrePoMax OR Project|*.pmxor|PrePoMax files|*.pmx" +
                          "|PrePoMax history|*.pmh" +
                          "|Calculix result files|*.frd" +
                          "|Calculix dat files|*.dat" +       // added .dat file
@@ -13162,8 +13169,8 @@ namespace PrePoMax
             // No debugger
             else
             {
-                filter = "All files|*.pmx;*.pmh;*.frd;*.odb;*.foam" +
-                         "|PrePoMax files|*.pmx" +
+                filter = "All files|*.pmxor;*.pmx;*.pmh;*.frd;*.odb;*.foam" +
+                         "|PrePoMax OR Project|*.pmxor|PrePoMax files|*.pmx" +
                          "|PrePoMax history|*.pmh" +
                          "|Calculix result files|*.frd" +
                          "|Abaqus result files|*.odb" +
