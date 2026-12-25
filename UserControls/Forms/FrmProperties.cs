@@ -76,6 +76,7 @@ namespace UserControls
             float widthFactor = GetWidthFactor(CurrentAutoScaleDimensions.Width, DeviceDpi);
             AutoScaleDimensions = new SizeF(CurrentAutoScaleDimensions.Width / widthFactor, 15F);
             PerformAutoScale();
+            SetClientSizeOfCreation(new SizeF(7F, 15F));
             // Controls that size themselves to their text were scaled once more; a layout sets their size again
             foreach (Control control in Controls) control.PerformLayout();
             // The description pane of the grid keeps the text width it had before the scaling until its next layout

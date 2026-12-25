@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 
@@ -21,6 +22,8 @@ namespace UserControls
         private static readonly ConditionalWeakTable<Form, object> _attachedForms = new ConditionalWeakTable<Form, object>();
         private static readonly ConditionalWeakTable<Control, object> _containerBounds =
             new ConditionalWeakTable<Control, object>();
+        private static readonly ConditionalWeakTable<GroupBox, object> _groupBoxOrigins =
+            new ConditionalWeakTable<GroupBox, object>();
         private static readonly ConditionalWeakTable<ButtonBase, Tuple<Image, Image>> _buttonImages =
             new ConditionalWeakTable<ButtonBase, Tuple<Image, Image>>();
 
@@ -33,12 +36,20 @@ namespace UserControls
                 _attachedForms.Add(form, null);
                 form.DpiChanged += Form_DpiChanged;
                 form.Load += Form_Load;
+                form.ResizeEnd += Form_AtRest;
+                form.Shown += Form_AtRest;
             }
             SetContainerBounds(form);
+            SetGroupBoxOrigins(form);
+        }
+        private static void Form_AtRest(object sender, EventArgs e)
+        {
+            SetGroupBoxOrigins((Form)sender);
         }
         private static void Form_Load(object sender, EventArgs e)
         {
             SetContainerBounds((Form)sender);
+            SetGroupBoxOrigins((Form)sender);
             ScaleButtonImages((Form)sender);
         }
         public static void ScaleButtonImages(Control control)
@@ -102,6 +113,70 @@ namespace UserControls
                     control.Bounds, new Padding(0, 0, size.Width - control.Right, size.Height - control.Bottom));
                 _containerBounds.Remove(control);
                 _containerBounds.Add(control, bounds);
+            }
+        }
+        // A group box places its controls in its display area, which follows its font, and its font follows the DPI
+        // before the form is told of the change, so a control can come to the change moved by that difference; the
+        // display area and the bounds of the controls are taken while the form is at rest
+        private static void SetGroupBoxOrigins(Control control)
+        {
+            List<Control> controls = new List<Control>();
+            AddControls(control, controls);
+            foreach (Control child in controls)
+            {
+                if (child is GroupBox groupBox)
+                {
+                    Dictionary<Control, Rectangle> bounds = new Dictionary<Control, Rectangle>();
+                    foreach (Control groupBoxChild in groupBox.Controls) bounds.Add(groupBoxChild, groupBoxChild.Bounds);
+                    _groupBoxOrigins.Remove(groupBox);
+                    _groupBoxOrigins.Add(groupBox, new Tuple<Rectangle, Dictionary<Control, Rectangle>>(
+                        groupBox.DisplayRectangle, bounds));
+                }
+            }
+        }
+        private static void RestoreGroupBoxControls(List<Control> controls)
+        {
+            foreach (Control control in controls)
+            {
+                if (control is GroupBox groupBox && _groupBoxOrigins.TryGetValue(groupBox, out object value))
+                {
+                    groupBox.PerformLayout();
+                    var origin = (Tuple<Rectangle, Dictionary<Control, Rectangle>>)value;
+                    Rectangle oldArea = origin.Item1;
+                    Rectangle newArea = groupBox.DisplayRectangle;
+                    if (newArea == oldArea) continue;
+                    //
+                    int left = newArea.Left - oldArea.Left;
+                    int right = newArea.Right - oldArea.Right;
+                    int top = newArea.Top - oldArea.Top;
+                    int bottom = newArea.Bottom - oldArea.Bottom;
+                    foreach (Control child in groupBox.Controls)
+                    {
+                        if (child.Dock != DockStyle.None || !origin.Item2.TryGetValue(child, out Rectangle old)) continue;
+                        //
+                        AnchorStyles anchor = child.Anchor;
+                        bool anchorRight = (anchor & AnchorStyles.Right) != 0;
+                        bool anchorBottom = (anchor & AnchorStyles.Bottom) != 0;
+                        int childLeft = child.Left;
+                        int childRight = child.Right;
+                        int childTop = child.Top;
+                        int childBottom = child.Bottom;
+                        // Only an edge that is where the moved display area puts it is set back
+                        if (left != 0 && childLeft == old.Left + left)
+                        {
+                            childLeft = old.Left;
+                            if (!anchorRight) childRight = childLeft + child.Width;
+                        }
+                        if (anchorRight && right != 0 && childRight == old.Right + right) childRight = old.Right;
+                        if (top != 0 && childTop == old.Top + top)
+                        {
+                            childTop = old.Top;
+                            if (!anchorBottom) childBottom = childTop + child.Height;
+                        }
+                        if (anchorBottom && bottom != 0 && childBottom == old.Bottom + bottom) childBottom = old.Bottom;
+                        child.Bounds = Rectangle.FromLTRB(childLeft, childTop, childRight, childBottom);
+                    }
+                }
             }
         }
         private static List<Control> GetContainers(Form form)
@@ -171,9 +246,21 @@ namespace UserControls
             Size oldSize = form.Size;
             Size oldMinimumSize = form.MinimumSize;
             Size oldMaximumSize = form.MaximumSize;
+            // The frame of the window follows the DPI and took its growth from the client area, which moved the anchored
+            // controls
+            Size oldClientSize = DpiScaledForm.GetClientSizeAtDpi(form, oldSize, e.DeviceDpiOld);
+            bool scaleClientSize = scaleBounds && form.WindowState == FormWindowState.Normal;
+            if (scaleClientSize)
+            {
+                form.MinimumSize = Size.Empty;
+                form.MaximumSize = Size.Empty;
+                form.ClientSize = oldClientSize;
+            }
+            if (form is DpiScaledForm dpiScaledForm) dpiScaledForm.RaiseDpiScaling();
             //
             List<Control> controls = new List<Control>();
             AddControls(form, controls);
+            if (scaleBounds) RestoreGroupBoxControls(controls);
             List<Control> containers = GetContainers(form);
             Dictionary<ContainerControl, AutoScaleMode> modes = new Dictionary<ContainerControl, AutoScaleMode>();
             foreach (Control control in controls)
@@ -201,6 +288,9 @@ namespace UserControls
                         factor.Width = DpiScaledForm.GetWidthFactor(newDimensions.Width, e.DeviceDpiNew) /
                                        DpiScaledForm.GetWidthFactor(oldDimensions.Width, e.DeviceDpiOld);
                     form.Scale(factor);
+                    if (scaleClientSize)
+                        form.ClientSize = new Size((int)Math.Round(oldClientSize.Width * factor.Width),
+                                                   (int)Math.Round(oldClientSize.Height * factor.Height));
                     //
                     foreach (Control container in containers)
                     {
@@ -238,6 +328,7 @@ namespace UserControls
             form.Location = e.SuggestedRectangle.Location;
             for (int i = controls.Count - 1; i >= 0; i--) controls[i].PerformLayout();
             ScaleButtonImages(form);
+            SetGroupBoxOrigins(form);
             // A container scales its parts once more when it is told of the change, and lays them out on a resize
             if (form.IsHandleCreated && scaleBounds) form.BeginInvoke(new Action(() => LayoutContainers(form, containers)));
         }
@@ -255,8 +346,28 @@ namespace UserControls
                 container.Bounds = bounds;
                 container.Anchor = anchor;
             }
+            LayoutPropertyGrids(form);
         }
-        private static Size ScaleSize(Size size, Size oldFormSize, Size newFormSize)
+        // The description pane of a property grid places its text only when its font changes, before the scaling
+        internal static void LayoutPropertyGrids(Form form)
+        {
+            List<Control> controls = new List<Control>();
+            AddControls(form, controls);
+            foreach (Control control in controls)
+            {
+                if (control is PropertyGrid)
+                {
+                    foreach (Control child in control.Controls)
+                    {
+                        FieldInfo field = child.GetType().GetField("_needUpdateUIWithFont",
+                                                                   BindingFlags.Instance | BindingFlags.NonPublic);
+                        if (field != null) field.SetValue(child, true);
+                        child.PerformLayout();
+                    }
+                }
+            }
+        }
+        internal static Size ScaleSize(Size size, Size oldFormSize, Size newFormSize)
         {
             return new Size((int)Math.Round((double)size.Width * newFormSize.Width / oldFormSize.Width),
                             (int)Math.Round((double)size.Height * newFormSize.Height / oldFormSize.Height));

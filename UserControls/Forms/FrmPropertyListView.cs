@@ -31,6 +31,7 @@ namespace UserControls
         protected int _maxTopLvHeight;
         protected int _minTopLvHeight;
         protected int _initialFormHeight;
+        private int _addedTopGbHeight;
         protected int _initialTopGbHeight;
         protected int _initialTopLvHeight;
         protected int _initialBetweenHeight;
@@ -64,7 +65,7 @@ namespace UserControls
         {
             if (_numItems == lvTypes.Items.Count)
             {
-                int delta = Height - _initialFormHeight;
+                int delta = ClientSize.Height - _initialFormHeight;
                 int deltaTop = delta;
                 if (_initialTopLvHeight + deltaTop > _maxTopLvHeight) deltaTop = _maxTopLvHeight - _initialTopLvHeight;
                 if (_initialTopLvHeight + deltaTop < _minTopLvHeight) deltaTop = _minTopLvHeight - _initialTopLvHeight;
@@ -84,9 +85,19 @@ namespace UserControls
                 OnListViewTypeSelectedIndexChanged();
             }
         }
+        protected override void OnDpiScaling()
+        {
+            if (_addedTopGbHeight != 0)
+            {
+                gbType.Height -= _addedTopGbHeight;
+                gbProperties.Top -= _addedTopGbHeight;
+                gbProperties.Height += _addedTopGbHeight;
+                _addedTopGbHeight = 0;
+            }
+            _numItems = -1;
+        }
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            _numItems = -1;
             _dpiChanged = true;
             //
             base.OnDpiChanged(e);
@@ -111,10 +122,11 @@ namespace UserControls
                 gbType.Height += missingHeight;
                 gbProperties.Top += missingHeight;
                 gbProperties.Height -= missingHeight;
+                _addedTopGbHeight += missingHeight;
             }
             _maxTopLvHeight = Math.Max(_maxTopLvHeight, lvTypes.Height);
             //
-            _initialFormHeight = Height;
+            _initialFormHeight = ClientSize.Height;
             _initialTopGbHeight = gbType.Height;
             _initialTopLvHeight = lvTypes.Height;
             _initialBetweenHeight = gbProperties.Top - gbType.Bottom;

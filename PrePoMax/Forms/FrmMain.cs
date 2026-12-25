@@ -1582,9 +1582,12 @@ namespace PrePoMax
                 }
             }
         }
-        private void SetToolStripLocations()
+        private void SetToolStripLocations(bool addedAgain = false)
         {
             tsFile.Location = new Point(0, 0);
+            // A tool strip that was added again is placed by the margin of its row further on each time
+            int rowMargin = toolStripContainer1.TopToolStripPanel.RowMargin.Left;
+            if (addedAgain && tsFile.Left > rowMargin) tsFile.Location = new Point(rowMargin, 0);
             tsViews.Location = new Point(tsFile.Left + tsFile.Width, 0);
             tsSymbols.Location = new Point(tsViews.Left + tsViews.Width, 0);
             int secondRowTop = Math.Max(tsFile.Bottom, Math.Max(tsViews.Bottom, tsSymbols.Bottom));
@@ -1677,7 +1680,7 @@ namespace PrePoMax
             panel.Controls.Clear();
             panel.Controls.AddRange(toolStrips);
             panel.ResumeLayout(true);
-            SetToolStripLocations();
+            SetToolStripLocations(true);
         }
         private void SetDropDownFonts(ToolStripItemCollection items, Font font)
         {
