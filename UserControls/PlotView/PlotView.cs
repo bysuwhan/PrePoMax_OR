@@ -54,6 +54,11 @@ namespace UserControls
             get { return tsmiShowPointValues.Checked; }
             set { tsmiShowPointValues.Checked = value; }
         }
+        public bool ShowSaveImageItem
+        {
+            get { return tsmiSaveImageAs.Available; }
+            set { tsmiSaveImageAs.Available = value; }
+        }
         public bool ShowGrid { get { return Plot.Grid.IsVisible; } set { Plot.Grid.IsVisible = value; } }
         [System.ComponentModel.Browsable(false)]
         public PlotAxis XAxis { get { return _xAxis; } }
@@ -116,6 +121,7 @@ namespace UserControls
             MouseUp += PlotView_MouseUp;
             MouseWheel += PlotView_MouseWheel;
             MouseLeave += PlotView_MouseLeave;
+            DoubleClick += PlotView_DoubleClick;
             //
             UpdateFonts();
         }
@@ -142,6 +148,9 @@ namespace UserControls
         }
         private void PlotView_MouseMove(object sender, MouseEventArgs e)
         {
+            // The release of the button was not seen
+            if ((_panning || _zooming) && e.Button == MouseButtons.None) CancelDrag();
+            //
             if (_panning)
             {
                 PanTo(e.Location);
@@ -202,6 +211,11 @@ namespace UserControls
         private void PlotView_MouseLeave(object sender, EventArgs e)
         {
             HidePointValue();
+        }
+        // The second press of a double click starts no zoom, and a dialog can take over the release of the button
+        private void PlotView_DoubleClick(object sender, EventArgs e)
+        {
+            if (_zooming || _panning) CancelDrag();
         }
         private void Child_MouseEnter(object sender, EventArgs e)
         {
@@ -281,7 +295,10 @@ namespace UserControls
             curve.CreateScatter(Plot, curve.IsY2Axis ? _y2Axis : _yAxis);
             curve.ApplyStyle(DpiScale);
             _curves.Add(curve);
-            Plot.MoveToTop(_plotLegend);
+            // The first curve lies on top of the others
+            Plot.MoveToBottom(curve.Scatter);
+            Plot.MoveToBottom(_zeroLine);
+            Plot.MoveToBottom(_zeroLineY2);
         }
         public void RemoveCurve(PlotCurve curve)
         {
@@ -342,8 +359,7 @@ namespace UserControls
             Plot.Axes.Title.Label.ForeColor = Colors.Red;
             UpdateFonts();
         }
-        // Computes the automatic limits from the points of the visible curves. The Y values count only inside of a manual
-        // range of the X axis and the other way round
+        // Computes the automatic limits from the points of the visible curves
         public void UpdateAutoLimits()
         {
             double[] min = new double[] { double.MaxValue, double.MaxValue, double.MaxValue };
@@ -358,7 +374,7 @@ namespace UserControls
                 {
                     double x = curve.XValues[i];
                     double y = curve.YValues[i];
-                    if (!curve.IsPointValid(i, yAxis) || IsOutside(_xAxis, x) || IsOutside(yAxis, y)) continue;
+                    if (!curve.IsPointValid(i, yAxis)) continue;
                     //
                     min[0] = Math.Min(min[0], x);
                     max[0] = Math.Max(max[0], x);
@@ -369,10 +385,6 @@ namespace UserControls
             _xAxis.UpdateAutoLimits(min[0], max[0]);
             _yAxis.UpdateAutoLimits(min[1], max[1]);
             _y2Axis.UpdateAutoLimits(min[2], max[2]);
-        }
-        private static bool IsOutside(PlotAxis axis, double value)
-        {
-            return !axis.MinAuto && value < axis.Min || !axis.MaxAuto && value > axis.Max;
         }
         public void ClearViewHistory()
         {
@@ -400,7 +412,7 @@ namespace UserControls
         {
             return !axis.IsLogarithmic && axis.Min < 0 && axis.Max > 0;
         }
-        private bool IsInsideAxes(Point location)
+        public bool IsInsideAxes(Point location)
         {
             return Plot.LastRender.DataRect.Contains(location.X, location.Y);
         }
@@ -474,8 +486,7 @@ namespace UserControls
                     double dx = point.X - location.X;
                     double dy = point.Y - location.Y;
                     double distance = dx * dx + dy * dy;
-                    // The curve drawn last lies on top
-                    if (distance <= minDistance)
+                    if (distance < minDistance)
                     {
                         minDistance = distance;
                         nearestCurve = curve;

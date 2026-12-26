@@ -7,8 +7,6 @@
 // Author: Matej Borovinšek
 // Contributors:
 
-using ZedGraph;
-
 namespace UserControls
 {
     // A curve of an XY plot
@@ -26,7 +24,7 @@ namespace UserControls
         public double[] YValues { get { return _yValues; } }
         public int Count { get { return _xValues.Length; } }
         public XYPlotCurveSettings Settings { get { return _settings; } }
-        internal LineItem LineItem { get; set; }
+        internal PlotCurve PlotCurve { get; set; }
 
 
         // Constructors                                                                                                             

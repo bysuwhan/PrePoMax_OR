@@ -150,7 +150,8 @@ namespace UserControls
             switch (Edge)
             {
                 case Edge.Left:
-                    return new PixelRect(dataRect.Left - offset - size, dataRect.Left - offset, dataRect.Bottom, dataRect.Top);
+                    return new PixelRect(dataRect.Left - offset - size, dataRect.Left - offset, dataRect.Bottom,
+                                         dataRect.Top);
                 case Edge.Right:
                     return new PixelRect(dataRect.Right + offset, dataRect.Right + offset + size, dataRect.Bottom,
                                          dataRect.Top);
@@ -158,7 +159,8 @@ namespace UserControls
                     return new PixelRect(dataRect.Left, dataRect.Right, dataRect.Bottom + offset + size,
                                          dataRect.Bottom + offset);
                 default:
-                    return new PixelRect(dataRect.Left, dataRect.Right, dataRect.Top - offset, dataRect.Top - offset - size);
+                    return new PixelRect(dataRect.Left, dataRect.Right, dataRect.Top - offset,
+                                         dataRect.Top - offset - size);
             }
         }
         // The panel beside the axes

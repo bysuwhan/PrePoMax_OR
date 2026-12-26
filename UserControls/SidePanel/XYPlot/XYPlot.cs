@@ -12,7 +12,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
-using ZedGraph;
 
 namespace UserControls
 {
@@ -31,10 +30,6 @@ namespace UserControls
         private const float _selectedCurveWidthIncrement = 2;
         private const int _dimmedCurveAlpha = 60;
         private const double _curveHitTolerance = 8;
-        private static readonly string[] _hiddenMenuItemTags = new string[]
-        {
-            "save_as", "page_setup", "print"
-        };
         private const bool _defaultShowPointSymbols = true;
         private const float _defaultFontSize = 12;
         private const string _defaultFontFamily = "Segoe UI";
@@ -68,18 +63,18 @@ namespace UserControls
                 if (value == _showPointSymbols) return;
                 _showPointSymbols = value;
                 UpdateCurveStyles();
-                zedGraph.Invalidate();
+                plotView.Refresh();
             }
         }
         public string XAxisTitle
         {
-            get { return zedGraph.GraphPane.XAxis.Title.Text; }
-            set { zedGraph.GraphPane.XAxis.Title.Text = value; }
+            get { return plotView.XAxis.Title; }
+            set { plotView.XAxis.Title = value; }
         }
         public string YAxisTitle
         {
-            get { return zedGraph.GraphPane.YAxis.Title.Text; }
-            set { zedGraph.GraphPane.YAxis.Title.Text = value; }
+            get { return plotView.YAxis.Title; }
+            set { plotView.YAxis.Title = value; }
         }
         public bool Highlighted
         {
@@ -131,19 +126,22 @@ namespace UserControls
             _borderColor = SystemColors.ControlDark;
             _highlightColor = SystemColors.Highlight;
             //
-            InitializeGraphPane();
+            XAxisTitle = XYPlotSettings.DefaultXAxisTitle;
+            YAxisTitle = XYPlotSettings.DefaultYAxisTitle;
+            plotView.SetFont(_fontFamily, _fontSize);
+            ToolStripManager.Merge(cmsCurves, plotView.PlotMenu);
             //
             panPlot.MouseDown += Child_MouseDown;
-            zedGraph.MouseDownEvent += ZedGraph_MouseDownEvent;
-            zedGraph.DoubleClickEvent += ZedGraph_DoubleClickEvent;
-            zedGraph.ContextMenuBuilder += ZedGraph_ContextMenuBuilder;
+            plotView.MouseDown += PlotView_MouseDown;
+            plotView.DoubleClick += PlotView_DoubleClick;
+            plotView.PlotMenuOpening += PlotView_PlotMenuOpening;
             //
             MouseEnter += Child_MouseEnter;
             MouseLeave += Child_MouseLeave;
             panPlot.MouseEnter += Child_MouseEnter;
             panPlot.MouseLeave += Child_MouseLeave;
-            zedGraph.MouseEnter += Child_MouseEnter;
-            zedGraph.MouseLeave += Child_MouseLeave;
+            plotView.MouseEnter += Child_MouseEnter;
+            plotView.MouseLeave += Child_MouseLeave;
         }
 
 
@@ -158,25 +156,24 @@ namespace UserControls
             {
             }
         }
-        private bool ZedGraph_MouseDownEvent(ZedGraphControl sender, MouseEventArgs e)
+        private void PlotView_MouseDown(object sender, MouseEventArgs e)
         {
             try
             {
                 SelectedEvent?.Invoke(this);
                 //
-                zedGraph.Focus();
+                plotView.Focus();
                 SelectCurve(GetCurveAtPoint(e.Location));
             }
             catch
             {
             }
-            return false;
         }
-        private bool ZedGraph_DoubleClickEvent(ZedGraphControl sender, MouseEventArgs e)
+        private void PlotView_DoubleClick(object sender, EventArgs e)
         {
             try
             {
-                XYPlotCurve curve = GetCurveAtPoint(e.Location);
+                XYPlotCurve curve = GetCurveAtPoint(((MouseEventArgs)e).Location);
                 if (curve != null) EditCurve(curve);
                 else EditPlot();
             }
@@ -184,22 +181,6 @@ namespace UserControls
             {
                 ExceptionTools.Show(this, ex);
             }
-            return true;
-        }
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            //
-            UpdateFonts();
-            UpdateCurveStyles();
-        }
-        protected override void OnDpiChangedAfterParent(EventArgs e)
-        {
-            base.OnDpiChangedAfterParent(e);
-            //
-            UpdateFonts();
-            UpdateCurveStyles();
-            zedGraph.Invalidate();
         }
         private void Child_MouseEnter(object sender, EventArgs e)
         {
@@ -230,49 +211,19 @@ namespace UserControls
             {
             }
         }
-        private void ZedGraph_ContextMenuBuilder(ZedGraphControl sender, ContextMenuStrip menuStrip,
-                                                 Point mousePt, ZedGraphControl.ContextMenuObjectState objState)
+        private void PlotView_PlotMenuOpening(Point location)
         {
             try
             {
                 SelectedEvent?.Invoke(this);
                 //
-                RemoveHiddenMenuItems(menuStrip);
-                //
-                int index = menuStrip.Items.Count;
-                menuStrip.Items.Insert(index++, new ToolStripSeparator());
-                //
-                XYPlotCurve curve = GetCurveAtPoint(mousePt);
-                ToolStripMenuItem tsmiDeleteCurve = new ToolStripMenuItem("Delete Curve");
+                XYPlotCurve curve = GetCurveAtPoint(location);
                 tsmiDeleteCurve.Tag = curve;
                 tsmiDeleteCurve.Enabled = curve != null;
-                tsmiDeleteCurve.Click += DeleteCurve_Click;
-                menuStrip.Items.Insert(index++, tsmiDeleteCurve);
-                //
-                ToolStripMenuItem tsmiDeleteAllCurves = new ToolStripMenuItem("Delete All Curves");
                 tsmiDeleteAllCurves.Enabled = _curves.Count > 0;
-                tsmiDeleteAllCurves.Click += DeleteAllCurves_Click;
-                menuStrip.Items.Insert(index++, tsmiDeleteAllCurves);
-                //
-                ToolStripMenuItem tsmiResetSettings = new ToolStripMenuItem("Reset Settings");
-                tsmiResetSettings.Click += ResetSettings_Click;
-                menuStrip.Items.Insert(index++, tsmiResetSettings);
-                //
-                ToolStripMenuItem tsmiResetAll = new ToolStripMenuItem("Reset All");
-                tsmiResetAll.Click += ResetAll_Click;
-                menuStrip.Items.Insert(index++, tsmiResetAll);
             }
             catch
             {
-            }
-        }
-        private void RemoveHiddenMenuItems(ContextMenuStrip menuStrip)
-        {
-            string tag;
-            for (int i = menuStrip.Items.Count - 1; i >= 0; i--)
-            {
-                tag = menuStrip.Items[i].Tag as string;
-                if (tag != null && Array.IndexOf(_hiddenMenuItemTags, tag) >= 0) menuStrip.Items.RemoveAt(i);
             }
         }
         private void DeleteCurve_Click(object sender, EventArgs e)
@@ -340,36 +291,8 @@ namespace UserControls
             if (!visible) FormDpiScaler.SetButtonImage(btnClose, Properties.Resources.Close);
             btnClose.Visible = visible;
         }
-        private void InitializeGraphPane()
-        {
-            GraphPane pane = zedGraph.GraphPane;
-            //
-            pane.IsFontsScaled = false;
-            pane.IsPenWidthScaled = false;
-            pane.Title.IsVisible = false;
-            pane.Border.IsVisible = false;
-            pane.Fill = new Fill(Color.White);
-            pane.Chart.Fill = new Fill(Color.White);
-            zedGraph.MasterPane.Fill = new Fill(Color.White);
-            pane.XAxis.Title.Text = XYPlotSettings.DefaultXAxisTitle;
-            pane.YAxis.Title.Text = XYPlotSettings.DefaultYAxisTitle;
-            //
-            pane.Legend.Position = LegendPos.TopCenter;
-            pane.Legend.Border.IsVisible = false;
-            pane.Legend.Fill = new Fill(Color.White);
-            //
-            UpdateFonts();
-            //
-            pane.XAxis.MajorGrid.IsVisible = true;
-            pane.XAxis.MajorGrid.Color = Color.Gainsboro;
-            pane.YAxis.MajorGrid.IsVisible = true;
-            pane.YAxis.MajorGrid.Color = Color.Gainsboro;
-            pane.XAxis.MinorGrid.IsVisible = false;
-            pane.YAxis.MinorGrid.IsVisible = false;
-        }
         public bool AddCurve(string curveName, double[] xValues, double[] yValues)
         {
-            GraphPane pane = zedGraph.GraphPane;
             if (_curves.Count >= _maxCurveCount) return false;
             //
             Color color = _curveColors[_curves.Count % _curveColors.Length];
@@ -380,15 +303,17 @@ namespace UserControls
             settings.LineWidth = _curveWidth;
             //
             XYPlotCurve curve = new XYPlotCurve(xValues, yValues, settings);
-            curve.LineItem = pane.AddCurve(GetSingleLineName(curveName), xValues, yValues, color, SymbolType.None);
+            curve.PlotCurve = new PlotCurve(GetSingleLineName(curveName), xValues, yValues, color);
+            curve.PlotCurve.ScaledToDpi = false;
+            plotView.AddCurve(curve.PlotCurve);
             _curves.Add(curve);
             //
             UpdateCurveStyles();
             //
-            pane.Legend.IsVisible = true;
-            pane.AxisChange();
+            plotView.PlotLegend.Visible = true;
+            plotView.UpdateAutoLimits();
             //
-            zedGraph.Invalidate();
+            plotView.Refresh();
             //
             PlotChangedEvent?.Invoke(this);
             return true;
@@ -448,54 +373,31 @@ namespace UserControls
             //
             UpdateCurveStyles();
             //
-            zedGraph.Invalidate();
+            plotView.Refresh();
             //
             CurveSelectedEvent?.Invoke(this);
         }
         private void UpdateCurveStyles()
         {
-            GraphPane pane = zedGraph.GraphPane;
-            //
             bool selected;
             int alpha;
-            LineItem lineItem;
+            PlotCurve plotCurve;
             XYPlotCurveSettings settings;
             foreach (XYPlotCurve curve in _curves)
             {
-                lineItem = curve.LineItem;
+                plotCurve = curve.PlotCurve;
                 settings = curve.Settings;
                 selected = curve == _selectedCurve;
                 alpha = _selectedCurve == null || selected ? 255 : _dimmedCurveAlpha;
                 //
-                lineItem.IsVisible = settings.Visible;
-                lineItem.Line.Width = selected ? settings.LineWidth + _selectedCurveWidthIncrement : settings.LineWidth;
-                lineItem.Line.Style = settings.GetDashStyle();
-                lineItem.Line.Color = Color.FromArgb(alpha, settings.Color);
-                //
-                lineItem.Symbol.Type = _showPointSymbols ? SymbolType.Circle : SymbolType.None;
-                lineItem.Symbol.Size = _pointSymbolSize;
-                lineItem.Symbol.Border.Color = lineItem.Line.Color;
-                lineItem.Symbol.Fill = new Fill(lineItem.Line.Color);
-                //
-                if (lineItem.Label.FontSpec == null) lineItem.Label.FontSpec = new FontSpec(pane.Legend.FontSpec);
-                UpdateFont(lineItem.Label.FontSpec);
-                lineItem.Label.FontSpec.IsBold = selected;
+                plotCurve.Visible = settings.Visible;
+                plotCurve.LineWidth = selected ? settings.LineWidth + _selectedCurveWidthIncrement : settings.LineWidth;
+                plotCurve.DashStyle = settings.GetDashStyle();
+                plotCurve.Color = Color.FromArgb(alpha, settings.Color);
+                plotCurve.SymbolSize = _showPointSymbols ? _pointSymbolSize : 0;
+                plotCurve.BoldName = selected;
             }
-        }
-        private void UpdateFonts()
-        {
-            GraphPane pane = zedGraph.GraphPane;
-            //
-            UpdateFont(pane.Legend.FontSpec);
-            UpdateFont(pane.XAxis.Title.FontSpec);
-            UpdateFont(pane.XAxis.Scale.FontSpec);
-            UpdateFont(pane.YAxis.Title.FontSpec);
-            UpdateFont(pane.YAxis.Scale.FontSpec);
-        }
-        private void UpdateFont(FontSpec fontSpec)
-        {
-            fontSpec.Family = _fontFamily;
-            fontSpec.Size = _fontSize * DeviceDpi / 96F;
+            plotView.UpdateCurveStyles();
         }
         private string GetSingleLineName(string name)
         {
@@ -521,11 +423,11 @@ namespace UserControls
         private void ApplyCurveSettings(XYPlotCurve curve, XYPlotCurveSettings settings)
         {
             curve.Settings.CopyFrom(settings);
-            curve.LineItem.Label.Text = GetSingleLineName(curve.Name);
+            curve.PlotCurve.Name = GetSingleLineName(curve.Name);
             //
             UpdateCurveStyles();
-            zedGraph.GraphPane.AxisChange();
-            zedGraph.Invalidate();
+            plotView.UpdateAutoLimits();
+            plotView.Refresh();
             //
             PlotChangedEvent?.Invoke(this);
         }
@@ -545,19 +447,17 @@ namespace UserControls
         }
         private XYPlotSettings GetPlotSettings()
         {
-            GraphPane pane = zedGraph.GraphPane;
-            //
             XYPlotSettings settings = new XYPlotSettings();
-            settings.XAxisTitle = pane.XAxis.Title.Text;
-            settings.XAxisAutoScale = pane.XAxis.Scale.MinAuto && pane.XAxis.Scale.MaxAuto;
-            settings.XAxisMin = pane.XAxis.Scale.Min;
-            settings.XAxisMax = pane.XAxis.Scale.Max;
-            settings.YAxisTitle = pane.YAxis.Title.Text;
-            settings.YAxisAutoScale = pane.YAxis.Scale.MinAuto && pane.YAxis.Scale.MaxAuto;
-            settings.YAxisMin = pane.YAxis.Scale.Min;
-            settings.YAxisMax = pane.YAxis.Scale.Max;
-            settings.ShowLegend = pane.Legend.IsVisible;
-            settings.SetLegendPos(pane.Legend.Position);
+            settings.XAxisTitle = plotView.XAxis.Title;
+            settings.XAxisAutoScale = plotView.XAxis.IsAuto;
+            settings.XAxisMin = plotView.XAxis.Min;
+            settings.XAxisMax = plotView.XAxis.Max;
+            settings.YAxisTitle = plotView.YAxis.Title;
+            settings.YAxisAutoScale = plotView.YAxis.IsAuto;
+            settings.YAxisMin = plotView.YAxis.Min;
+            settings.YAxisMax = plotView.YAxis.Max;
+            settings.ShowLegend = plotView.PlotLegend.Visible;
+            settings.LegendPosition = plotView.PlotLegend.Position;
             settings.ShowPointSymbols = _showPointSymbols;
             settings.SetFontFamilyName(_fontFamily);
             settings.FontSize = _fontSize;
@@ -573,8 +473,7 @@ namespace UserControls
         }
         public void ResetSettings()
         {
-            GraphPane pane = zedGraph.GraphPane;
-            pane.ZoomStack.Clear();
+            plotView.ClearViewHistory();
             //
             bool curveSelectionChanged = _selectedCurve != null;
             _selectedCurve = null;
@@ -588,7 +487,7 @@ namespace UserControls
                 curveSettings.Name = curveName;
                 curveSettings.Color = _curveColors[i % _curveColors.Length];
                 curveSettings.LineWidth = _curveWidth;
-                _curves[i].LineItem.Label.Text = GetSingleLineName(curveSettings.Name);
+                _curves[i].PlotCurve.Name = GetSingleLineName(curveSettings.Name);
             }
             // Apply once so the plot emits a single changed event
             ApplyPlotSettings(GetDefaultPlotSettings());
@@ -596,12 +495,10 @@ namespace UserControls
         }
         public void ResetAll()
         {
-            GraphPane pane = zedGraph.GraphPane;
             bool curveSelectionChanged = _selectedCurve != null;
             //
             _curves.Clear();
-            pane.CurveList.Clear();
-            pane.GraphObjList.Clear();
+            plotView.ClearCurves();
             _selectedCurve = null;
             //
             ResetSettings();
@@ -609,111 +506,70 @@ namespace UserControls
         }
         private void ApplyPlotSettings(XYPlotSettings settings)
         {
-            GraphPane pane = zedGraph.GraphPane;
-            //
-            pane.XAxis.Title.Text = settings.XAxisTitle;
-            pane.YAxis.Title.Text = settings.YAxisTitle;
-            pane.Legend.IsVisible = settings.ShowLegend;
-            pane.Legend.Position = settings.GetLegendPos();
+            plotView.XAxis.Title = settings.XAxisTitle;
+            plotView.YAxis.Title = settings.YAxisTitle;
+            plotView.PlotLegend.Visible = settings.ShowLegend;
+            plotView.PlotLegend.Position = settings.LegendPosition;
             _showPointSymbols = settings.ShowPointSymbols;
             _fontFamily = settings.GetFontFamilyName();
             _fontSize = settings.FontSize;
             //
-            UpdateFonts();
+            plotView.SetFont(_fontFamily, _fontSize);
             UpdateCurveStyles();
-            // The axis ranges must be set after the automatic ranges are recomputed
-            pane.AxisChange();
             //
-            if (settings.XAxisAutoScale)
-            {
-                pane.XAxis.Scale.MinAuto = true;
-                pane.XAxis.Scale.MaxAuto = true;
-            }
-            else
-            {
-                pane.XAxis.Scale.Min = settings.XAxisMin;
-                pane.XAxis.Scale.Max = settings.XAxisMax;
-            }
-            if (settings.YAxisAutoScale)
-            {
-                pane.YAxis.Scale.MinAuto = true;
-                pane.YAxis.Scale.MaxAuto = true;
-            }
-            else
-            {
-                pane.YAxis.Scale.Min = settings.YAxisMin;
-                pane.YAxis.Scale.Max = settings.YAxisMax;
-            }
-            pane.AxisChange();
+            if (settings.XAxisAutoScale) plotView.XAxis.ResetToAuto();
+            else plotView.XAxis.SetManualLimits(settings.XAxisMin, settings.XAxisMax);
+            if (settings.YAxisAutoScale) plotView.YAxis.ResetToAuto();
+            else plotView.YAxis.SetManualLimits(settings.YAxisMin, settings.YAxisMax);
+            plotView.UpdateAutoLimits();
             //
-            zedGraph.Invalidate();
+            plotView.Refresh();
             //
             PlotChangedEvent?.Invoke(this);
         }
         private XYPlotCurve GetCurveAtPoint(Point mousePt)
         {
-            GraphPane pane = zedGraph.GraphPane;
-            //
-            using (Graphics g = zedGraph.CreateGraphics())
-            {
-                object nearestObject;
-                int index;
-                if (pane.FindNearestObject(mousePt, g, out nearestObject, out index))
-                {
-                    if (nearestObject is CurveItem curveItem)
-                        return _curves.Find(curve => curve.LineItem == curveItem);
-                    if (nearestObject is Legend && index >= 0 && index < _curves.Count) return _curves[index];
-                }
-            }
-            //
-            return GetNearestCurveToPoint(mousePt);
+            PlotCurve legendCurve = plotView.PlotLegend.GetCurveAtPoint(mousePt.X, mousePt.Y);
+            if (legendCurve != null) return _curves.Find(curve => curve.PlotCurve == legendCurve);
+            else return GetNearestCurveToPoint(mousePt);
         }
         private XYPlotCurve GetNearestCurveToPoint(Point mousePt)
         {
-            GraphPane pane = zedGraph.GraphPane;
-            XYPlotCurve nearestCurve = null;
-            double distance;
-            double minDistance = _curveHitTolerance;
+            if (!plotView.IsInsideAxes(mousePt)) return null;
             //
-            try
+            PointF current;
+            PointF previous = PointF.Empty;
+            bool previousValid;
+            double distance;
+            double minDistance = _curveHitTolerance * DeviceDpi / 96;
+            XYPlotCurve nearestCurve = null;
+            foreach (XYPlotCurve curve in _curves)
             {
-                PointF current;
-                PointF previous = PointF.Empty;
-                bool previousValid;
-                foreach (XYPlotCurve curve in _curves)
+                if (!curve.Settings.Visible) continue;
+                //
+                previousValid = false;
+                for (int i = 0; i < curve.Count; i++)
                 {
-                    if (!curve.Settings.Visible) continue;
-                    //
-                    previousValid = false;
-                    for (int i = 0; i < curve.Count; i++)
+                    current = plotView.GetPointLocation(curve.PlotCurve, i);
+                    if (float.IsNaN(current.X))
                     {
-                        PointPair point = curve.LineItem.Points[i];
-                        if (point.IsInvalid)
-                        {
-                            previousValid = false;
-                            continue;
-                        }
-                        current = new PointF(pane.XAxis.Scale.Transform(point.X), pane.YAxis.Scale.Transform(point.Y));
-                        //
-                        if (previousValid) distance = GetDistanceToSegment(mousePt, previous, current);
-                        else distance = GetDistanceToPoint(mousePt, current);
-                        //
-                        if (distance < minDistance)
-                        {
-                            minDistance = distance;
-                            nearestCurve = curve;
-                        }
-                        //
-                        previous = current;
-                        previousValid = true;
+                        previousValid = false;
+                        continue;
                     }
+                    //
+                    if (previousValid) distance = GetDistanceToSegment(mousePt, previous, current);
+                    else distance = GetDistanceToPoint(mousePt, current);
+                    //
+                    if (distance < minDistance)
+                    {
+                        minDistance = distance;
+                        nearestCurve = curve;
+                    }
+                    //
+                    previous = current;
+                    previousValid = true;
                 }
             }
-            catch
-            {
-                return null;
-            }
-            //
             return nearestCurve;
         }
         private double GetDistanceToPoint(PointF point1, PointF point2)
@@ -739,7 +595,7 @@ namespace UserControls
         {
             if (curve == null || !_curves.Remove(curve)) return;
             //
-            zedGraph.GraphPane.CurveList.Remove(curve.LineItem);
+            plotView.RemoveCurve(curve.PlotCurve);
             //
             UpdateAfterCurvesChanged();
         }
@@ -748,45 +604,40 @@ namespace UserControls
             if (_curves.Count == 0) return;
             //
             _curves.Clear();
-            zedGraph.GraphPane.CurveList.Clear();
+            plotView.ClearCurves();
             //
             UpdateAfterCurvesChanged();
         }
         private void UpdateAfterCurvesChanged()
         {
-            GraphPane pane = zedGraph.GraphPane;
-            //
             if (_selectedCurve != null && !_curves.Contains(_selectedCurve)) _selectedCurve = null;
             //
             UpdateCurveStyles();
             //
             if (_curves.Count == 0)
             {
-                pane.Legend.IsVisible = false;
-                pane.XAxis.Title.Text = XYPlotSettings.DefaultXAxisTitle;
-                pane.YAxis.Title.Text = XYPlotSettings.DefaultYAxisTitle;
+                plotView.PlotLegend.Visible = false;
+                XAxisTitle = XYPlotSettings.DefaultXAxisTitle;
+                YAxisTitle = XYPlotSettings.DefaultYAxisTitle;
             }
-            pane.AxisChange();
+            plotView.UpdateAutoLimits();
             //
-            zedGraph.Invalidate();
+            plotView.Refresh();
             //
             PlotChangedEvent?.Invoke(this);
         }
         public void UpdateDesign()
         {
-            zedGraph.Invalidate();
+            plotView.Refresh();
         }
         public void SaveAsImage()
         {
-            zedGraph.SaveAs();
+            plotView.SaveImageAs();
         }
         public void Clear()
         {
-            GraphPane pane = zedGraph.GraphPane;
-            //
             _curves.Clear();
-            pane.CurveList.Clear();
-            pane.GraphObjList.Clear();
+            plotView.ClearCurves();
             //
             UpdateAfterCurvesChanged();
         }
