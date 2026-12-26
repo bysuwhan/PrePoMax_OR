@@ -305,7 +305,7 @@ namespace FileInOut.Input
                     }
                     else if (keyword == "*SURFACE")
                     {
-                        FeSurface surface = GetSurface(dataSet, mesh);
+                        FeSurface surface = GetSurface(dataSet, mesh, model.Properties.ModelSpace.IsTwoD());
                         if (surface != null) mesh.AddSurface(surface);
                     }
                     else if (keyword == "*RIGID BODY")
@@ -1133,7 +1133,7 @@ namespace FileInOut.Input
             }
         }
         // Surface
-        private static FeSurface GetSurface(string[] lines, FeMesh mesh)
+        private static FeSurface GetSurface(string[] lines, FeMesh mesh, bool twoD)
         {
             // *Surface, name=Surface-2, type=Element
             // internal-2_Surface-2_S2, S2
@@ -1194,7 +1194,8 @@ namespace FileInOut.Input
                         if (record1.Length == 2)
                         {
                             faceName = FeFaceName.Empty;
-                            Enum.TryParse<FeFaceName>(record1[1].ToUpper(), out faceName);
+                            if (twoD) faceName = GetFaceName2D(record1[1].ToUpper());
+                            else Enum.TryParse<FeFaceName>(record1[1].ToUpper(), out faceName);
                             if (faceName == FeFaceName.Empty)
                             {
                                 _errors.Add("The face type '" + record1[1] + "' of the surface '" + name +
@@ -1260,6 +1261,17 @@ namespace FileInOut.Input
                 _errors.Add("Failed to import surface" + name + ": " + lines[0]);
                 return null;
             }
+        }
+        private static FeFaceName GetFaceName2D(string name)
+        {
+            // The edges of the elements of a 2D model are the faces S3 to S6 of a shell element
+            if (name == "N") return FeFaceName.S1;
+            else if (name == "P") return FeFaceName.S2;
+            else if (name == "S1") return FeFaceName.S3;
+            else if (name == "S2") return FeFaceName.S4;
+            else if (name == "S3") return FeFaceName.S5;
+            else if (name == "S4") return FeFaceName.S6;
+            else return FeFaceName.Empty;
         }
         private static string AddSurfaceElementSet(string surfaceName, FeFaceName faceName, List<string> regions, FeMesh mesh)
         {
@@ -2119,7 +2131,7 @@ namespace FileInOut.Input
                     record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
                     if (record2.Length != 2) continue;
                     else if (record2[0].Trim().ToUpper() == "NAME") amplitudeName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "TIME") totalTime = true;
+                    else if (record2[0].Trim().ToUpper() == "TIME") totalTime = record2[1].ToUpper().Contains("TOTAL");
                     else if (record2[0].Trim().ToUpper() == "SHIFTX") shiftX = double.Parse(record2[1].Trim());
                     else if (record2[0].Trim().ToUpper() == "SHIFTY") shiftY = double.Parse(record2[1].Trim());
                 }
@@ -2128,7 +2140,10 @@ namespace FileInOut.Input
                 for (int i = 1; i < dataSet.Length; i++)
                 {
                     record1 = dataSet[i].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    foreach (var rec in record1) values.Add(double.Parse(rec));
+                    foreach (var rec in record1)
+                    {
+                        if (rec.Trim().Length > 0) values.Add(InpKeywordLine.ParseDouble(rec));
+                    }
                 }
                 if (values.Count % 2 != 0) throw new Exception("There is an odd number of values defined for the amplitude.");
                 //
