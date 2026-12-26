@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The image has Visual Studio with the C++ and CMake tools, which build vtkNative; the build finds them with vswhere
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up the .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache the NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # The name and the address of the SDK are in vtkControl.csproj; the build downloads it when the folder is missing
+      - name: Cache the VTK SDK
+        uses: actions/cache@v6
+        with:
+          path: vtkNative/sdk
+          key: vtk-sdk-${{ hashFiles('vtkControl/vtkControl.csproj') }}
+
+      - name: Build
+        run: dotnet build PrePoMax.sln -c Debug -p:Platform=x64
+
+      - name: Test
+        run: dotnet test PrePoMax.Tests/PrePoMax.Tests.csproj -c Debug -p:Platform=x64 --no-build

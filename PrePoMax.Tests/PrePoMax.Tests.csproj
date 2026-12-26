@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ProjectGuid>{E0B5C6B4-6B0B-4B53-9C7B-52B7D3A8F1C6}</ProjectGuid>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CaeGlobals\CaeGlobals.csproj" />
+    <ProjectReference Include="..\CaeJob\CaeJob.csproj" />
+    <ProjectReference Include="..\CaeMesh\CaeMesh.csproj" />
+    <ProjectReference Include="..\CaeModel\CaeModel.csproj" />
+    <ProjectReference Include="..\CaeResults\CaeResults.csproj" />
+    <ProjectReference Include="..\STL\STL.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Files\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

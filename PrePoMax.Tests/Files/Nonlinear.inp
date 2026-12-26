@@ -1,0 +1,17 @@
+*Node
+1, 0, 0, 0
+2, 1, 0, 0
+3, 0, 1, 0
+4, 0, 0, 1
+*Element, type=C3D4, ELSET=Part
+1, 1, 2, 3, 4
+*Step, Nlgeom=Yes, Inc=250
+*Static, Direct
+0.25, 1
+*End step
+*Step, NLGEOM, INC=300
+*Static
+*End step
+*Step, PERTURBATION
+*Static
+*End step
