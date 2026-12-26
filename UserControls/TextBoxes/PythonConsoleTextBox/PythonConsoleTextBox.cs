@@ -38,6 +38,8 @@ namespace UserControls
         private readonly PythonTextBoxSyntaxHighlighter _syntaxHighlighter = new PythonTextBoxSyntaxHighlighter();
         private PythonConsoleFastTextBox _textBox;
         private AutocompleteMenu _autocompleteMenu;
+        private int _startDpi;
+        private float _startFontSize;
         // Context menu
         private ToolStripMenuItem _cutMenuItem;
         private ToolStripMenuItem _copyMenuItem;
@@ -147,6 +149,8 @@ namespace UserControls
             _textBox.AcceptsTab = true;
             _textBox.AutoIndent = false;
             _textBox.Font = new Font("Consolas", 10.0f);
+            _startDpi = DeviceDpi;
+            _startFontSize = _textBox.Font.SizeInPoints;
             _textBox.AllowDrop = false;
             _textBox.BorderStyle = BorderStyle.FixedSingle;
             // Empty menu prevents default cut/paste actions on protected history.
@@ -782,6 +786,28 @@ namespace UserControls
             _textBox.SelectionStart = _textBox.TextLength;
             _textBox.SelectionLength = 0;
             _textBox.DoCaretVisible();
+        }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            ScaleFontToDpi();
+        }
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            //
+            ScaleFontToDpi();
+        }
+        private void ScaleFontToDpi()
+        {
+            if (_textBox == null || _startDpi == 0) return;
+            //
+            float fontSize = _startFontSize * DeviceDpi / _startDpi;
+            if (Math.Abs(_textBox.Font.SizeInPoints - fontSize) < 0.01) return;
+            //
+            _textBox.Font = new Font(_textBox.Font.FontFamily, fontSize, _textBox.Font.Style);
+            if (_autocompleteMenu != null) _autocompleteMenu.Font = _textBox.Font;
         }
         protected override void Dispose(bool disposing)
         {

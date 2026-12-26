@@ -23,6 +23,8 @@ namespace UserControls
     {
         // Variables                                                                                                                
         private FastColoredTextBox _textBox;
+        private int _startDpi;
+        private float _startFontSize;
         private readonly Style[] _allStyles;
         private readonly Style _greenStyle = new TextStyle(Brushes.Green,
                                                            new SolidBrush(Color.FromArgb(230, 255, 230)),
@@ -95,6 +97,8 @@ namespace UserControls
             _textBox.BorderStyle = BorderStyle.FixedSingle;
             _textBox.DisabledColor = Color.FromArgb(100, 180, 180, 180);
             _textBox.Font = new Font("Consolas", 9.0f);
+            _startDpi = DeviceDpi;
+            _startFontSize = _textBox.Font.SizeInPoints;
             _textBox.Paddings = new Padding(0);
             _textBox.SelectionColor = Color.FromArgb(60, 0, 0, 255);
             _textBox.Zoom = 100;
@@ -176,6 +180,27 @@ namespace UserControls
         {
             ApplyCalculixStyles(e.ChangedRange);
             TextChanged?.Invoke(this, EventArgs.Empty);
+        }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            ScaleFontToDpi();
+        }
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            //
+            ScaleFontToDpi();
+        }
+        private void ScaleFontToDpi()
+        {
+            if (_textBox == null || _startDpi == 0) return;
+            //
+            float fontSize = _startFontSize * DeviceDpi / _startDpi;
+            if (Math.Abs(_textBox.Font.SizeInPoints - fontSize) < 0.01) return;
+            //
+            _textBox.Font = new Font(_textBox.Font.FontFamily, fontSize, _textBox.Font.Style);
         }
         protected override void Dispose(bool disposing)
         {

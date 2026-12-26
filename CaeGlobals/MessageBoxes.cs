@@ -134,7 +134,7 @@ namespace CaeGlobals
             System.Threading.Interlocked.Increment(ref _numberOfOpenMessageBoxes);
             try
             {
-                return MessageBox.Show(owner, text, caption, buttons, icon);
+                return DpiAwareMessageBox.Show(owner, text, caption, buttons, icon);
             }
             finally
             {

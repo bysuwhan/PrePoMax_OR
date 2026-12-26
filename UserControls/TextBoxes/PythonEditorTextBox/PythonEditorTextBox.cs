@@ -28,6 +28,8 @@ namespace UserControls
         private readonly MarkerStyle _matchingBracketStyle;
         private PythonEditorFastTextBox _textBox;
         private AutocompleteMenu _autocompleteMenu;
+        private int _startDpi;
+        private float _startFontSize;
         private bool _internalTextChange;
         private bool _lastKnownModified;
         private string _fileName = "";
@@ -237,6 +239,8 @@ namespace UserControls
             _textBox.AutoCompleteBrackets = true;
             _textBox.AutoCompleteBracketsList = new char[] { '(', ')', '{', '}', '[', ']', '"', '"', '\'', '\'' };
             _textBox.Font = new Font("Consolas", 10.0f);
+            _startDpi = DeviceDpi;
+            _startFontSize = _textBox.Font.SizeInPoints;
             _textBox.BorderStyle = BorderStyle.FixedSingle;
             _textBox.CurrentLineColor = Color.FromArgb(35, Color.LightSteelBlue);
             _textBox.SelectionColor = Color.FromArgb(60, 0, 0, 255);
@@ -1435,6 +1439,28 @@ namespace UserControls
         private bool IsAutocompleteTriggerCharacter(char c)
         {
             return c == '.' || c == '_' || char.IsLetterOrDigit(c);
+        }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            ScaleFontToDpi();
+        }
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            //
+            ScaleFontToDpi();
+        }
+        private void ScaleFontToDpi()
+        {
+            if (_textBox == null || _startDpi == 0) return;
+            //
+            float fontSize = _startFontSize * DeviceDpi / _startDpi;
+            if (Math.Abs(_textBox.Font.SizeInPoints - fontSize) < 0.01) return;
+            //
+            _textBox.Font = new Font(_textBox.Font.FontFamily, fontSize, _textBox.Font.Style);
+            if (_autocompleteMenu != null) _autocompleteMenu.Font = _textBox.Font;
         }
         protected override void Dispose(bool disposing)
         {

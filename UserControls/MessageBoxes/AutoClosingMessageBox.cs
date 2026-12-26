@@ -43,7 +43,7 @@ namespace UserControls
                     null, timeout, System.Threading.Timeout.Infinite);
                 using (_timeoutTimer)
                 {
-                    MessageBox.Show(text, caption, buttons, icon);
+                    CaeGlobals.DpiAwareMessageBox.Show(Form.ActiveForm, text, caption, buttons, icon);
                 }
             }
         }
