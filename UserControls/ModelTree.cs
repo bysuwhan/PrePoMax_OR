@@ -501,7 +501,7 @@ namespace UserControls
                     graphics.CompositingMode = CompositingMode.SourceCopy;
                     using (Pen gap = new Pen(Color.Transparent, 3.8F)) graphics.DrawLine(gap, 1, 15, 15, 1);
                     graphics.CompositingMode = CompositingMode.SourceOver;
-                    using (Pen slash = new Pen(Color.FromArgb(96, 102, 110), 1.6F)) graphics.DrawLine(slash, 1, 15, 15, 1);
+                    using (Pen slash = new Pen(Color.FromArgb(137, 144, 153), 1.6F)) graphics.DrawLine(slash, 1, 15, 15, 1);
                 }
                 SvgIcons.AddToImageList(ilIcons, HiddenImagePrefix + key, faded);
             }
