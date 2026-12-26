@@ -97,6 +97,7 @@ namespace PrePoMax
         private Dictionary<Control, float> _startFontSizes;
         private Dictionary<ToolStrip, Size> _startImageScalingSizes;
         private Dictionary<ToolStripItem, int> _startToolStripControlWidths;
+        private Padding _startMenuPadding;
         private Queue<Action> _dialogCreations;
         private System.Windows.Forms.Timer _dialogCreationTimer;
         private bool _dialogCreationFailed;
@@ -1619,6 +1620,7 @@ namespace PrePoMax
             _startFontSizes = new Dictionary<Control, float>();
             _startImageScalingSizes = new Dictionary<ToolStrip, Size>();
             _startToolStripControlWidths = new Dictionary<ToolStripItem, int>();
+            _startMenuPadding = menuStripMain.Padding;
             //
             _startFontSizes.Add(tbOutput, tbOutput.Font.SizeInPoints);
             foreach (ToolStrip toolStrip in GetMainToolStrips())
@@ -1663,8 +1665,15 @@ namespace PrePoMax
             }
             foreach (var entry in _startToolStripControlWidths)
             {
-                if (entry.Key != tscbResultNames) entry.Key.Width = (int)Math.Round(entry.Value * factor);
+                if (entry.Key == tscbResultNames) continue;
+                //
+                entry.Key.AutoSize = false;
+                entry.Key.Width = (int)Math.Round(entry.Value * factor);
             }
+            menuStripMain.Padding = new Padding((int)Math.Round(_startMenuPadding.Left * factor),
+                                                (int)Math.Round(_startMenuPadding.Top * factor),
+                                                (int)Math.Round(_startMenuPadding.Right * factor),
+                                                (int)Math.Round(_startMenuPadding.Bottom * factor));
             toolStripContainer1.TopToolStripPanel.ResumeLayout(true);
             ApplySvgIcons();
         }

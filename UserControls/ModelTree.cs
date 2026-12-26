@@ -476,6 +476,12 @@ namespace UserControls
             ilIcons.ImageSize = new Size(size, size);
             for (int i = 0; i < images.Length; i++) SvgIcons.AddToImageList(ilIcons, _iconKeys[i], images[i]);
         }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            if (DeviceDpi != _startDpi) BeginInvoke(new Action(ApplyDpi));
+        }
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
             base.OnDpiChangedAfterParent(e);
