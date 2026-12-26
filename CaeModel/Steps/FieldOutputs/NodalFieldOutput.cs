@@ -38,7 +38,7 @@ namespace CaeModel
     public class NodalFieldOutput : FieldOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private NodalFieldVariable _variables;          //ISerializable
+        [PmxKey(0)] private NodalFieldVariable _variables;
 
 
         // Properties                                                                                                               

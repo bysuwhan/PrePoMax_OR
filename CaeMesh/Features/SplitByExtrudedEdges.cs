@@ -21,13 +21,13 @@ namespace CaeMesh
     public class SplitByExtrudedEdges : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private SplitExtrusionDirectionTypeEnum _directionType;     //ISerializable
-        [PmxKey(1)] private double[] _direction;                                //ISerializable
-        [PmxKey(2)] private SplitExtrusionLengthTypeEnum _lengthType;           //ISerializable
-        [PmxKey(3)] private double _length;                                     //ISerializable
-        [PmxKey(4)] private bool _bothDirections;                               //ISerializable
-        [PmxKey(5)] private int[] _directionIds;                                //ISerializable
-        [PmxKey(6)] private Selection _directionData;                           //ISerializable
+        [PmxKey(0)] private SplitExtrusionDirectionTypeEnum _directionType;
+        [PmxKey(1)] private double[] _direction;
+        [PmxKey(2)] private SplitExtrusionLengthTypeEnum _lengthType;
+        [PmxKey(3)] private double _length;
+        [PmxKey(4)] private bool _bothDirections;
+        [PmxKey(5)] private int[] _directionIds;
+        [PmxKey(6)] private Selection _directionData;
 
 
         // Properties

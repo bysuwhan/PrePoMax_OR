@@ -22,16 +22,16 @@ namespace CaeModel
     public class CentrifLoad : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                         //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;                 //ISerializable
-        [PmxKey(2)] private EquationContainer _x;                       //ISerializable
-        [PmxKey(3)] private EquationContainer _y;                       //ISerializable
-        [PmxKey(4)] private EquationContainer _z;                       //ISerializable
-        [PmxKey(5)] private EquationContainer _n1;                      //ISerializable
-        [PmxKey(6)] private EquationContainer _n2;                      //ISerializable
-        [PmxKey(7)] private EquationContainer _n3;                      //ISerializable
-        [PmxKey(8)] private EquationContainer _rotationalSpeed;         //ISerializable
-        [PmxKey(9)] private bool _axisymmetric;                         //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private EquationContainer _x;
+        [PmxKey(3)] private EquationContainer _y;
+        [PmxKey(4)] private EquationContainer _z;
+        [PmxKey(5)] private EquationContainer _n1;
+        [PmxKey(6)] private EquationContainer _n2;
+        [PmxKey(7)] private EquationContainer _n3;
+        [PmxKey(8)] private EquationContainer _rotationalSpeed;
+        [PmxKey(9)] private bool _axisymmetric;
 
 
         // Properties                                                                                                               

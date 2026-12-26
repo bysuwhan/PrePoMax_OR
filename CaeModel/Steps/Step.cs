@@ -46,19 +46,19 @@ namespace CaeModel
     public abstract class Step : NamedClass, IContainsEquations, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryOutput> _historyOutputs;             //ISerializable
-        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, FieldOutput> _fieldOutputs;                 //ISerializable
-        [PmxKey(2)] protected CaeGlobals.OrderedDictionary<string, BoundaryCondition> _boundaryConditions;     //ISerializable
-        [PmxKey(3)] protected CaeGlobals.OrderedDictionary<string, Load> _loads;                               //ISerializable
-        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, DefinedField> _definedFields;               //ISerializable
-        [PmxKey(5)] protected bool _runAnalysis;                                                    //ISerializable
-        [PmxKey(6)] protected bool _perturbation;                                                   //ISerializable
-        [PmxKey(7)] protected bool _nlgeom;                                                         //ISerializable
-        [PmxKey(8)] protected int _maxIncrements;                                                   //ISerializable
-        [PmxKey(9)] protected IncrementationTypeEnum _incrementationType;                           //ISerializable
-        [PmxKey(10)] protected SolverTypeEnum _solverType;                                           //ISerializable
-        [PmxKey(11)] protected int _outputFrequency;                                                 //ISerializable
-        [PmxKey(12)] protected StepControls _stepControls;                                           //ISerializable
+        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryOutput> _historyOutputs;
+        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, FieldOutput> _fieldOutputs;
+        [PmxKey(2)] protected CaeGlobals.OrderedDictionary<string, BoundaryCondition> _boundaryConditions;
+        [PmxKey(3)] protected CaeGlobals.OrderedDictionary<string, Load> _loads;
+        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, DefinedField> _definedFields;
+        [PmxKey(5)] protected bool _runAnalysis;
+        [PmxKey(6)] protected bool _perturbation;
+        [PmxKey(7)] protected bool _nlgeom;
+        [PmxKey(8)] protected int _maxIncrements;
+        [PmxKey(9)] protected IncrementationTypeEnum _incrementationType;
+        [PmxKey(10)] protected SolverTypeEnum _solverType;
+        [PmxKey(11)] protected int _outputFrequency;
+        [PmxKey(12)] protected StepControls _stepControls;
         [PmxKey(13)] protected PropertyEquations _propertyEquations;
 
 

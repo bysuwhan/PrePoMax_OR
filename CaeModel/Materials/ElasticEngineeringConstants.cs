@@ -28,7 +28,7 @@ namespace CaeModel
         public const int ShearModulus23Id = 8;
         public const int TemperatureId = 9;
         public const int NumberOfValues = 10;
-        [PmxKey(0)] private EquationContainer[][] _engineeringConstantsTemp;    //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _engineeringConstantsTemp;
 
 
         // Properties                                                                                                               

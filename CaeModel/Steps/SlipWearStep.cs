@@ -40,7 +40,6 @@ namespace CaeModel
                 AddFieldOutput(new ContactFieldOutput("CF-Output-1", ContactFieldVariable.CDIS));
             }
         }
-        //ISerializable
         public SlipWearStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

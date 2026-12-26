@@ -22,9 +22,9 @@ namespace CaeModel
     public class BodyFlux : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                 //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(2)] private EquationContainer _magnitude;       //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private EquationContainer _magnitude;
 
 
         // Properties                                                                                                               

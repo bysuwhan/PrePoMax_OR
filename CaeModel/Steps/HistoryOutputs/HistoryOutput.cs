@@ -35,12 +35,12 @@ namespace CaeModel
     public abstract class HistoryOutput : NamedClass, IMultiRegion
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(1)] private string _regionName;                 //ISerializable
-        [PmxKey(2)] private TotalsTypeEnum _totals;             //ISerializable
-        [PmxKey(3)] private int[] _creationIds;                 //ISerializable
-        [PmxKey(4)] private Selection _creationData;            //ISerializable
-        [PmxKey(5)] private bool _global;                       //ISerializable
+        [PmxKey(0)] private RegionTypeEnum _regionType;
+        [PmxKey(1)] private string _regionName;
+        [PmxKey(2)] private TotalsTypeEnum _totals;
+        [PmxKey(3)] private int[] _creationIds;
+        [PmxKey(4)] private Selection _creationData;
+        [PmxKey(5)] private bool _global;
 
 
         // Properties                                                                                                               

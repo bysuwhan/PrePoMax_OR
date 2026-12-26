@@ -22,20 +22,20 @@ namespace CaeModel
     public class Joint : Constraint
     {
         // Variables
-        [PmxKey(0)] private JointTypeEnum _jointType;                   //ISerializable
-        [PmxKey(1)] private JointCenterDefinitionEnum _centerDefinition;//ISerializable
-        [PmxKey(2)] private int[] _centerCreationIds;                   //ISerializable
-        [PmxKey(3)] private Selection _centerCreationData;              //ISerializable
-        [PmxKey(4)] private EquationContainer _x;                       //ISerializable
-        [PmxKey(5)] private EquationContainer _y;                       //ISerializable
-        [PmxKey(6)] private EquationContainer _z;                       //ISerializable
-        [PmxKey(7)] private JointDefinitionEnum _axisDefinition;        //ISerializable
-        [PmxKey(8)] private EquationContainer _n1;                      //ISerializable
-        [PmxKey(9)] private EquationContainer _n2;                      //ISerializable
-        [PmxKey(10)] private EquationContainer _n3;                      //ISerializable
-        [PmxKey(11)] private JointFormulationEnum _formulation;          //ISerializable
-        [PmxKey(12)] private JointStiffnessDefinitionEnum _stiffnessDefinition;  //ISerializable
-        [PmxKey(13)] private EquationContainer _stiffness;               //ISerializable
+        [PmxKey(0)] private JointTypeEnum _jointType;
+        [PmxKey(1)] private JointCenterDefinitionEnum _centerDefinition;
+        [PmxKey(2)] private int[] _centerCreationIds;
+        [PmxKey(3)] private Selection _centerCreationData;
+        [PmxKey(4)] private EquationContainer _x;
+        [PmxKey(5)] private EquationContainer _y;
+        [PmxKey(6)] private EquationContainer _z;
+        [PmxKey(7)] private JointDefinitionEnum _axisDefinition;
+        [PmxKey(8)] private EquationContainer _n1;
+        [PmxKey(9)] private EquationContainer _n2;
+        [PmxKey(10)] private EquationContainer _n3;
+        [PmxKey(11)] private JointFormulationEnum _formulation;
+        [PmxKey(12)] private JointStiffnessDefinitionEnum _stiffnessDefinition;
+        [PmxKey(13)] private EquationContainer _stiffness;
 
 
         // Properties

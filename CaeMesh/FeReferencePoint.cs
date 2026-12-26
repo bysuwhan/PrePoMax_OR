@@ -42,24 +42,24 @@ namespace CaeMesh
         // Variables                                                                                                                
         public const string RefName = "_Ref_";
         public const string RotName = "_Rot_";
-        [PmxKey(0)] private EquationContainer _x;                           //ISerializable
-        [PmxKey(1)] private EquationContainer _y;                           //ISerializable
-        [PmxKey(2)] private EquationContainer _z;                           //ISerializable
-        [PmxKey(3)] private FeReferencePointCreatedFrom _createdFrom;       //ISerializable
-        [PmxKey(4)] private string _regionName;                 // new      //ISerializable
-        [PmxKey(5)] private RegionTypeEnum _regionType;         // new      //ISerializable
-        [PmxKey(6)] private int[] _creationIds;                             //ISerializable
-        [PmxKey(7)] private Selection _creationData;                        //ISerializable
-        [PmxKey(8)] private int _createdFromRefNodeId1;                     //ISerializable
-        [PmxKey(9)] private int _createdFromRefNodeId2;                     //ISerializable
-        [PmxKey(10)] private string _refNodeSetName;                         //ISerializable
-        [PmxKey(11)] private FeReferencePointMotion _motion;                 //ISerializable
-        [PmxKey(12)] private string _rotNodeSetName;                         //ISerializable
-        [PmxKey(13)] private int _refNodeId;                                 //ISerializable
-        [PmxKey(14)] private int _rotNodeId;                                 //ISerializable
-        [PmxKey(15)] private bool _nameVisible;                             //ISerializable
-        [PmxKey(16)] private bool _twoD;                                     //ISerializable
-        [PmxKey(17)] private Color _color;                                   //ISerializable
+        [PmxKey(0)] private EquationContainer _x;
+        [PmxKey(1)] private EquationContainer _y;
+        [PmxKey(2)] private EquationContainer _z;
+        [PmxKey(3)] private FeReferencePointCreatedFrom _createdFrom;
+        [PmxKey(4)] private string _regionName;                 // new
+        [PmxKey(5)] private RegionTypeEnum _regionType;         // new
+        [PmxKey(6)] private int[] _creationIds;
+        [PmxKey(7)] private Selection _creationData;
+        [PmxKey(8)] private int _createdFromRefNodeId1;
+        [PmxKey(9)] private int _createdFromRefNodeId2;
+        [PmxKey(10)] private string _refNodeSetName;
+        [PmxKey(11)] private FeReferencePointMotion _motion;
+        [PmxKey(12)] private string _rotNodeSetName;
+        [PmxKey(13)] private int _refNodeId;
+        [PmxKey(14)] private int _rotNodeId;
+        [PmxKey(15)] private bool _nameVisible;
+        [PmxKey(16)] private bool _twoD;
+        [PmxKey(17)] private Color _color;
 
 
         // Properties                                                                                                               

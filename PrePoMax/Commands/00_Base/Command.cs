@@ -20,7 +20,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10219)]
-    public abstract class Command   //: ISerializable - this would mean that all derived classes must be Serializable !!!
+    public abstract class Command
     {
         // Variables                                                                                                                
         [PmxKey(0)] protected string _name;

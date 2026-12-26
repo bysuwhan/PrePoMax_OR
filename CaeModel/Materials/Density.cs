@@ -21,7 +21,7 @@ namespace CaeModel
     public class Density : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _densityTemp;         //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _densityTemp;
 
 
         // Properties                                                                                                               

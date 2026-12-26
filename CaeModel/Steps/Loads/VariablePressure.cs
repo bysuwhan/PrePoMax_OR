@@ -22,8 +22,8 @@ namespace CaeModel
     public abstract class VariablePressure : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected string _surfaceName;          //ISerializable
-        [PmxKey(1)] protected RegionTypeEnum _regionType;   //ISerializable
+        [PmxKey(0)] protected string _surfaceName;
+        [PmxKey(1)] protected RegionTypeEnum _regionType;
 
 
         // Properties                                                                                                               

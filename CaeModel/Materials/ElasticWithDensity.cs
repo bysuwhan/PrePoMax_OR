@@ -21,9 +21,9 @@ namespace CaeModel
     public class ElasticWithDensity : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _youngsModulus;          //ISerializable
-        [PmxKey(1)] private EquationContainer _poissonsRatio;          //ISerializable
-        [PmxKey(2)] private EquationContainer _density;                //ISerializable
+        [PmxKey(0)] private EquationContainer _youngsModulus;
+        [PmxKey(1)] private EquationContainer _poissonsRatio;
+        [PmxKey(2)] private EquationContainer _density;
 
 
         // Properties                                                                                                               

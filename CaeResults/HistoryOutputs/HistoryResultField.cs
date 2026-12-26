@@ -24,7 +24,7 @@ namespace CaeResults
     public class HistoryResultField : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryResultComponent> _components;        //ISerializable
+        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryResultComponent> _components;
 
 
         // Properties                                                                                                               

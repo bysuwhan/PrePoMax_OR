@@ -22,8 +22,8 @@ namespace CaeModel
     public class BuckleStep : Step
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _numOfBucklingFactors;      //ISerializable
-        [PmxKey(1)] private double _accuracy;               //ISerializable
+        [PmxKey(0)] private int _numOfBucklingFactors;
+        [PmxKey(1)] private double _accuracy;
 
 
         // Properties                                                                                                               
@@ -59,7 +59,6 @@ namespace CaeModel
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U | NodalFieldVariable.RF));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
         }
-        //ISerializable
         public BuckleStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

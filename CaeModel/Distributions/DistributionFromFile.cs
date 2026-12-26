@@ -27,8 +27,8 @@ namespace CaeModel
     public class DistributionFromFile : MappedDistribution
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _fileName;                                   //ISerializable
-        [PmxKey(1)] private FileInfo _oldFileInfo;                              //ISerializable
+        [PmxKey(0)] private string _fileName;
+        [PmxKey(1)] private FileInfo _oldFileInfo;
 
 
         // Properties                                                                                                               

@@ -21,12 +21,12 @@ namespace CaeModel
     public class FrequencyStep : Step
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _numOfFrequencies;          //ISerializable
-        [PmxKey(1)] private double _lowerFrequency;         //ISerializable
-        [PmxKey(2)] private double _upperFrequency;         //ISerializable
-        [PmxKey(3)] private bool _storage;                  //ISerializable
-        [PmxKey(4)] private int _cyclicSymmetryModeMin;     //ISerializable
-        [PmxKey(5)] private int _cyclicSymmetryModeMax;     //ISerializable
+        [PmxKey(0)] private int _numOfFrequencies;
+        [PmxKey(1)] private double _lowerFrequency;
+        [PmxKey(2)] private double _upperFrequency;
+        [PmxKey(3)] private bool _storage;
+        [PmxKey(4)] private int _cyclicSymmetryModeMin;
+        [PmxKey(5)] private int _cyclicSymmetryModeMax;
 
 
         // Properties                                                                                                               
@@ -108,7 +108,6 @@ namespace CaeModel
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
         }
-        //ISerializable
         public FrequencyStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

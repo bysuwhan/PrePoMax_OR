@@ -35,7 +35,7 @@ namespace CaeModel
     public class NodalHistoryOutput : HistoryOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private NodalHistoryVariable _variables;            //ISerializable
+        [PmxKey(0)] private NodalHistoryVariable _variables;
 
 
         // Properties                                                                                                               

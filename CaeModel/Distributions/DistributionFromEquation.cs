@@ -26,10 +26,10 @@ namespace CaeModel
     public class DistributionFromEquation : Distribution
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _equationMagnitude;          //ISerializable
-        [PmxKey(1)] private string _equationD1;                 //ISerializable
-        [PmxKey(2)] private string _equationD2;                 //ISerializable
-        [PmxKey(3)] private string _equationD3;                 //ISerializable
+        [PmxKey(0)] private string _equationMagnitude;
+        [PmxKey(1)] private string _equationD1;
+        [PmxKey(2)] private string _equationD2;
+        [PmxKey(3)] private string _equationD3;
 
 
         // Properties                                                                                                               

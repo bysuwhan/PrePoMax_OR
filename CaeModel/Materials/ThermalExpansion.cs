@@ -21,8 +21,8 @@ namespace CaeModel
     public class ThermalExpansion : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _thermalExpansionTemp;        //ISerializable
-        [PmxKey(1)] private EquationContainer _zeroTemperature;                 //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _thermalExpansionTemp;
+        [PmxKey(1)] private EquationContainer _zeroTemperature;
 
 
         // Properties                                                                                                               

@@ -22,13 +22,13 @@ namespace CaeModel
     public class RadiationHeatTransfer : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;                    //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;             //ISerializable
-        [PmxKey(2)] private bool _cavityRadiation;                  //ISerializable
-        [PmxKey(3)] private string _cavityName;                     //ISerializable
-        [PmxKey(4)] private EquationContainer _sinkTemperature;     //ISerializable
-        [PmxKey(5)] private EquationContainer _emissivity;          //ISerializable
-        [PmxKey(6)] protected string _emissivityAmplitudeName;      //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private bool _cavityRadiation;
+        [PmxKey(3)] private string _cavityName;
+        [PmxKey(4)] private EquationContainer _sinkTemperature;
+        [PmxKey(5)] private EquationContainer _emissivity;
+        [PmxKey(6)] protected string _emissivityAmplitudeName;
 
 
         // Properties                                                                                                               

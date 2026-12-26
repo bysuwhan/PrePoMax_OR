@@ -34,7 +34,7 @@ namespace CaeModel
     public class ContactFieldOutput : FieldOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ContactFieldVariable _variables;        //ISerializable
+        [PmxKey(0)] private ContactFieldVariable _variables;
 
 
         // Properties                                                                                                               

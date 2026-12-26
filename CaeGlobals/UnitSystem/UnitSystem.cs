@@ -50,7 +50,7 @@ namespace CaeGlobals
     public class UnitSystem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private UnitSystemType _unitSystemType;                             //ISerializable
+        [PmxKey(0)] private UnitSystemType _unitSystemType;
         // Base units
         [PmxKey(1)] private LengthUnit _lengthUnit;
         [PmxKey(2)] private AngleUnit _angleUnit;
@@ -421,7 +421,6 @@ namespace CaeGlobals
             SetUnits(unitSystemType);
             WriteConverterUnits();
         }
-        // ISerialization
         public UnitSystem(SerializationInfo info, StreamingContext context)
             : this()
         {

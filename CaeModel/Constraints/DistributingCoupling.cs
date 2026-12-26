@@ -16,15 +16,15 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3007)]
-    public class DistributingCoupling : Coupling // ISerializable must be here
+    public class DistributingCoupling : Coupling
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _u1;                           //ISerializable
-        [PmxKey(1)] private bool _u2;                           //ISerializable
-        [PmxKey(2)] private bool _u3;                           //ISerializable
-        [PmxKey(3)] private bool _ur1;                          //ISerializable
-        [PmxKey(4)] private bool _ur2;                          //ISerializable
-        [PmxKey(5)] private bool _ur3;                          //ISerializable
+        [PmxKey(0)] private bool _u1;
+        [PmxKey(1)] private bool _u2;
+        [PmxKey(2)] private bool _u3;
+        [PmxKey(3)] private bool _ur1;
+        [PmxKey(4)] private bool _ur2;
+        [PmxKey(5)] private bool _ur3;
 
 
         // Properties                                                                                                               

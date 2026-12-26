@@ -23,30 +23,30 @@ namespace CaeMesh
     public class SweepMesh : GmshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private SweepSourceTypeEnum _sourceType;                        // ISerializable
-        [PmxKey(1)] private int _numberOfGlobalSmoothSteps;                         // ISerializable
-        [PmxKey(2)] private bool _keepImprintEdges;                                 // ISerializable
-        [PmxKey(3)] private int[][] _blockSourceSurfaceIds;                         // ISerializable
-        [PmxKey(4)] private int[][] _blockSideSurfaceIds;                           // ISerializable
-        [PmxKey(5)] private int[][] _blockTargetSurfaceIds;                         // ISerializable
-        [PmxKey(6)] private int[][][] _layerGroupEdgeIds;                           // ISerializable
-        [PmxKey(7)] private double[][] _blockArrowStarts;                           // ISerializable
-        [PmxKey(8)] private double[][] _blockArrowDirections;                       // ISerializable
-        [PmxKey(9)] private double[][] _blockRevolveAxes;                           // ISerializable
-        [PmxKey(10)] private SweepSourceMesherEnum _sourceMesher;                    // ISerializable
-        [PmxKey(11)] private double _quadWildAlpha;                                  // ISerializable
-        [PmxKey(12)] private QuadWildFlowProfileEnum _quadWildFlowProfile;           // ISerializable
-        [PmxKey(13)] private bool _quadWildSmooth;                                   // ISerializable
-        [PmxKey(14)] private bool _quadWildFallbackToGmsh;                           // ISerializable
-        [PmxKey(15)] private SweepSymmetryEnum _symmetry;                            // ISerializable
-        [PmxKey(16)] private double[][] _symmetryPlanes;                             // ISerializable
-        [PmxKey(17)] private int[][] _symmetryPartIds;                               // ISerializable
-        [PmxKey(18)] private string[] _symmetryLocalMeshSizeNames;                   // ISerializable
-        [PmxKey(19)] private int[][] _symmetryLocalMeshSizeIds;                      // ISerializable
-        [PmxKey(20)] private string[] _symmetryNotUsedReasons;                       // ISerializable
-        [PmxKey(21)] private int[] _symmetryNotUsedPartIds;                          // ISerializable
-        [PmxKey(22)] private string[] _unsweptCellReasons;                           // ISerializable
-        [PmxKey(23)] private int[] _unsweptCellPartIds;                              // ISerializable
+        [PmxKey(0)] private SweepSourceTypeEnum _sourceType;
+        [PmxKey(1)] private int _numberOfGlobalSmoothSteps;
+        [PmxKey(2)] private bool _keepImprintEdges;
+        [PmxKey(3)] private int[][] _blockSourceSurfaceIds;
+        [PmxKey(4)] private int[][] _blockSideSurfaceIds;
+        [PmxKey(5)] private int[][] _blockTargetSurfaceIds;
+        [PmxKey(6)] private int[][][] _layerGroupEdgeIds;
+        [PmxKey(7)] private double[][] _blockArrowStarts;
+        [PmxKey(8)] private double[][] _blockArrowDirections;
+        [PmxKey(9)] private double[][] _blockRevolveAxes;
+        [PmxKey(10)] private SweepSourceMesherEnum _sourceMesher;
+        [PmxKey(11)] private double _quadWildAlpha;
+        [PmxKey(12)] private QuadWildFlowProfileEnum _quadWildFlowProfile;
+        [PmxKey(13)] private bool _quadWildSmooth;
+        [PmxKey(14)] private bool _quadWildFallbackToGmsh;
+        [PmxKey(15)] private SweepSymmetryEnum _symmetry;
+        [PmxKey(16)] private double[][] _symmetryPlanes;
+        [PmxKey(17)] private int[][] _symmetryPartIds;
+        [PmxKey(18)] private string[] _symmetryLocalMeshSizeNames;
+        [PmxKey(19)] private int[][] _symmetryLocalMeshSizeIds;
+        [PmxKey(20)] private string[] _symmetryNotUsedReasons;
+        [PmxKey(21)] private int[] _symmetryNotUsedPartIds;
+        [PmxKey(22)] private string[] _unsweptCellReasons;
+        [PmxKey(23)] private int[] _unsweptCellPartIds;
 
 
         // Properties                                                                                                               

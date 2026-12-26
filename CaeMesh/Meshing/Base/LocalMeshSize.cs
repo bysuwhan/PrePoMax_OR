@@ -32,9 +32,9 @@ namespace CaeMesh
     public class LocalMeshSize : MeshSetupItem
     {
         // Variables
-        [PmxKey(0)] private LocalMeshSizeTypeEnum _type;    //ISerializable
-        [PmxKey(1)] private double _meshSize;               //ISerializable
-        [PmxKey(2)] private int _numOfElements;             //ISerializable
+        [PmxKey(0)] private LocalMeshSizeTypeEnum _type;
+        [PmxKey(1)] private double _meshSize;
+        [PmxKey(2)] private int _numOfElements;
 
 
         // Properties

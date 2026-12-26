@@ -24,14 +24,14 @@ namespace CaeModel
     public class ImportedPressure : VariablePressure, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _fileName;                       //ISerializable
-        [PmxKey(1)] private string _pressureTime;                   //ISerializable
-        [PmxKey(2)] private string _pressureVariableName;           //ISerializable
-        [PmxKey(3)] private InterpolatorEnum _interpolatorType;     //ISerializable
-        [PmxKey(4)] private EquationContainer _magnitudeFactor;     //ISerializable
-        [PmxKey(5)] private EquationContainer _geomScaleFactor;     //ISerializable
+        [PmxKey(0)] private string _fileName;
+        [PmxKey(1)] private string _pressureTime;
+        [PmxKey(2)] private string _pressureVariableName;
+        [PmxKey(3)] private InterpolatorEnum _interpolatorType;
+        [PmxKey(4)] private EquationContainer _magnitudeFactor;
+        [PmxKey(5)] private EquationContainer _geomScaleFactor;
         //
-        [PmxKey(6)] private FileInfo _oldFileInfo;                  //ISerializable
+        [PmxKey(6)] private FileInfo _oldFileInfo;
         //
         [NonSerialized]
         private ResultsInterpolator _interpolator;

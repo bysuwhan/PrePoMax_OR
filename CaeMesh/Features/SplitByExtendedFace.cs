@@ -21,8 +21,8 @@ namespace CaeMesh
     public class SplitByExtendedFace : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private GeomFaceType[] _faceTypes;                  //ISerializable
-        [PmxKey(1)] private double _offset;                             //ISerializable
+        [PmxKey(0)] private GeomFaceType[] _faceTypes;
+        [PmxKey(1)] private double _offset;
 
 
         // Properties

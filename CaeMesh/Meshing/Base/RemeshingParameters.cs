@@ -21,10 +21,10 @@ namespace CaeMesh
     public class RemeshingParameters : MeshingParameters, IMultiRegion
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(1)] private string _regionName;                 //ISerializable
-        [PmxKey(2)] private double _hausdorff;                  //ISerializable
-        [PmxKey(3)] private bool _keepModelEdges;               //ISerializable
+        [PmxKey(0)] private RegionTypeEnum _regionType;
+        [PmxKey(1)] private string _regionName;
+        [PmxKey(2)] private double _hausdorff;
+        [PmxKey(3)] private bool _keepModelEdges;
 
 
         // Properties                                                                                                               

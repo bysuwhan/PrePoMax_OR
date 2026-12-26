@@ -25,9 +25,9 @@ namespace CaeModel
     public abstract class FieldOutput : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _lastIterations;       //ISerializable
-        [PmxKey(1)] private bool _contactElements;      //ISerializable
-        [PmxKey(2)] private bool _global;               //ISerializable
+        [PmxKey(0)] private bool _lastIterations;
+        [PmxKey(1)] private bool _contactElements;
+        [PmxKey(2)] private bool _global;
 
 
         // Properties                                                                                                               

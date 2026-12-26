@@ -53,8 +53,8 @@ namespace CaeModel
     public class ElementFieldOutput : FieldOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ElementFieldOutputOutputEnum _output;           //ISerializable
-        [PmxKey(1)] private ElementFieldVariable _variables;                //ISerializable
+        [PmxKey(0)] private ElementFieldOutputOutputEnum _output;
+        [PmxKey(1)] private ElementFieldVariable _variables;
 
 
         // Properties                                                                                                               

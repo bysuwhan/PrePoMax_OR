@@ -22,10 +22,10 @@ namespace CaeMesh
     public class ThickenShellMesh : MeshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private double _thickness;          //ISerializable
-        [PmxKey(1)] private int _numberOfLayers;        //ISerializable
-        [PmxKey(2)] private double _offset;             //ISerializable
-        [PmxKey(3)] private bool _keepModelEdges;       //ISerializable
+        [PmxKey(0)] private double _thickness;
+        [PmxKey(1)] private int _numberOfLayers;
+        [PmxKey(2)] private double _offset;
+        [PmxKey(3)] private bool _keepModelEdges;
 
 
         // Properties                                                                                                               

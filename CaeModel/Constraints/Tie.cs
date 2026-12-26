@@ -28,8 +28,8 @@ namespace CaeModel
 
         // Variables                                                                                                                
         private static string _nonNegative = "The value must be larger or equal to 0.";
-        [PmxKey(0)] private EquationContainer _positionTolerance;       //ISerializable
-        [PmxKey(1)] private bool _adjust;                               //ISerializable
+        [PmxKey(0)] private EquationContainer _positionTolerance;
+        [PmxKey(1)] private bool _adjust;
 
 
         // Properties                                                                                                               

@@ -23,11 +23,11 @@ namespace CaeMesh
     public class SplitToolSymbol
     {
         // Variables
-        [PmxKey(0)] private List<double[][]> _surfaceNodeCoor;          //ISerializable
-        [PmxKey(1)] private List<int[][]> _surfaceCells;                //ISerializable
-        [PmxKey(2)] private List<double[][]> _borderNodeCoor;           //ISerializable
-        [PmxKey(3)] private List<int[][]> _borderCells;                 //ISerializable
-        [PmxKey(4)] private List<double[]> _points;                     //ISerializable
+        [PmxKey(0)] private List<double[][]> _surfaceNodeCoor;
+        [PmxKey(1)] private List<int[][]> _surfaceCells;
+        [PmxKey(2)] private List<double[][]> _borderNodeCoor;
+        [PmxKey(3)] private List<int[][]> _borderCells;
+        [PmxKey(4)] private List<double[]> _points;
 
 
         // Properties

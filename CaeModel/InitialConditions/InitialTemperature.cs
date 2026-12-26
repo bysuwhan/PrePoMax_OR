@@ -25,9 +25,9 @@ namespace CaeModel
     public class InitialTemperature : InitialCondition, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _nodeId;                            //ISerializable
-        [PmxKey(1)] private EquationContainer _temperature;         //ISerializable
-        [PmxKey(2)] private string _distributionName;               //ISerializable
+        [PmxKey(0)] private int _nodeId;
+        [PmxKey(1)] private EquationContainer _temperature;
+        [PmxKey(2)] private string _distributionName;
 
 
         // Properties                                                                                                               

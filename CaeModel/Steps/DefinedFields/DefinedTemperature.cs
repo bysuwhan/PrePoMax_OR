@@ -35,12 +35,12 @@ namespace CaeModel
     public class DefinedTemperature : DefinedField, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private DefinedTemperatureTypeEnum _definedTemperatureType;     //ISerializable
-        [PmxKey(1)] private int _nodeId;                                            //ISerializable
-        [PmxKey(2)] private EquationContainer _temperature;                         //ISerializable
-        [PmxKey(3)] private string _fileName;                                       //ISerializable
-        [PmxKey(4)] private int _stepNumber;                                        //ISerializable
-        [PmxKey(5)] private string _distributionName;                               //ISerializable
+        [PmxKey(0)] private DefinedTemperatureTypeEnum _definedTemperatureType;
+        [PmxKey(1)] private int _nodeId;
+        [PmxKey(2)] private EquationContainer _temperature;
+        [PmxKey(3)] private string _fileName;
+        [PmxKey(4)] private int _stepNumber;
+        [PmxKey(5)] private string _distributionName;
 
 
         // Properties                                                                                                               

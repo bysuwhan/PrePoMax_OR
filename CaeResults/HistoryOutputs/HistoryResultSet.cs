@@ -25,9 +25,9 @@ namespace CaeResults
     public class HistoryResultSet : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected bool _harmonic;                                           //ISerializable
-        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, HistoryResultField> _fields;    //ISerializable
-        [PmxKey(2)] protected string _baseSetName;                                      //ISerializable
+        [PmxKey(0)] protected bool _harmonic;
+        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, HistoryResultField> _fields;
+        [PmxKey(2)] protected string _baseSetName;
 
 
         // Properties                                                                                                               

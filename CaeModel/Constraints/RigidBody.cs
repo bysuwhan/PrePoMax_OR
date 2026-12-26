@@ -20,7 +20,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3017)]
-    public class RigidBody : Constraint, IMultiRegion // ISerializable must be here
+    public class RigidBody : Constraint, IMultiRegion
     {
         // Variables                                                                                                                
 

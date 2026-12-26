@@ -21,14 +21,14 @@ using CaeGlobals;
 namespace FileInOut.Output.Calculix
 {
     [PmxType(3058)]
-    public abstract class CalculixKeyword //: ISerializable - this would mean that all derived classes must be Serializable !!!
+    public abstract class CalculixKeyword
     {
         // Variables                                                                                                                
         // CalculiX reads this many characters of a line
         protected const int CalculixLineLength = 132;
         protected const int DataChunkSize = 16384;
-        [PmxKey(0)] protected List<CalculixKeyword> _keywords;          //ISerializable
-        [PmxKey(1)] private bool _active;                               //ISerializable
+        [PmxKey(0)] protected List<CalculixKeyword> _keywords;
+        [PmxKey(1)] private bool _active;
 
 
         // Properties                                                                                                               

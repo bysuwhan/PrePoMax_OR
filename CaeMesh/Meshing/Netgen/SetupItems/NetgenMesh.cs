@@ -22,12 +22,12 @@ namespace CaeMesh
     public class NetgenMesh : MeshSetupItem
     {
         // Variables
-        [PmxKey(0)] private int _optimizeSteps2D;               //ISerializable
-        [PmxKey(1)] private int _optimizeSteps3D;               //ISerializable
-        [PmxKey(2)] private bool _quadDominated;                //ISerializable
-        [PmxKey(3)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;   //ISerializable
-        [PmxKey(4)] private bool _transfiniteFourSided;         //ISerializable
-        [PmxKey(5)] private double _transfiniteAngleDeg;        //ISerializable
+        [PmxKey(0)] private int _optimizeSteps2D;
+        [PmxKey(1)] private int _optimizeSteps3D;
+        [PmxKey(2)] private bool _quadDominated;
+        [PmxKey(3)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;
+        [PmxKey(4)] private bool _transfiniteFourSided;
+        [PmxKey(5)] private double _transfiniteAngleDeg;
 
 
         // Properties

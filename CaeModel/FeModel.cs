@@ -35,26 +35,26 @@ namespace CaeModel
     public class FeModel
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _name;                                                                   //ISerializable
-        [PmxKey(1)] private string _hashName;                                                               //ISerializable
-        [PmxKey(2)] private FeMesh _geometry;                                                               //ISerializable
-        [PmxKey(3)] private FeMesh _mesh;                                                                   //ISerializable
-        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, UserViewParameters> _userViews;                     //ISerializable
-        [PmxKey(5)] private EquationParameterCollection _parameters;                                        //ISerializable
-        [PmxKey(6)] private CaeGlobals.OrderedDictionary<string, Material> _materials;                                 //ISerializable
-        [PmxKey(7)] private CaeGlobals.OrderedDictionary<string, Section> _sections;                                   //ISerializable
-        [PmxKey(8)] private CaeGlobals.OrderedDictionary<string, MaterialOrientation> _materialOrientations;           //ISerializable
-        [PmxKey(9)] private CaeGlobals.OrderedDictionary<string, Constraint> _constraints;                             //ISerializable
-        [PmxKey(10)] private CaeGlobals.OrderedDictionary<string, SurfaceInteraction> _surfaceInteractions;             //ISerializable
-        [PmxKey(11)] private CaeGlobals.OrderedDictionary<string, ContactPair> _contactPairs;                           //ISerializable
-        [PmxKey(12)] private CaeGlobals.OrderedDictionary<string, Distribution> _distributions;                         //ISerializable
-        [PmxKey(13)] private CaeGlobals.OrderedDictionary<string, Amplitude> _amplitudes;                               //ISerializable
-        [PmxKey(14)] private CaeGlobals.OrderedDictionary<string, InitialCondition> _initialConditions;                 //ISerializable
-        [PmxKey(15)] private StepCollection _stepCollection;                                                 //ISerializable
-        [PmxKey(16)] private CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> _calculixUserKeywords;   //ISerializable
-        [PmxKey(17)] private List<Calculix.CalculixKeywordOverride> _calculixKeywordOverrides;                //ISerializable
-        [PmxKey(18)] private ModelProperties _properties;                                                    //ISerializable
-        [PmxKey(19)] private UnitSystem _unitSystem;                                                         //ISerializable
+        [PmxKey(0)] private string _name;
+        [PmxKey(1)] private string _hashName;
+        [PmxKey(2)] private FeMesh _geometry;
+        [PmxKey(3)] private FeMesh _mesh;
+        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, UserViewParameters> _userViews;
+        [PmxKey(5)] private EquationParameterCollection _parameters;
+        [PmxKey(6)] private CaeGlobals.OrderedDictionary<string, Material> _materials;
+        [PmxKey(7)] private CaeGlobals.OrderedDictionary<string, Section> _sections;
+        [PmxKey(8)] private CaeGlobals.OrderedDictionary<string, MaterialOrientation> _materialOrientations;
+        [PmxKey(9)] private CaeGlobals.OrderedDictionary<string, Constraint> _constraints;
+        [PmxKey(10)] private CaeGlobals.OrderedDictionary<string, SurfaceInteraction> _surfaceInteractions;
+        [PmxKey(11)] private CaeGlobals.OrderedDictionary<string, ContactPair> _contactPairs;
+        [PmxKey(12)] private CaeGlobals.OrderedDictionary<string, Distribution> _distributions;
+        [PmxKey(13)] private CaeGlobals.OrderedDictionary<string, Amplitude> _amplitudes;
+        [PmxKey(14)] private CaeGlobals.OrderedDictionary<string, InitialCondition> _initialConditions;
+        [PmxKey(15)] private StepCollection _stepCollection;
+        [PmxKey(16)] private CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> _calculixUserKeywords;
+        [PmxKey(17)] private List<Calculix.CalculixKeywordOverride> _calculixKeywordOverrides;
+        [PmxKey(18)] private ModelProperties _properties;
+        [PmxKey(19)] private UnitSystem _unitSystem;
         [NonSerialized] private Dictionary<int, int> _elementIdSectionId;
         [NonSerialized] private List<Section> _assignedSections;
         [NonSerialized] private int[] _unAssignedElementIds;

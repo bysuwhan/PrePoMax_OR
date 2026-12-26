@@ -22,7 +22,7 @@ namespace CaeModel
     public class ComplexFrequencyStep : Step
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _numOfFrequencies;          //ISerializable
+        [PmxKey(0)] private int _numOfFrequencies;
 
 
         // Properties                                                                                                               
@@ -46,7 +46,6 @@ namespace CaeModel
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U | NodalFieldVariable.PU));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
         }
-        //ISerializable
         public ComplexFrequencyStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

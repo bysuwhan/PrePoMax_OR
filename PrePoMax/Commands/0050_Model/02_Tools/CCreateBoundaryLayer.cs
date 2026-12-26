@@ -20,8 +20,8 @@ namespace PrePoMax.Commands
     class CCreateBoundaryLayer : PreprocessCommand
     {
         // Variables
-        [PmxKey(0)] private GeometrySelection _geometrySelection;   //ISerializable
-        [PmxKey(1)] private double _thickness;                      //ISerializable
+        [PmxKey(0)] private GeometrySelection _geometrySelection;
+        [PmxKey(1)] private double _thickness;
 
 
         // Constructor

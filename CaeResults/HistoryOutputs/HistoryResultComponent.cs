@@ -24,8 +24,8 @@ namespace CaeResults
     public class HistoryResultComponent : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected string _unit;                                                     //ISerializable
-        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, HistoryResultEntries> _entries;         //ISerializable
+        [PmxKey(0)] protected string _unit;
+        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, HistoryResultEntries> _entries;
 
 
         // Properties                                                                                                               

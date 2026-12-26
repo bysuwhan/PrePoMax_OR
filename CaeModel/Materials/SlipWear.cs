@@ -21,8 +21,8 @@ namespace CaeModel
     public class SlipWear : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _hardness;            //ISerializable
-        [PmxKey(1)] private EquationContainer _wearCoefficient;     //ISerializable
+        [PmxKey(0)] private EquationContainer _hardness;
+        [PmxKey(1)] private EquationContainer _wearCoefficient;
 
 
         // Properties                                                                                                               

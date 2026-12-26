@@ -20,8 +20,8 @@ namespace CaeGlobals
     public abstract class SelectionNode
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected vtkSelectOperation _selectOperation;      //ISerializable
-        [PmxKey(1)] protected int[] _partIds;                           //ISerializable
+        [PmxKey(0)] protected vtkSelectOperation _selectOperation;
+        [PmxKey(1)] protected int[] _partIds;
         [NonSerialized] protected int _hash;
 
 

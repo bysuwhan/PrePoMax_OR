@@ -24,7 +24,7 @@ namespace CaeModel
     public class Elastic : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _youngsPoissonsTemp;         //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _youngsPoissonsTemp;
 
 
         // Properties                                                                                                               

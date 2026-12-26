@@ -22,8 +22,8 @@ namespace CaeModel
     public class HeatTransferStep : StaticStep
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _steadyState;                  //ISerializable
-        [PmxKey(1)] private double _deltmx;                     //ISerializable
+        [PmxKey(0)] private bool _steadyState;
+        [PmxKey(1)] private double _deltmx;
 
 
         // Properties                                                                                                               
@@ -49,7 +49,6 @@ namespace CaeModel
                 AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.HFL));
             }
         }
-        //ISerializable
         public HeatTransferStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

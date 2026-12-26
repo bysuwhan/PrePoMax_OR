@@ -27,7 +27,7 @@ namespace PrePoMax.Commands
     class CSetCalculixUserKeywords : PreprocessCommand
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> _userKeywords;   //ISerializable
+        [PmxKey(0)] private CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> _userKeywords;
 
 
         // Constructor                                                                                                              

@@ -31,8 +31,8 @@ namespace CaeModel
     public abstract class Distribution : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected DistributionTypeEnum _distributionType;           //ISerializable
-        [PmxKey(1)] protected string _coordinateSystemName;                     //ISerializable
+        [PmxKey(0)] protected DistributionTypeEnum _distributionType;
+        [PmxKey(1)] protected string _coordinateSystemName;
         public const string DefaultDistributionName = "Constant";
 
 

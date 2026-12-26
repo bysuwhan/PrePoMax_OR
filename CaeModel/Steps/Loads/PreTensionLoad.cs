@@ -32,15 +32,15 @@ namespace CaeModel
     public class PreTensionLoad : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;                    //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;             //ISerializable
-        [PmxKey(2)] private bool _autoComputeDirection;             //ISerializable
-        [PmxKey(3)] private EquationContainer _x;                   //ISerializable
-        [PmxKey(4)] private EquationContainer _y;                   //ISerializable
-        [PmxKey(5)] private EquationContainer _z;                   //ISerializable
-        [PmxKey(6)] private PreTensionLoadType _type;               //ISerializable
-        [PmxKey(7)] private EquationContainer _forceMagnitude;      //ISerializable
-        [PmxKey(8)] private EquationContainer _dispMagnitude;       //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private bool _autoComputeDirection;
+        [PmxKey(3)] private EquationContainer _x;
+        [PmxKey(4)] private EquationContainer _y;
+        [PmxKey(5)] private EquationContainer _z;
+        [PmxKey(6)] private PreTensionLoadType _type;
+        [PmxKey(7)] private EquationContainer _forceMagnitude;
+        [PmxKey(8)] private EquationContainer _dispMagnitude;
 
 
         // Properties                                                                                                               

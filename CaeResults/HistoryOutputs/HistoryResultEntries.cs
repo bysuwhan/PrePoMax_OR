@@ -26,11 +26,11 @@ namespace CaeResults
     public class HistoryResultEntries : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private List<double> _time;             //ISerializable
-        [PmxKey(1)] private List<double> _values;           //ISerializable
-        [PmxKey(2)] private List<int> _count;               //ISerializable
-        [PmxKey(3)] private bool _local;                    //ISerializable
-        [PmxKey(4)] private string _unit;                   //ISerializable
+        [PmxKey(0)] private List<double> _time;
+        [PmxKey(1)] private List<double> _values;
+        [PmxKey(2)] private List<int> _count;
+        [PmxKey(3)] private bool _local;
+        [PmxKey(4)] private string _unit;
 
 
         // Properties                                                                                                               

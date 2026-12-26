@@ -35,18 +35,18 @@ namespace CaeModel
     public class HydrostaticPressure : VariablePressure, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _x1;                                      //ISerializable
-        [PmxKey(1)] private EquationContainer _y1;                                      //ISerializable
-        [PmxKey(2)] private EquationContainer _z1;                                      //ISerializable
-        [PmxKey(3)] private EquationContainer _x2;                                      //ISerializable
-        [PmxKey(4)] private EquationContainer _y2;                                      //ISerializable
-        [PmxKey(5)] private EquationContainer _z2;                                      //ISerializable
-        [PmxKey(6)] private EquationContainer _n1;                                      //ISerializable
-        [PmxKey(7)] private EquationContainer _n2;                                      //ISerializable
-        [PmxKey(8)] private EquationContainer _n3;                                      //ISerializable
-        [PmxKey(9)] private EquationContainer _firstPointPressure;                      //ISerializable
-        [PmxKey(10)] private EquationContainer _secondPointPressure;                     //ISerializable
-        [PmxKey(11)] private HydrostaticPressureCutoffEnum _hydrostaticPressureCutoff;   //ISerializable
+        [PmxKey(0)] private EquationContainer _x1;
+        [PmxKey(1)] private EquationContainer _y1;
+        [PmxKey(2)] private EquationContainer _z1;
+        [PmxKey(3)] private EquationContainer _x2;
+        [PmxKey(4)] private EquationContainer _y2;
+        [PmxKey(5)] private EquationContainer _z2;
+        [PmxKey(6)] private EquationContainer _n1;
+        [PmxKey(7)] private EquationContainer _n2;
+        [PmxKey(8)] private EquationContainer _n3;
+        [PmxKey(9)] private EquationContainer _firstPointPressure;
+        [PmxKey(10)] private EquationContainer _secondPointPressure;
+        [PmxKey(11)] private HydrostaticPressureCutoffEnum _hydrostaticPressureCutoff;
         [NonSerialized] private Vec3D _n;
         [NonSerialized] private double _d1;
         [NonSerialized] private double _d2;

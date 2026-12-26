@@ -17,22 +17,22 @@ namespace CaeMesh
     public class ShellQuadWild : MeshSetupItem
     {
         // Variables
-        [PmxKey(0)] private MesherTypeEnum _triangulationMesher;                      // ISerializable
-        [PmxKey(1)] private bool _preview;                                           // ISerializable
-        [PmxKey(2)] private bool _smooth;                                            // ISerializable
-        [PmxKey(3)] private double _alpha;                                           // ISerializable
-        [PmxKey(4)] private QuadWildFlowProfileEnum _flowProfile;                     // ISerializable
-        [PmxKey(5)] private QuadWildBoundaryLayerEnum _boundaryLayer;                 // ISerializable
-        [PmxKey(6)] private bool _keepFilesOnFailure;                                // ISerializable
-        [PmxKey(7)] private bool _debugVisualization;                                // ISerializable
-        [PmxKey(8)] private bool _oldAlgorithm;                                      // ISerializable
-        [PmxKey(9)] private bool _pinEdgeNodes;                                      // ISerializable
-        [PmxKey(10)] private bool _edgeRotations;                                     // ISerializable
-        [PmxKey(11)] private double _singularityPosition;                             // ISerializable
-        [PmxKey(12)] private int _countSearch;                                        // ISerializable
-        [PmxKey(13)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;        // ISerializable
-        [PmxKey(14)] private bool _transfiniteFourSided;                              // ISerializable
-        [PmxKey(15)] private double _transfiniteAngleDeg;                             // ISerializable
+        [PmxKey(0)] private MesherTypeEnum _triangulationMesher;
+        [PmxKey(1)] private bool _preview;
+        [PmxKey(2)] private bool _smooth;
+        [PmxKey(3)] private double _alpha;
+        [PmxKey(4)] private QuadWildFlowProfileEnum _flowProfile;
+        [PmxKey(5)] private QuadWildBoundaryLayerEnum _boundaryLayer;
+        [PmxKey(6)] private bool _keepFilesOnFailure;
+        [PmxKey(7)] private bool _debugVisualization;
+        [PmxKey(8)] private bool _oldAlgorithm;
+        [PmxKey(9)] private bool _pinEdgeNodes;
+        [PmxKey(10)] private bool _edgeRotations;
+        [PmxKey(11)] private double _singularityPosition;
+        [PmxKey(12)] private int _countSearch;
+        [PmxKey(13)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;
+        [PmxKey(14)] private bool _transfiniteFourSided;
+        [PmxKey(15)] private double _transfiniteAngleDeg;
 
 
         // Properties

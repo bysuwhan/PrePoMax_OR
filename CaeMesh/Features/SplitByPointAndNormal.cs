@@ -21,9 +21,9 @@ namespace CaeMesh
     public class SplitByPointAndNormal : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private double[] _point;                            //ISerializable
-        [PmxKey(1)] private double[] _normal;                           //ISerializable
-        [PmxKey(2)] private double _offset;                             //ISerializable
+        [PmxKey(0)] private double[] _point;
+        [PmxKey(1)] private double[] _normal;
+        [PmxKey(2)] private double _offset;
 
 
         // Properties

@@ -23,14 +23,14 @@ namespace CaeModel
     public abstract class Load : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int[] _creationIds;                                 //ISerializable
-        [PmxKey(1)] private Selection _creationData;                            //ISerializable
-        [PmxKey(2)] protected bool _twoD;                                       //ISerializable
-        [PmxKey(3)] protected string _amplitudeName;                            //ISerializable
-        [PmxKey(4)] protected string _coordinateSystemName;                     //ISerializable
-        [PmxKey(5)] protected bool _complex;                                    //ISerializable
-        [PmxKey(6)] protected EquationContainer _phaseDeg;                      //ISerializable
-        [PmxKey(7)] protected Color _color;                                     //ISerializable
+        [PmxKey(0)] private int[] _creationIds;
+        [PmxKey(1)] private Selection _creationData;
+        [PmxKey(2)] protected bool _twoD;
+        [PmxKey(3)] protected string _amplitudeName;
+        [PmxKey(4)] protected string _coordinateSystemName;
+        [PmxKey(5)] protected bool _complex;
+        [PmxKey(6)] protected EquationContainer _phaseDeg;
+        [PmxKey(7)] protected Color _color;
 
 
         // Properties                                                                                                               

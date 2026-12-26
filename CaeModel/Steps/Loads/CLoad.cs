@@ -25,13 +25,13 @@ namespace CaeModel
     public class CLoad : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;             //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;     //ISerializable
-        [PmxKey(2)] private int _nodeId;                    //ISerializable
-        [PmxKey(3)] private EquationContainer _f1;          //ISerializable
-        [PmxKey(4)] private EquationContainer _f2;          //ISerializable
-        [PmxKey(5)] private EquationContainer _f3;          //ISerializable
-        [PmxKey(6)] private EquationContainer _magnitude;   //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private int _nodeId;
+        [PmxKey(3)] private EquationContainer _f1;
+        [PmxKey(4)] private EquationContainer _f2;
+        [PmxKey(5)] private EquationContainer _f3;
+        [PmxKey(6)] private EquationContainer _magnitude;
 
 
         // Properties                                                                                                               

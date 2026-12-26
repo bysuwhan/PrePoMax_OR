@@ -23,12 +23,12 @@ namespace CaeModel
     public abstract class SectionData : NamedClass, IMultiRegion
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _materialName;               //ISerializable
-        [PmxKey(1)] private string _regionName;                 //ISerializable
-        [PmxKey(2)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(3)] private int[] _creationIds;                 //ISerializable
-        [PmxKey(4)] private Selection _creationData;            //ISerializable
-        [PmxKey(5)] private double _thickness;                  //ISerializable
+        [PmxKey(0)] private string _materialName;
+        [PmxKey(1)] private string _regionName;
+        [PmxKey(2)] private RegionTypeEnum _regionType;
+        [PmxKey(3)] private int[] _creationIds;
+        [PmxKey(4)] private Selection _creationData;
+        [PmxKey(5)] private double _thickness;
 
 
         // Properties                                                                                                               

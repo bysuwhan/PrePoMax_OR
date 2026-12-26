@@ -23,7 +23,7 @@ namespace CaeMesh
     public class TransfiniteMesh : GmshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _allowPyramidElements;              // ISerializable
+        [PmxKey(0)] private bool _allowPyramidElements;
 
 
         // Properties                                                                                                               

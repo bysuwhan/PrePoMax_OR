@@ -17,9 +17,9 @@ namespace CaeModel
     public class CompositeLayer
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _materialName;               //ISerializable
-        [PmxKey(1)] private EquationContainer _thickness;       //ISerializable
-        [PmxKey(2)] private EquationContainer _angle;           //ISerializable
+        [PmxKey(0)] private string _materialName;
+        [PmxKey(1)] private EquationContainer _thickness;
+        [PmxKey(2)] private EquationContainer _angle;
 
 
         // Properties                                                                                                               

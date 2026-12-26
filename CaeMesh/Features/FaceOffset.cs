@@ -21,9 +21,9 @@ namespace CaeMesh
     public class FaceOffset : IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int[] _creationIds;                         //ISerializable
-        [PmxKey(1)] private Selection _creationData;                    //ISerializable
-        [PmxKey(2)] private double _offset;                             //ISerializable
+        [PmxKey(0)] private int[] _creationIds;
+        [PmxKey(1)] private Selection _creationData;
+        [PmxKey(2)] private double _offset;
         [PmxKey(3)] private PropertyEquations _propertyEquations;
 
 

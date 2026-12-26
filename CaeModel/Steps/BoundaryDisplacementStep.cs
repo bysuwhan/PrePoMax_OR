@@ -37,7 +37,6 @@ namespace CaeModel
         {
         }
 
-        //ISerializable
         public BoundaryDisplacementStep(SerializationInfo info, StreamingContext context)
             :base(info, context)
         {            

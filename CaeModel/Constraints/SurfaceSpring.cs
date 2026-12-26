@@ -23,7 +23,7 @@ namespace CaeModel
     public class SurfaceSpring : SpringConstraint
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _stiffnessPerArea;         //ISerializable
+        [PmxKey(0)] private bool _stiffnessPerArea;
 
 
         // Properties                                                                                                               

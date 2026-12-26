@@ -22,11 +22,11 @@ namespace CaeModel
     public class FilmHeatTransfer : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;                    //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;             //ISerializable
-        [PmxKey(2)] private EquationContainer _sinkTemperature;     //ISerializable
-        [PmxKey(3)] private EquationContainer _filmCoefficient;     //ISerializable
-        [PmxKey(4)] protected string _coefficientAmplitudeName;     //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private EquationContainer _sinkTemperature;
+        [PmxKey(3)] private EquationContainer _filmCoefficient;
+        [PmxKey(4)] protected string _coefficientAmplitudeName;
 
 
         // Properties                                                                                                               

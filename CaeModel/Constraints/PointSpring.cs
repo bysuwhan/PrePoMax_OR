@@ -23,7 +23,7 @@ namespace CaeModel
     public class PointSpring : SpringConstraint
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _nodeId;                  //ISerializable
+        [PmxKey(0)] private int _nodeId;
 
 
         // Properties                                                                                                               

@@ -22,9 +22,9 @@ namespace CaeMesh
     public abstract class MeshSetupItem : NamedClass, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected int[] _creationIds;               //ISerializable
+        [PmxKey(0)] protected int[] _creationIds;
         [PmxKey(2)] protected PropertyEquations _propertyEquations;
-        [PmxKey(1)] protected Selection _creationData;          //ISerializable
+        [PmxKey(1)] protected Selection _creationData;
 
 
         // Properties                                                                                                               

@@ -43,7 +43,7 @@ namespace CaeModel
     public class ElementHistoryOutput : HistoryOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ElementHistoryVariable _variables;          //ISerializable
+        [PmxKey(0)] private ElementHistoryVariable _variables;
 
 
         // Properties                                                                                                               

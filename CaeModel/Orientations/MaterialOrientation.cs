@@ -19,14 +19,14 @@ namespace CaeModel
     {
         // Variables                                                                                                                
         public const int DefaultSymbolDensity = 50;
-        [PmxKey(0)] private string _regionName;                                 //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;                         //ISerializable
-        [PmxKey(2)] private int[] _creationIds;                                 //ISerializable
-        [PmxKey(3)] private Selection _creationData;                            //ISerializable
-        [PmxKey(4)] private string _coordinateSystemName;                       //ISerializable
-        [PmxKey(5)] private MaterialOrientationAxisEnum _referenceAxis;         //ISerializable
-        [PmxKey(6)] private EquationContainer _rotationAngle;                   //ISerializable
-        [PmxKey(7)] private int _symbolDensity;                                 //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private int[] _creationIds;
+        [PmxKey(3)] private Selection _creationData;
+        [PmxKey(4)] private string _coordinateSystemName;
+        [PmxKey(5)] private MaterialOrientationAxisEnum _referenceAxis;
+        [PmxKey(6)] private EquationContainer _rotationAngle;
+        [PmxKey(7)] private int _symbolDensity;
 
 
         // Properties                                                                                                               

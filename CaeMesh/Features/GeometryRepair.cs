@@ -21,15 +21,15 @@ namespace CaeMesh
     public class GeometryRepair : IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int[] _creationIds;                         //ISerializable
-        [PmxKey(1)] private Selection _creationData;                    //ISerializable
-        [PmxKey(2)] private bool _fixShape;                             //ISerializable
-        [PmxKey(3)] private bool _removeSmallEdges;                     //ISerializable
-        [PmxKey(4)] private bool _removeSmallFaces;                     //ISerializable
-        [PmxKey(5)] private bool _sewFaces;                             //ISerializable
-        [PmxKey(6)] private bool _fuseFaces;                            //ISerializable
-        [PmxKey(7)] private bool _joinEdges;                            //ISerializable
-        [PmxKey(8)] private double _tolerance;                          //ISerializable
+        [PmxKey(0)] private int[] _creationIds;
+        [PmxKey(1)] private Selection _creationData;
+        [PmxKey(2)] private bool _fixShape;
+        [PmxKey(3)] private bool _removeSmallEdges;
+        [PmxKey(4)] private bool _removeSmallFaces;
+        [PmxKey(5)] private bool _sewFaces;
+        [PmxKey(6)] private bool _fuseFaces;
+        [PmxKey(7)] private bool _joinEdges;
+        [PmxKey(8)] private double _tolerance;
         [PmxKey(9)] private PropertyEquations _propertyEquations;
 
 

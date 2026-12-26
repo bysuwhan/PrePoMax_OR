@@ -36,7 +36,6 @@ namespace CaeModel
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S | 
                                                   ElementFieldVariable.HFL));
         }
-        //ISerializable
         public UncoupledTempDispStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

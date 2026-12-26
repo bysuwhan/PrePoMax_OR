@@ -145,20 +145,20 @@ namespace CaeModel
     public class ModelProperties : IContainsEquations, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ModelSpaceEnum _modelSpace;                 //ISerializable
-        [PmxKey(1)] private ModelType _modelType;                       //ISerializable
+        [PmxKey(0)] private ModelSpaceEnum _modelSpace;
+        [PmxKey(1)] private ModelType _modelType;
         // Submodel
-        [PmxKey(2)] private string _globalResultsFileName;              //ISerializable
+        [PmxKey(2)] private string _globalResultsFileName;
         // Slip wear model
-        [PmxKey(3)] private SlipWearResultsEnum _slipWearResults;       //ISerializable
-        [PmxKey(4)] private EquationContainer _numberOfCycles;          //ISerializable
-        [PmxKey(5)] private EquationContainer _cyclesIncrement;         //ISerializable
-        [PmxKey(6)] private EquationContainer _numOfSmoothingSteps;     //ISerializable
-        [PmxKey(7)] private bool _bdmRemeshing;                         //ISerializable
+        [PmxKey(3)] private SlipWearResultsEnum _slipWearResults;
+        [PmxKey(4)] private EquationContainer _numberOfCycles;
+        [PmxKey(5)] private EquationContainer _cyclesIncrement;
+        [PmxKey(6)] private EquationContainer _numOfSmoothingSteps;
+        [PmxKey(7)] private bool _bdmRemeshing;
         //
-        [PmxKey(8)] private double _absoluteZero;                       //ISerializable
-        [PmxKey(9)] private double _stefanBoltzmann;                    //ISerializable
-        [PmxKey(10)] private double _newtonGravity;                      //ISerializable
+        [PmxKey(8)] private double _absoluteZero;
+        [PmxKey(9)] private double _stefanBoltzmann;
+        [PmxKey(10)] private double _newtonGravity;
         [PmxKey(11)] private PropertyEquations _propertyEquations;
 
 

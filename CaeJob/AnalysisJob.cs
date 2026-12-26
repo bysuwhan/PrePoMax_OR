@@ -50,24 +50,24 @@ namespace CaeJob
     public class AnalysisJob : NamedClass
     {
         // Variables                                                                                                                        
-        [PmxKey(0)] protected string _workDirectory;                                // ISerializable
-        [PmxKey(1)] protected string _executable;                                   // ISerializable
-        [PmxKey(2)] protected string _argument;                                     // ISerializable
-        [PmxKey(3)] protected bool _compatibilityMode;                              // ISerializable
-        [PmxKey(4)] protected JobStatus _jobStatus;                                 // ISerializable
-        [PmxKey(5)] protected int _numCPUs;                                         // ISerializable
-        [PmxKey(6)] protected List<EnvironmentVariable> _environmentVariables;      // ISerializable
-        [PmxKey(7)] protected long _datFileLength;                                  // ISerializable
-        [PmxKey(8)] protected string _datFileContents;                              // ISerializable
-        [PmxKey(9)] protected long _statusFileLength;                               // ISerializable
-        [PmxKey(10)] protected string _statusFileContents;                           // ISerializable
-        [PmxKey(11)] protected long _convergenceFileLength;                          // ISerializable
-        [PmxKey(12)] protected string _convergenceFileContents;                      // ISerializable
-        [PmxKey(13)] protected DateTime _endTime;                                    // ISerializable
-        [PmxKey(14)] protected FEMSolverEnum _femSolver;                             // ISerializable
-        [PmxKey(15)] protected bool _onlyCheckModel;                                 // ISerializable
-        [PmxKey(16)] protected bool _executableOverridden;                           // ISerializable
-        [PmxKey(17)] protected bool _workDirectoryOverridden;                       // ISerializable
+        [PmxKey(0)] protected string _workDirectory;
+        [PmxKey(1)] protected string _executable;
+        [PmxKey(2)] protected string _argument;
+        [PmxKey(3)] protected bool _compatibilityMode;
+        [PmxKey(4)] protected JobStatus _jobStatus;
+        [PmxKey(5)] protected int _numCPUs;
+        [PmxKey(6)] protected List<EnvironmentVariable> _environmentVariables;
+        [PmxKey(7)] protected long _datFileLength;
+        [PmxKey(8)] protected string _datFileContents;
+        [PmxKey(9)] protected long _statusFileLength;
+        [PmxKey(10)] protected string _statusFileContents;
+        [PmxKey(11)] protected long _convergenceFileLength;
+        [PmxKey(12)] protected string _convergenceFileContents;
+        [PmxKey(13)] protected DateTime _endTime;
+        [PmxKey(14)] protected FEMSolverEnum _femSolver;
+        [PmxKey(15)] protected bool _onlyCheckModel;
+        [PmxKey(16)] protected bool _executableOverridden;
+        [PmxKey(17)] protected bool _workDirectoryOverridden;
         //
         [NonSerialized] protected Stopwatch _watch;
         [NonSerialized] private Process _exe;

@@ -18,17 +18,17 @@ using System.Runtime.Serialization;
 namespace CaeGlobals
 {
     [PmxType(1010)]
-    public abstract class NamedClass //: ISerializable - this would mean that all derived classes must be Serializable !!!
+    public abstract class NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected string _name;                         //ISerializable
-        [PmxKey(1)] protected bool _active;                         //ISerializable
-        [PmxKey(2)] protected bool _visible;                        //ISerializable
-        [PmxKey(3)] protected bool _modified;                       //ISerializable
-        [PmxKey(4)] protected bool _valid;                          //ISerializable
-        [PmxKey(5)] protected bool _internal;                       //ISerializable
-        [PmxKey(6)] protected bool _checkName;                      //ISerializable
-        [PmxKey(7)] protected HashSet<char> _additionalCharacters;  //ISerializable
+        [PmxKey(0)] protected string _name;
+        [PmxKey(1)] protected bool _active;
+        [PmxKey(2)] protected bool _visible;
+        [PmxKey(3)] protected bool _modified;
+        [PmxKey(4)] protected bool _valid;
+        [PmxKey(5)] protected bool _internal;
+        [PmxKey(6)] protected bool _checkName;
+        [PmxKey(7)] protected HashSet<char> _additionalCharacters;
 
 
         // Properties                                                                                                               

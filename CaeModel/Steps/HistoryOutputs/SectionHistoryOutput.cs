@@ -32,7 +32,7 @@ namespace CaeModel
     public class SectionHistoryOutput : HistoryOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private SectionHistoryVariableEnum _variables;              //ISerializable
+        [PmxKey(0)] private SectionHistoryVariableEnum _variables;
 
 
         // Properties                                                                                                               

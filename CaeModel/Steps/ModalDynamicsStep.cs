@@ -22,9 +22,9 @@ namespace CaeModel
     public class ModalDynamicsStep : StaticStep
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _steadyState;          //ISerializable
-        [PmxKey(1)] private ModalDamping _modalDamping; //ISerializable
-        [PmxKey(2)] private double _relativeError;      //ISerializable
+        [PmxKey(0)] private bool _steadyState;
+        [PmxKey(1)] private ModalDamping _modalDamping;
+        [PmxKey(2)] private double _relativeError;
 
 
         // Properties                                                                                                               
@@ -55,7 +55,6 @@ namespace CaeModel
             InitialTimeIncrement = 0.1;
             TimePeriod = 1;
         }
-        //ISerializable
         public ModalDynamicsStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

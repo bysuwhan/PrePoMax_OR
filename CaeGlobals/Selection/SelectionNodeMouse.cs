@@ -20,16 +20,16 @@ namespace CaeGlobals
     public class SelectionNodeMouse : SelectionNode
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private double[] _pickedPoint;                                  //ISerializable
-        [PmxKey(1)] private double[] _selectionDirection;                           //ISerializable
-        [PmxKey(2)] private double[][] _planeParameters; // Ox,Oy,Oz,Nx,Ny,Nz       //ISerializable
-        [PmxKey(3)] private bool _completelyInside;                                 //ISerializable
-        [PmxKey(4)] private vtkSelectBy _selectBy;                                  //ISerializable
-        [PmxKey(5)] private double _angle;                                          //ISerializable
-        [PmxKey(6)] private double[][] _partOffsets;                                //ISerializable
-        [PmxKey(7)] private double _precision;                                      //ISerializable
-        [PmxKey(8)] private bool _pickedOnUndeformedGeometry;                       //ISerializable
-        [PmxKey(9)] private bool _partIdsGiven;                                     //ISerializable
+        [PmxKey(0)] private double[] _pickedPoint;
+        [PmxKey(1)] private double[] _selectionDirection;
+        [PmxKey(2)] private double[][] _planeParameters; // Ox,Oy,Oz,Nx,Ny,Nz
+        [PmxKey(3)] private bool _completelyInside;
+        [PmxKey(4)] private vtkSelectBy _selectBy;
+        [PmxKey(5)] private double _angle;
+        [PmxKey(6)] private double[][] _partOffsets;
+        [PmxKey(7)] private double _precision;
+        [PmxKey(8)] private bool _pickedOnUndeformedGeometry;
+        [PmxKey(9)] private bool _partIdsGiven;
 
 
         // Properties                                                                                                               

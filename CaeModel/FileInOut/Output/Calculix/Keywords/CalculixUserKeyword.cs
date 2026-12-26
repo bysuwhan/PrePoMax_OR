@@ -24,10 +24,10 @@ namespace FileInOut.Output.Calculix
     public class CalculixUserKeyword : CalculixKeyword
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _firstLine;                  //ISerializable
-        [PmxKey(1)] private string _data;                       //ISerializable
-        [PmxKey(2)] private object _parent;                     //ISerializable
-        [PmxKey(3)] private bool _suppressed;                   //ISerializable
+        [PmxKey(0)] private string _firstLine;
+        [PmxKey(1)] private string _data;
+        [PmxKey(2)] private object _parent;
+        [PmxKey(3)] private bool _suppressed;
 
 
         // Properties                                                                                                               

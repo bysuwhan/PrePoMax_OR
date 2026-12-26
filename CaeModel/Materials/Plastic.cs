@@ -29,8 +29,8 @@ namespace CaeModel
     public class Plastic : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _stressStrainTemp;        //ISerializable
-        [PmxKey(1)] private PlasticHardening _hardening;                    //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _stressStrainTemp;
+        [PmxKey(1)] private PlasticHardening _hardening;
 
 
         // Properties                                                                                                               

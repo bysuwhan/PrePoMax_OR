@@ -21,7 +21,7 @@ namespace CaeModel
     public class MassSection : Section
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _mass;            //ISerializable
+        [PmxKey(0)] private EquationContainer _mass;
 
 
         // Properties                                                                                                               

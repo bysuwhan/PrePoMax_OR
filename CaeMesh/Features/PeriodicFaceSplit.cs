@@ -21,9 +21,9 @@ namespace CaeMesh
     public class PeriodicFaceSplit
     {
         // Variables
-        [PmxKey(0)] private int[] _creationIds;                         //ISerializable
-        [PmxKey(1)] private Selection _creationData;                    //ISerializable
-        [PmxKey(2)] private int _numOfFaces;                            //ISerializable
+        [PmxKey(0)] private int[] _creationIds;
+        [PmxKey(1)] private Selection _creationData;
+        [PmxKey(2)] private int _numOfFaces;
 
 
         // Properties

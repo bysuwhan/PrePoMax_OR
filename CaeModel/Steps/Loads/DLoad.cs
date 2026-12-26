@@ -24,10 +24,10 @@ namespace CaeModel
     public class DLoad : VariablePressure, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _elementId;                     //ISerializable
-        [PmxKey(1)] private FeFaceName _elementFaceName;        //ISerializable
-        [PmxKey(2)] private EquationContainer _magnitude;       //ISerializable
-        [PmxKey(3)] private string _distributionName;           //ISerializable
+        [PmxKey(0)] private int _elementId;
+        [PmxKey(1)] private FeFaceName _elementFaceName;
+        [PmxKey(2)] private EquationContainer _magnitude;
+        [PmxKey(3)] private string _distributionName;
 
 
         // Properties                                                                                                               

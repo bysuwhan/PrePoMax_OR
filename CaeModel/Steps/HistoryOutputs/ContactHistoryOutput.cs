@@ -36,7 +36,7 @@ namespace CaeModel
     public class ContactHistoryOutput : HistoryOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ContactHistoryVariable _variables;          //ISerializable
+        [PmxKey(0)] private ContactHistoryVariable _variables;
 
 
         // Properties                                                                                                               

@@ -21,9 +21,9 @@ namespace CaeMesh
     public class SplitByPlaneThreePoints : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private double[][] _points;                         //ISerializable
-        [PmxKey(1)] private int _numberOfPoints;                        //ISerializable
-        [PmxKey(2)] private double _offset;                             //ISerializable
+        [PmxKey(0)] private double[][] _points;
+        [PmxKey(1)] private int _numberOfPoints;
+        [PmxKey(2)] private double _offset;
 
 
         // Properties

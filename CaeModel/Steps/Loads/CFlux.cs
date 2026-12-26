@@ -22,10 +22,10 @@ namespace CaeModel
     public class CFlux : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                 //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(2)] private bool _addFlux;                      //ISerializable
-        [PmxKey(3)] private EquationContainer _magnitude;       //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private bool _addFlux;
+        [PmxKey(3)] private EquationContainer _magnitude;
 
 
         // Properties                                                                                                               

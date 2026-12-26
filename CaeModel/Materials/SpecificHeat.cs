@@ -21,7 +21,7 @@ namespace CaeModel
     public class SpecificHeat : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _specificHeatTemp;        //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _specificHeatTemp;
 
 
         // Properties                                                                                                               

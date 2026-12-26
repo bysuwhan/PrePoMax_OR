@@ -23,7 +23,7 @@ namespace CaeMesh
     public class ShellGmsh : GmshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private GmshBoundaryLayerEnum _boundaryLayer;                   // ISerializable
+        [PmxKey(0)] private GmshBoundaryLayerEnum _boundaryLayer;
 
 
         // Properties                                                                                                               

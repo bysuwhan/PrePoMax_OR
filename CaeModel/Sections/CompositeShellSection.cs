@@ -20,8 +20,8 @@ namespace CaeModel
     public class CompositeShellSection : ShellSection
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private List<CompositeLayer> _layers;       //ISerializable
-        [PmxKey(1)] private bool _symmetric;                    //ISerializable
+        [PmxKey(0)] private List<CompositeLayer> _layers;
+        [PmxKey(1)] private bool _symmetric;
 
 
         // Properties                                                                                                               

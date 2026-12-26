@@ -22,15 +22,15 @@ namespace CaeModel
     public class SteadyStateDynamicsStep : Step
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _harmonic;             //ISerializable
-        [PmxKey(1)] private double _lowerFrequency;     //ISerializable
-        [PmxKey(2)] private double _upperFrequency;     //ISerializable
-        [PmxKey(3)] private int _numDataPoints;         //ISerializable
-        [PmxKey(4)] private double _bias;               //ISerializable
-        [PmxKey(5)] private int _numFourierTerms;       //ISerializable
-        [PmxKey(6)] private double _timeLower;          //ISerializable
-        [PmxKey(7)] private double _timeUpper;          //ISerializable
-        [PmxKey(8)] private ModalDamping _modalDamping; //ISerializable
+        [PmxKey(0)] private bool _harmonic;
+        [PmxKey(1)] private double _lowerFrequency;
+        [PmxKey(2)] private double _upperFrequency;
+        [PmxKey(3)] private int _numDataPoints;
+        [PmxKey(4)] private double _bias;
+        [PmxKey(5)] private int _numFourierTerms;
+        [PmxKey(6)] private double _timeLower;
+        [PmxKey(7)] private double _timeUpper;
+        [PmxKey(8)] private ModalDamping _modalDamping;
 
 
         // Properties                                                                                                               
@@ -104,7 +104,6 @@ namespace CaeModel
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U | NodalFieldVariable.RF));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
         }
-        //ISerializable
         public SteadyStateDynamicsStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

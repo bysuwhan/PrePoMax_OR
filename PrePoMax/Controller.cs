@@ -42,7 +42,7 @@ using vtkControl;
 
 namespace PrePoMax
 {
-    public partial class Controller //: ISerializable
+    public partial class Controller
     {
         // Variables                                                                                                                
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ResultPart, PlotSample>
@@ -750,31 +750,6 @@ namespace PrePoMax
             SettingsContainer settingsToCopy = new SettingsContainer();
             Task.Run(() => settingsToCopy.DeepClone());
         }
-
-        //public Controller(SerializationInfo info, StreamingContext context)
-        //{
-
-        //}
-        //// ISerialization
-        //public void GetObjectData(SerializationInfo info, StreamingContext context)
-        //{
-        //    //// Using typeof() works also for null fields
-        //    //info.AddValue("_name", Name, typeof(string));
-        //    //info.AddValue("_geometry", _geometry, typeof(FeMesh));
-        //    //info.AddValue("_mesh", _mesh, typeof(FeMesh));
-        //    //info.AddValue("_materials", _materials, typeof(CaeGlobals.OrderedDictionary<string, Material>));
-        //    //info.AddValue("_sections", _sections, typeof(CaeGlobals.OrderedDictionary<string, Section>));
-        //    //info.AddValue("_constraints", _constraints, typeof(CaeGlobals.OrderedDictionary<string, Constraint>));
-        //    //info.AddValue("_surfaceInteractions", _surfaceInteractions, typeof(CaeGlobals.OrderedDictionary<string, SurfaceInteraction>));
-        //    //info.AddValue("_contactPairs", _contactPairs, typeof(CaeGlobals.OrderedDictionary<string, ContactPair>));
-        //    //info.AddValue("_amplitudes", _amplitudes, typeof(CaeGlobals.OrderedDictionary<string, Amplitude>));
-        //    //info.AddValue("_initialConditions", _initialConditions, typeof(CaeGlobals.OrderedDictionary<string, InitialCondition>));
-        //    //info.AddValue("_stepCollection", _stepCollection, typeof(StepCollection));
-        //    //info.AddValue("_calculixUserKeywords", _calculixUserKeywords, typeof(CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword>));
-        //    //info.AddValue("_properties", _properties, typeof(ModelProperties));
-        //    //info.AddValue("_unitSystem", _unitSystem, typeof(UnitSystem));
-        //    //info.AddValue("_hashName", _hashName, typeof(string));
-        //}
 
         #region Validity   #########################################################################################################
         // Batches nest: a command run by a Python script opens its own batch inside the one the script opened,

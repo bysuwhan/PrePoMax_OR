@@ -19,10 +19,10 @@ namespace CaeMesh
         // Variables
         public static readonly double DefaultRelativeHausdorff = 0.01;
         //
-        [PmxKey(0)] private bool _relativeSize;                 //ISerializable
-        [PmxKey(1)] private double _relativeHausdorff;          //ISerializable
-        [PmxKey(2)] private double _hausdorff;                  //ISerializable
-        [PmxKey(3)] private bool _keepModelEdges;               //ISerializable
+        [PmxKey(0)] private bool _relativeSize;
+        [PmxKey(1)] private double _relativeHausdorff;
+        [PmxKey(2)] private double _hausdorff;
+        [PmxKey(3)] private bool _keepModelEdges;
 
 
         // Properties

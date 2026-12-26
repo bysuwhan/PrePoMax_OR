@@ -33,13 +33,13 @@ namespace CaeModel
     public class DisplacementRotation : BoundaryCondition, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _u1;         //ISerializable
-        [PmxKey(1)] private EquationContainer _u2;         //ISerializable
-        [PmxKey(2)] private EquationContainer _u3;         //ISerializable
-        [PmxKey(3)] private EquationContainer _ur1;        //ISerializable
-        [PmxKey(4)] private EquationContainer _ur2;        //ISerializable
-        [PmxKey(5)] private EquationContainer _ur3;        //ISerializable
-        [PmxKey(6)] private string _distributionName;      //ISerializable
+        [PmxKey(0)] private EquationContainer _u1;
+        [PmxKey(1)] private EquationContainer _u2;
+        [PmxKey(2)] private EquationContainer _u3;
+        [PmxKey(3)] private EquationContainer _ur1;
+        [PmxKey(4)] private EquationContainer _ur2;
+        [PmxKey(5)] private EquationContainer _ur3;
+        [PmxKey(6)] private string _distributionName;
 
 
         // Properties                                                                                                               

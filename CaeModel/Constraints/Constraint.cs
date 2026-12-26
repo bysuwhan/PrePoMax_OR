@@ -24,20 +24,20 @@ namespace CaeModel
     public abstract class Constraint : NamedClass, IMasterSlaveMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _masterRegionName;               //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _masterRegionType;       //ISerializable
-        [PmxKey(2)] private string _slaveRegionName;                //ISerializable
-        [PmxKey(3)] private RegionTypeEnum _slaveRegionType;        //ISerializable
+        [PmxKey(0)] private string _masterRegionName;
+        [PmxKey(1)] private RegionTypeEnum _masterRegionType;
+        [PmxKey(2)] private string _slaveRegionName;
+        [PmxKey(3)] private RegionTypeEnum _slaveRegionType;
         //
-        [PmxKey(4)] private int[] _masterCreationIds;               //ISerializable
-        [PmxKey(5)] private Selection _masterCreationData;          //ISerializable
-        [PmxKey(6)] private int[] _slaveCreationIds;                //ISerializable
-        [PmxKey(7)] private Selection _slaveCreationData;           //ISerializable
+        [PmxKey(4)] private int[] _masterCreationIds;
+        [PmxKey(5)] private Selection _masterCreationData;
+        [PmxKey(6)] private int[] _slaveCreationIds;
+        [PmxKey(7)] private Selection _slaveCreationData;
         //
-        [PmxKey(8)] protected Color _masterColor;                   //ISerializable
-        [PmxKey(9)] protected Color _slaveColor;                    //ISerializable
+        [PmxKey(8)] protected Color _masterColor;
+        [PmxKey(9)] protected Color _slaveColor;
         //
-        [PmxKey(10)] private bool _twoD;                             //ISerializable
+        [PmxKey(10)] private bool _twoD;
 
 
         // Properties                                                                                                               

@@ -20,10 +20,10 @@ namespace CaeGlobals
     public class SelectionNodeIds : SelectionNode
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _selectAll;                                //ISerializable
-        [PmxKey(1)] private int[] _itemIds;                                 //ISerializable
-        [PmxKey(2)] private bool _isGeometryBased;                          //ISerializable
-        [PmxKey(3)] private GeometrySelectModeEnum _geometrySelectMode;     //ISerializable
+        [PmxKey(0)] private bool _selectAll;
+        [PmxKey(1)] private int[] _itemIds;
+        [PmxKey(2)] private bool _isGeometryBased;
+        [PmxKey(3)] private GeometrySelectModeEnum _geometrySelectMode;
 
 
         // Properties                                                                                                               

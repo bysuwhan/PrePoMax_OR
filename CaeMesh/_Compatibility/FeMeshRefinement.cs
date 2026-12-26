@@ -22,7 +22,7 @@ namespace CaeMesh
     public class FeMeshRefinement : MeshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private double _meshSize;           //ISerializable
+        [PmxKey(0)] private double _meshSize;
 
 
         // Properties                                                                                                               

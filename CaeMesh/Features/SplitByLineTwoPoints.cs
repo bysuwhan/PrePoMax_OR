@@ -21,8 +21,8 @@ namespace CaeMesh
     public class SplitByLineTwoPoints : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private double[][] _points;                         //ISerializable
-        [PmxKey(1)] private int _numberOfPoints;                        //ISerializable
+        [PmxKey(0)] private double[][] _points;
+        [PmxKey(1)] private int _numberOfPoints;
 
 
         // Properties

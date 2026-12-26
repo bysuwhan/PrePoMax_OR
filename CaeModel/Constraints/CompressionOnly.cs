@@ -23,11 +23,11 @@ namespace CaeModel
     public class CompressionOnly : Constraint, IMultiRegion
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _clearance;                       //ISerializable
-        [PmxKey(1)] private EquationContainer _springStiffness;                 //ISerializable
-        [PmxKey(2)] private EquationContainer _tensileForceAtNegativeInfinity;  //ISerializable
-        [PmxKey(3)] private EquationContainer _offset;                          //ISerializable
-        [PmxKey(4)] private bool _nonLinear;                                    //ISerializable
+        [PmxKey(0)] private EquationContainer _clearance;
+        [PmxKey(1)] private EquationContainer _springStiffness;
+        [PmxKey(2)] private EquationContainer _tensileForceAtNegativeInfinity;
+        [PmxKey(3)] private EquationContainer _offset;
+        [PmxKey(4)] private bool _nonLinear;
 
 
         // Properties                                                                                                               

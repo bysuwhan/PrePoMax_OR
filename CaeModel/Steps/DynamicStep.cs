@@ -39,10 +39,10 @@ namespace CaeModel
     {
         // Variables                                                                                                                
         public static readonly double AlphaDefault = -0.05;
-        [PmxKey(0)] private double _alpha;                              //ISerializable
-        [PmxKey(1)] private SolutionProcedureEnum _solutionProcedure;   //ISerializable
-        [PmxKey(2)] private bool _relativeToAbsolute;                   //ISerializable
-        [PmxKey(3)] private Damping _damping;                           //ISerializable
+        [PmxKey(0)] private double _alpha;
+        [PmxKey(1)] private SolutionProcedureEnum _solutionProcedure;
+        [PmxKey(2)] private bool _relativeToAbsolute;
+        [PmxKey(3)] private Damping _damping;
 
 
         // Properties                                                                                                               
@@ -83,7 +83,6 @@ namespace CaeModel
                                                       ElementFieldVariable.ENER));
             }
         }
-        //ISerializable
         public DynamicStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

@@ -22,11 +22,11 @@ namespace CaeModel
     public class StaticStep : Step
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private double _timePeriod;                 //ISerializable
-        [PmxKey(1)] private double _initialTimeIncrement;       //ISerializable
-        [PmxKey(2)] private double _minTimeIncrement;           //ISerializable
-        [PmxKey(3)] private double _maxTimeIncrement;           //ISerializable
-        [PmxKey(4)] private bool _direct;                       //ISerializable
+        [PmxKey(0)] private double _timePeriod;
+        [PmxKey(1)] private double _initialTimeIncrement;
+        [PmxKey(2)] private double _minTimeIncrement;
+        [PmxKey(3)] private double _maxTimeIncrement;
+        [PmxKey(4)] private bool _direct;
 
 
         // Properties                                                                                                               
@@ -99,7 +99,6 @@ namespace CaeModel
             }
         }
 
-        //ISerializable
         public StaticStep(SerializationInfo info, StreamingContext context)
             :base(info, context)
         {            

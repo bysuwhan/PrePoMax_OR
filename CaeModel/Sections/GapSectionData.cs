@@ -26,10 +26,10 @@ namespace CaeModel
 
 
         // Variables                                                                                                                
-        [PmxKey(0)] private double _clearance;                          //ISerializable
-        [PmxKey(1)] private double[] _direction;                        //ISerializable
-        [PmxKey(2)] private double _springStiffness;                    //ISerializable
-        [PmxKey(3)] private double _tensileForceAtNegativeInfinity;     //ISerializable
+        [PmxKey(0)] private double _clearance;
+        [PmxKey(1)] private double[] _direction;
+        [PmxKey(2)] private double _springStiffness;
+        [PmxKey(3)] private double _tensileForceAtNegativeInfinity;
 
 
         // Properties                                                                                                               

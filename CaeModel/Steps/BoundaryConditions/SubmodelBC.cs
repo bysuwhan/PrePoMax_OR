@@ -22,13 +22,13 @@ namespace CaeModel
     public class SubmodelBC : BoundaryCondition
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _stepNumber;      //ISerializable
-        [PmxKey(1)] private bool _u1;                           //ISerializable
-        [PmxKey(2)] private bool _u2;                           //ISerializable
-        [PmxKey(3)] private bool _u3;                           //ISerializable
-        [PmxKey(4)] private bool _ur1;                          //ISerializable
-        [PmxKey(5)] private bool _ur2;                          //ISerializable
-        [PmxKey(6)] private bool _ur3;                          //ISerializable
+        [PmxKey(0)] private EquationContainer _stepNumber;
+        [PmxKey(1)] private bool _u1;
+        [PmxKey(2)] private bool _u2;
+        [PmxKey(3)] private bool _u3;
+        [PmxKey(4)] private bool _ur1;
+        [PmxKey(5)] private bool _ur2;
+        [PmxKey(6)] private bool _ur3;
 
 
         // Properties                                                                                                               

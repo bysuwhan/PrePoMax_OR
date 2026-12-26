@@ -23,10 +23,10 @@ namespace CaeModel
     public abstract class SpringConstraint : Constraint, IMultiRegion
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _checkPositive;        //ISerializable
-        [PmxKey(1)] private EquationContainer _k1;      //ISerializable
-        [PmxKey(2)] private EquationContainer _k2;      //ISerializable
-        [PmxKey(3)] private EquationContainer _k3;      //ISerializable
+        [PmxKey(0)] private bool _checkPositive;
+        [PmxKey(1)] private EquationContainer _k1;
+        [PmxKey(2)] private EquationContainer _k2;
+        [PmxKey(3)] private EquationContainer _k3;
 
 
         // Properties                                                                                                               

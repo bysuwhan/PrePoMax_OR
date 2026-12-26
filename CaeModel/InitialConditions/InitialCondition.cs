@@ -24,12 +24,12 @@ namespace CaeModel
     public abstract class InitialCondition : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;             //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;     //ISerializable
-        [PmxKey(2)] private int[] _creationIds;             //ISerializable
-        [PmxKey(3)] private Selection _creationData;        //ISerializable
-        [PmxKey(4)] protected bool _twoD;                   //ISerializable
-        [PmxKey(5)] protected Color _color;                 //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private int[] _creationIds;
+        [PmxKey(3)] private Selection _creationData;
+        [PmxKey(4)] protected bool _twoD;
+        [PmxKey(5)] protected Color _color;
 
 
         // Properties                                                                                                               

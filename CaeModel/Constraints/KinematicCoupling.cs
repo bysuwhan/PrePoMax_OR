@@ -16,12 +16,12 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3014)]
-    public class KinematicCoupling : Coupling // ISerializable must be here
+    public class KinematicCoupling : Coupling
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _u1;                           //ISerializable
-        [PmxKey(1)] private bool _u2;                           //ISerializable
-        [PmxKey(2)] private bool _u3;                           //ISerializable
+        [PmxKey(0)] private bool _u1;
+        [PmxKey(1)] private bool _u2;
+        [PmxKey(2)] private bool _u3;
 
 
         // Properties                                                                                                               

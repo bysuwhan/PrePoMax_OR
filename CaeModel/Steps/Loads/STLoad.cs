@@ -25,17 +25,17 @@ namespace CaeModel
     public class STLoad : Load, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;            //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;     //ISerializable
-        [PmxKey(2)] private EquationContainer _f1;          //ISerializable
-        [PmxKey(3)] private EquationContainer _f2;          //ISerializable
-        [PmxKey(4)] private EquationContainer _f3;          //ISerializable
-        [PmxKey(5)] private EquationContainer _fMagnitude;  //ISerializable
-        [PmxKey(6)] private EquationContainer _p1;          //ISerializable
-        [PmxKey(7)] private EquationContainer _p2;          //ISerializable
-        [PmxKey(8)] private EquationContainer _p3;          //ISerializable
-        [PmxKey(9)] private EquationContainer _pMagnitude;  //ISerializable
-        [PmxKey(10)] private string _distributionName;       //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private EquationContainer _f1;
+        [PmxKey(3)] private EquationContainer _f2;
+        [PmxKey(4)] private EquationContainer _f3;
+        [PmxKey(5)] private EquationContainer _fMagnitude;
+        [PmxKey(6)] private EquationContainer _p1;
+        [PmxKey(7)] private EquationContainer _p2;
+        [PmxKey(8)] private EquationContainer _p3;
+        [PmxKey(9)] private EquationContainer _pMagnitude;
+        [PmxKey(10)] private string _distributionName;
 
 
         // Properties                                                                                                               

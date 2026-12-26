@@ -21,9 +21,9 @@ namespace CaeModel
     public class LinearSpringSectionData : SectionData
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _direction;                 //ISerializable
-        [PmxKey(1)] private int _secondDirection;           //ISerializable
-        [PmxKey(2)] private double _stiffness;              //ISerializable
+        [PmxKey(0)] private int _direction;
+        [PmxKey(1)] private int _secondDirection;
+        [PmxKey(2)] private double _stiffness;
 
 
         // Properties                                                                                                               

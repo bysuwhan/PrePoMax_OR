@@ -21,7 +21,7 @@ namespace CaeModel
     public class ShellSection : Section
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _offset;         //ISerializable
+        [PmxKey(0)] private EquationContainer _offset;
 
 
         // Properties                                                                                                               

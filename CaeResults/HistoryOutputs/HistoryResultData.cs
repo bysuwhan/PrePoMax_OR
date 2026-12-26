@@ -21,9 +21,9 @@ namespace CaeResults
     public class HistoryResultData : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] public string SetName;                  //ISerializable
-        [PmxKey(1)] public string FieldName;                //ISerializable
-        [PmxKey(2)] public string ComponentName;            //ISerializable
+        [PmxKey(0)] public string SetName;
+        [PmxKey(1)] public string FieldName;
+        [PmxKey(2)] public string ComponentName;
 
 
 
@@ -37,7 +37,6 @@ namespace CaeResults
             FieldName = fieldName;
             ComponentName = componentName;
         }
-        //ISerializable
         public HistoryResultData(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

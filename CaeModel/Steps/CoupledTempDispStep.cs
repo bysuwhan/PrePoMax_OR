@@ -32,7 +32,6 @@ namespace CaeModel
             :base(name)
         {
         }
-        //ISerializable
         public CoupledTempDispStep(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

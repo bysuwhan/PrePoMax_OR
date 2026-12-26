@@ -25,7 +25,7 @@ namespace CaeResults
     {
         
         // Variables                                                                                                                
-        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryResultSet> _sets;           //ISerializable
+        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryResultSet> _sets;
 
 
         // Properties                                                                                                               
@@ -43,7 +43,6 @@ namespace CaeResults
         {
             _sets = new CaeGlobals.OrderedDictionary<string, HistoryResultSet>("Sets");
         }
-        //ISerializable
         public HistoryResults(SerializationInfo info, StreamingContext context)
             : base(info, context)
         {

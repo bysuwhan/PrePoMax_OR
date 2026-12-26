@@ -14,22 +14,22 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3006)]
-    public class CyclicSymmetry : Tie, IMultiRegion, IContainsPropertyEquations // ISerializable must be here
+    public class CyclicSymmetry : Tie, IMultiRegion, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                         //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;                 //ISerializable
-        [PmxKey(2)] private int[] _creationIds;                         //ISerializable
-        [PmxKey(3)] private Selection _creationData;                    //ISerializable
-        [PmxKey(4)] private int _numberOfSectors;                      //ISerializable
-        [PmxKey(5)] private int _numberOfGraphSectors;                 //ISerializable
-        [PmxKey(6)] private bool _checkSectorAngle;                    //ISerializable
-        [PmxKey(7)] private EquationContainer _x;                      //ISerializable
-        [PmxKey(8)] private EquationContainer _y;                      //ISerializable
-        [PmxKey(9)] private EquationContainer _z;                      //ISerializable
-        [PmxKey(10)] private EquationContainer _n1;                     //ISerializable
-        [PmxKey(11)] private EquationContainer _n2;                     //ISerializable
-        [PmxKey(12)] private EquationContainer _n3;                     //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private int[] _creationIds;
+        [PmxKey(3)] private Selection _creationData;
+        [PmxKey(4)] private int _numberOfSectors;
+        [PmxKey(5)] private int _numberOfGraphSectors;
+        [PmxKey(6)] private bool _checkSectorAngle;
+        [PmxKey(7)] private EquationContainer _x;
+        [PmxKey(8)] private EquationContainer _y;
+        [PmxKey(9)] private EquationContainer _z;
+        [PmxKey(10)] private EquationContainer _n1;
+        [PmxKey(11)] private EquationContainer _n2;
+        [PmxKey(12)] private EquationContainer _n3;
         [PmxKey(13)] private PropertyEquations _propertyEquations;
 
 

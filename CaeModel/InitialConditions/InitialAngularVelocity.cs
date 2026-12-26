@@ -28,13 +28,13 @@ namespace CaeModel
     {
 
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _x;                   //ISerializable
-        [PmxKey(1)] private EquationContainer _y;                   //ISerializable
-        [PmxKey(2)] private EquationContainer _z;                   //ISerializable
-        [PmxKey(3)] private EquationContainer _n1;                  //ISerializable
-        [PmxKey(4)] private EquationContainer _n2;                  //ISerializable
-        [PmxKey(5)] private EquationContainer _n3;                  //ISerializable
-        [PmxKey(6)] private EquationContainer _rotationalSpeed;     //ISerializable
+        [PmxKey(0)] private EquationContainer _x;
+        [PmxKey(1)] private EquationContainer _y;
+        [PmxKey(2)] private EquationContainer _z;
+        [PmxKey(3)] private EquationContainer _n1;
+        [PmxKey(4)] private EquationContainer _n2;
+        [PmxKey(5)] private EquationContainer _n3;
+        [PmxKey(6)] private EquationContainer _rotationalSpeed;
 
 
         // Properties                                                                                                               

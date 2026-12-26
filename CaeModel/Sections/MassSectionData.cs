@@ -21,7 +21,7 @@ namespace CaeModel
     public class MassSectionData : SectionData
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private double _mass;               //ISerializable
+        [PmxKey(0)] private double _mass;
 
 
         // Properties                                                                                                               

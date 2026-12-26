@@ -47,9 +47,9 @@ namespace CaeGlobals
     public class OrderedDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IDeserializationCallback, IOrderedDictionaryItemLayout<TKey>
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _name;                               //ISerializable
-        [PmxKey(1)] private List<TKey> _list;                           //ISerializable
-        [PmxKey(2)] private Dictionary<TKey, TValue> _dictionary;       //ISerializable
+        [PmxKey(0)] private string _name;
+        [PmxKey(1)] private List<TKey> _list;
+        [PmxKey(2)] private Dictionary<TKey, TValue> _dictionary;
         [PmxKey(3)] private OrderedDictionaryItemLayout<TKey> _itemLayout;
         [NonSerialized] private long _version;
 
@@ -217,7 +217,6 @@ namespace CaeGlobals
             _list = new List<TKey>(dictionary._list);
             _itemLayout = dictionary._itemLayout == null ? null : dictionary._itemLayout.DeepCopy();
         }
-        //ISerializable
         public OrderedDictionary(SerializationInfo info, StreamingContext context)
         {
             byte[] itemLayoutData = null;
@@ -1108,7 +1107,6 @@ namespace CaeGlobals
             return true;
         }
         
-        // ISerialization
         public void OnDeserialization(object sender)
         {
             _dictionary.OnDeserialization(sender);

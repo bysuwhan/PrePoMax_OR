@@ -22,16 +22,16 @@ namespace CaeGlobals
     public class Selection
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private List<SelectionNode> _nodes;                 //ISerializable
-        [PmxKey(1)] private vtkSelectItem _selectItem;                  //ISerializable
-        [PmxKey(2)] private int _currentView;                           //ISerializable
-        [PmxKey(3)] private int _maxNumberOfGeometryIds;                //ISerializable
-        [PmxKey(4)] private int _maxNumberOfItemIds;                    //ISerializable
-        [PmxKey(5)] private bool _limitSelectionToFirstPart;            //ISerializable
-        [PmxKey(6)] private bool _limitSelectionToFirstGeometryType;    //ISerializable
-        [PmxKey(7)] private bool _limitSelectionToFirstMesherType;      //ISerializable     // netgen or mmg
-        [PmxKey(8)] private bool _limitSelectionToShellEdges;           //ISerializable
-        [PmxKey(9)] private bool _enableShellEdgeFaceSelection;         //ISerializable
+        [PmxKey(0)] private List<SelectionNode> _nodes;
+        [PmxKey(1)] private vtkSelectItem _selectItem;
+        [PmxKey(2)] private int _currentView;
+        [PmxKey(3)] private int _maxNumberOfGeometryIds;
+        [PmxKey(4)] private int _maxNumberOfItemIds;
+        [PmxKey(5)] private bool _limitSelectionToFirstPart;
+        [PmxKey(6)] private bool _limitSelectionToFirstGeometryType;
+        [PmxKey(7)] private bool _limitSelectionToFirstMesherType; // netgen or mmg
+        [PmxKey(8)] private bool _limitSelectionToShellEdges;
+        [PmxKey(9)] private bool _enableShellEdgeFaceSelection;
         
 
         // Temporary storage for speed optimization: keep current ids;
