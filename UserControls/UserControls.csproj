@@ -5,10 +5,12 @@
     <ProjectGuid>{74EA83FB-2743-49EE-85A8-5B42CBCE19B3}</ProjectGuid>
     <OutputType>Library</OutputType>
     <WarningLevel>4</WarningLevel>
+    <!-- NU1701: ScottPlot.WinForms depends on packages that carry only .NET Framework assemblies, which it runs on .NET -->
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="FastColoredTextBox.NET10" Version="2.16.26.9180" />
-    <PackageReference Include="ZedGraph" Version="5.2.1" />
+    <PackageReference Include="ScottPlot.WinForms" Version="5.1.59" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CaeGlobals\CaeGlobals.csproj" />
@@ -56,6 +58,12 @@
     </Compile>
     <Compile Update="DiagramView\FrmHyperelasticPlot.Designer.cs">
       <DependentUpon>FrmHyperelasticPlot.cs</DependentUpon>
+    </Compile>
+    <Compile Update="PlotView\PlotView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="PlotView\PlotView.Designer.cs">
+      <DependentUpon>PlotView.cs</DependentUpon>
     </Compile>
     <Compile Update="Forms\ChildMouseWheelManagedForm.cs">
       <SubType>Form</SubType>
