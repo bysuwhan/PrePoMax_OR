@@ -9,7 +9,8 @@
 #    along its diagonal into two wedges with an edge of 34 degrees;
 #  - every solid holds tetrahedra and pyramids, with nothing inverted or poor, for every recombination and in both orders;
 #  - the quadrilaterals at the sharp edges of the wedges are split into triangles, since the pyramids on them would run
-#    into each other, and the boxes, which have no sharp edge, keep a pyramid on both sides of the face they share.
+#    into each other, and the boxes, which have no sharp edge, keep a pyramid on both sides of the face they share;
+#  - a surface set to Tetrahedra by a face meshing item, also the shared one, is left out of the recombination.
 #
 #  PrePoMax.com -u MM_TON_S_C --script Test_Model_Meshing_Recombined_Compound.py -g No -x Yes -w <dir>
 #
@@ -96,6 +97,32 @@ def select_parts(selected):
     return pmx.create.selection_by_ids('geometry', 'geometry', 'parts', [part.id for part in selected])
 
 
+def select_plane(part, z):
+    data = part.get_face_data()
+    ids = [int(data.ids[i]) for i in range(data.count)
+           if abs(abs(data.normals[i][2]) - 1) < 1e-6 and abs(data.centroids[i][2] - z) < 1e-6]
+    check(len(ids) == 1, "%s has %d faces at z = %g" % (part.name, len(ids), z))
+    return pmx.create.selection_by_ids('geometry', 'geometry', 'surfaces', {part.id: ids})
+
+
+def check_triangles(name, z, what):
+    """Every element with a face on the plane stands on a triangle there."""
+    part = pmx.model.parts[name]
+    on_plane = set(int(i) for i, c in zip(part.get_node_ids(), part.get_node_coordinates()) if abs(c[2] - z) < 1e-6)
+    data = pmx.model.elements.get_data()
+    ids = set(int(i) for i in part.get_element_ids())
+    offsets, connectivity = [int(i) for i in data.offsets], [int(i) for i in data.connectivity]
+    counts = {3: 0, 4: 0}
+    for k, element_id in enumerate(data.ids):
+        if int(element_id) not in ids: continue
+        offset = offsets[k]
+        corners = 4 if int(data.node_counts[k]) in (4, 10) else 5
+        number = sum(1 for i in connectivity[offset:offset + corners] if i in on_plane)
+        if number in counts: counts[number] += 1
+    print("%s, %s: %d triangles, %d quadrilaterals at z = %g" % (what, name, counts[3], counts[4], z))
+    check(counts[3] > 0 and counts[4] == 0, what + " has quadrilaterals on the surface set to triangles")
+
+
 def check_mesh(compound, what, all_quads):
     report = pmx.model.mesh.generate([compound.name])[compound.name]
     check(report == "", what + " was not meshed: " + report)
@@ -149,6 +176,16 @@ try:
             check_mesh(compound, "the %s by %s" % (name, recombine), name == "boxes")
         items().replace_meshing_parameters("Size", second_order=True)
         check_mesh(compound, "the %s of second order" % name, name == "boxes")
+        items().replace_meshing_parameters("Size", second_order=False)
+        # The top of the first solid is the shared face of the boxes
+        for recombine, mesh_type in [("Simple", "Transfinite"), ("BlossomFullQuad", "Transfinite"), ("Simple", "Free")]:
+            if name == "wedges" and mesh_type == "Transfinite" and recombine != "Simple": continue
+            items().replace_tetrahedral_gmsh("Mesher", algorithm_recombine=recombine)
+            items().add_face_meshing("Face", select_plane(cells[0], 4.0), mesh_type=mesh_type, volume_elements="Tetrahedra")
+            what = "the %s by %s with %s triangles" % (name, recombine, mesh_type)
+            check_mesh(compound, what, False)
+            for cell in cells if name == "boxes" else cells[:1]: check_triangles(cell.name, 4.0, what)
+            items().remove(["Face"])
 finally:
     shutil.rmtree(folder, ignore_errors=True)
 print("TEST PASSED")

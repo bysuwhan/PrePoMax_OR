@@ -332,7 +332,7 @@ namespace APIs.Python.Model
                    "quadrilaterals with a pyramid on each of them, on a solid part meshed by a Netgen or a " +
                    "tetrahedral gmsh item and on the tetrahedral cells of a swept compound, or 'Tetrahedra', which " +
                    "keeps the triangles and the tetrahedra on them and turns the quadrilaterals of a quad-dominated" +
-                   " Netgen shell off. A surface that cannot be meshed as asked is refused by generate, with the " +
+                   " Netgen mesh or of a recombined tetrahedral gmsh one off. A surface that cannot be meshed as asked is refused by generate, with the " +
                    "reason.",
                    Arguments = "name: str, selection: Selection, mesh_type: str = 'Transfinite', " +
                                "triangle_pattern: str = None, volume_elements: str = 'PartSettings'", Returns = "MeshSetupItem",

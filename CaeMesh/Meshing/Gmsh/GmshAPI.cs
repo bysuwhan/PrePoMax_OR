@@ -1077,7 +1077,7 @@ namespace CaeMesh
                                                            .Concat(_ringFaces.Select(face => face.FaceId))
                                                            .Where(IsPeriodicSurface));
             }
-            if (recombine) SetShellRecombination(unrecombinedSurfaceIds);
+            if (recombine) SetSurfaceRecombination(unrecombinedSurfaceIds);
             // The nodes of the edges are spaced only for the regions that stay
             bool edgesAreMeshed = meshEdgesFirst;
             if (_patchRegions.Count > 0)
@@ -1152,7 +1152,7 @@ namespace CaeMesh
                     else if (recombine && !unrecombinedSurfaceIds.Contains(surfaceId))
                         Gmsh.Model.Mesh.SetRecombine(2, surfaceId);
                 }, getFreeQuality, mirrorSplits);
-                if (switchToFaceRecombination) SetShellRecombination(unrecombinedSurfaceIds);
+                if (switchToFaceRecombination) SetSurfaceRecombination(unrecombinedSurfaceIds);
             }
             if (meshEdgesFirst)
             {
@@ -1251,7 +1251,7 @@ namespace CaeMesh
                     // that is kept are there, and meshed again they would take the faces laid on them along
                     if (!keepExistingMesh) GenerateMesh(1);
                     Gmsh.Option.SetNumber("Mesh.MeshOnlyEmpty", 1);
-                    if (recombine) SetShellRecombination(unrecombinedSurfaceIds.Concat(chartedSurfaceIds).ToHashSet());
+                    if (recombine) SetSurfaceRecombination(unrecombinedSurfaceIds.Concat(chartedSurfaceIds).ToHashSet());
                     SetSurfaceAlgorithm(chartedSurfaceIds, (int)GmshAlgorithmMesh2DEnum.FrontalDelaunayQuads);
                 }
                 GenerateSurfaceMesh(unmeshedPatchSurfaceIds.Except(chartedSurfaceIds).ToHashSet());
@@ -1261,7 +1261,7 @@ namespace CaeMesh
                 if (chartedSurfaceIds.Length > 0)
                 {
                     SetSurfaceAlgorithm(chartedSurfaceIds, 0);
-                    if (recombine) SetShellRecombination(unrecombinedSurfaceIds);
+                    if (recombine) SetSurfaceRecombination(unrecombinedSurfaceIds);
                 }
                 if (keepExistingMesh || chartedSurfaceIds.Length > 0) Gmsh.Option.SetNumber("Mesh.MeshOnlyEmpty", 0);
             }
@@ -2155,7 +2155,7 @@ namespace CaeMesh
                 Gmsh.Option.SetNumber("Mesh.MeshOnlyEmpty", onlyEmpty);
             }
         }
-        private static void SetShellRecombination(HashSet<int> unrecombinedSurfaceIds)
+        private static void SetSurfaceRecombination(HashSet<int> unrecombinedSurfaceIds)
         {
             bool recombineAll = unrecombinedSurfaceIds.Count == 0;
             Gmsh.Option.SetNumber("Mesh.RecombineAll", recombineAll ? 1 : 0);
@@ -2171,8 +2171,8 @@ namespace CaeMesh
         private void TetrahedralGmsh(GmshSetupItem gmshSetupItem, bool preview)
         {
             bool recombine = gmshSetupItem.AlgorithmRecombine != GmshAlgorithmRecombineEnum.None;
-            // Recombine all
-            if (recombine) Gmsh.Option.SetNumber("Mesh.RecombineAll", 1);
+            // Recombine all but the surfaces set to triangles
+            if (recombine) SetSurfaceRecombination(_gmshData.TriangleFaceIds ?? new HashSet<int>());
             //
             if (preview) GenerateMesh(1);
             else if ((_gmshData.PyramidFaceIds != null && _gmshData.PyramidFaceIds.Count > 0) ||
@@ -2796,6 +2796,15 @@ namespace CaeMesh
         private bool HasPyramids(int surfaceId)
         {
             return _gmshData.PyramidFaceIds != null && _gmshData.PyramidFaceIds.Contains(surfaceId);
+        }
+        /// <summary>
+        /// Whether a surface set to triangles is left out of the recombination. The grid of a transfinite volume needs its
+        /// quadrilaterals, and the sweep recombines its surfaces by its own rules.
+        /// </summary>
+        private bool KeepsTriangles(int surfaceId, Dictionary<int, GmshVolume> volumeIdVolume)
+        {
+            return _sweepBlocks == null && _gmshData.TriangleFaceIds != null && _gmshData.TriangleFaceIds.Contains(surfaceId) &&
+                   !volumeIdVolume.Values.Any(volume => volume.Transfinite && volume.SurfaceIds.Contains(surfaceId));
         }
         /// <summary>
         /// The triangle pattern of a structured surface as gmsh names it.
@@ -8147,7 +8156,8 @@ namespace CaeMesh
                         _transfiniteSurfaceIds.Add(surface.Id);
                     }
                     //
-                    if ((recombine && surface.Recombine) || (_sweepBlocks == null && HasPyramids(surface.Id)))
+                    if ((recombine && surface.Recombine && !KeepsTriangles(surface.Id, volumeIdVolume)) ||
+                        (_sweepBlocks == null && HasPyramids(surface.Id)))
                         Gmsh.Model.Mesh.SetRecombine(2, surface.Id);
                     //
                     //Gmsh.Model.Mesh.SetSmoothing(2, surface.Id, 100);

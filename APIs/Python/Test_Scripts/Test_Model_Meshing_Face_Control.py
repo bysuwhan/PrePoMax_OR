@@ -21,8 +21,9 @@
 #    by Netgen share and on a cell the sweep leaves to tetrahedra; a shell and a solid with a structured mesh refuse them;
 #  - the transfinite mesh of a box under a box that is no block holds hexahedra in the first and tetrahedra in the other,
 #    with a pyramid on every quadrilateral they share when it recombines, and is refused on the other alone;
-#  - a surface set to triangles holds no quadrilateral on a quad-dominated Netgen shell, transfinite or free, and is
-#    refused by a recombined gmsh shell, by QuadWild and on a box of hexahedra;
+#  - a surface set to triangles holds no quadrilateral on a quad-dominated Netgen shell, transfinite or free, holds triangles
+#    by the pattern set on it on a recombined tetrahedral gmsh box, and is refused by a recombined gmsh shell, by
+#    QuadWild and on a box of hexahedra;
 #  - the faces that cannot be meshed as asked are refused and the mesh there was is kept;
 #  - the item reads back and is replaced; Test_Journal_Mesh_Setup checks its journal.
 #
@@ -667,6 +668,23 @@ def count_shapes(part_name):
     return [count_elements(part_name, shape) for shape in ["Quadrilateral", "Triangle"]]
 
 
+def get_plane_slopes(part_name, plane):
+    """The slopes, +1 or -1, of the diagonals of the triangles on the plane, which holds no quadrilateral."""
+    axis, value = plane
+    part = pmx.model.parts[part_name]
+    xyz = dict(zip([int(i) for i in part.get_node_ids()], [list(c) for c in part.get_node_coordinates()]))
+    u, v = [i for i in range(3) if i != axis]
+    slopes = set()
+    for ids in elements_of(part):
+        corners = [xyz[i] for i in ids if abs(xyz[i][axis] - value) < 1e-6]
+        check(len(corners) < 4, "a quadrilateral lies on the surface set to triangles")
+        if len(corners) != 3: continue
+        for k in range(3):
+            du, dv = [corners[k][i] - corners[k - 1][i] for i in (u, v)]
+            if abs(du) > 1e-6 and abs(dv) > 1e-6: slopes.add(1 if du * dv > 0 else -1)
+    return slopes
+
+
 def test_triangles(folder):
     """The quadrilaterals of a quad-dominated Netgen mesh are turned off surface by surface."""
     open_model(folder, "rectangle")
@@ -700,6 +718,17 @@ def test_triangles(folder):
     generate_refused(solid, [solid.name, "triangles", "quadrilaterals"], "triangles on a box of hexahedra")
     items().add_tetrahedral_gmsh("Mesher", select_parts([solid]))
     generate_ok(solid, "triangles on a box of tetrahedra")
+    # The recombination leaves the surface out, which keeps the triangle pattern set on it
+    slopes = {}
+    for pattern in ["Left", "Right"]:
+        items().replace_tetrahedral_gmsh("Mesher", algorithm_recombine="Blossom", transfinite_four_sided=True)
+        items().replace_face_meshing("Face", triangle_pattern=pattern)
+        generate_ok(solid, "triangles on a recombined box")
+        check(count_elements(solid.name, "Pyramid") > 0, "the recombined box has no pyramids")
+        slopes[pattern] = get_plane_slopes(solid.name, (2, 0.0))
+    print("slopes on the recombined box: " + str(slopes))
+    check(len(slopes["Left"]) == 1 and len(slopes["Right"]) == 1 and slopes["Left"] != slopes["Right"],
+          "the triangles on the recombined box do not follow the pattern")
 
 
 def test_pyramids(folder):
