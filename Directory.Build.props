@@ -2,9 +2,8 @@
   <!-- Shared by every SDK style project of PrePoMax.sln. A project file holds only what is its own. -->
   <PropertyGroup Condition="'$(UsingMicrosoftNETSdk)' == 'true'">
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
-    <!-- SYSLIB0050/0051: the ISerializable constructors that LegacyImport reads old files through. WFO1000: the designer
-         serializes public control properties -->
-    <NoWarn>$(NoWarn);SYSLIB0050;SYSLIB0051;WFO1000</NoWarn>
+    <!-- WFO1000: public control properties without a DesignerSerializationVisibility attribute -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
   </PropertyGroup>
   <!-- .NET compares and sorts strings with ICU, which ignores characters NLS weighs - the zero width spaces that order the
        categories of the property grid among them. The executables use NLS -->
