@@ -485,7 +485,7 @@ namespace PrePoMax
                 // PREPOMAX_DPI = SystemAware, PerMonitorV2 or DpiUnaware chooses another mode without a new build
                 HighDpiMode highDpiMode;
                 if (!Enum.TryParse(Environment.GetEnvironmentVariable("PREPOMAX_DPI"), true, out highDpiMode))
-                    highDpiMode = HighDpiMode.SystemAware;
+                    highDpiMode = HighDpiMode.PerMonitorV2;
                 Application.SetHighDpiMode(highDpiMode);
                 Application.SetDefaultFont(System.Drawing.SystemFonts.DefaultFont);
                 Application.AddMessageFilter(new UserControls.NoBeepMessageFilter());
