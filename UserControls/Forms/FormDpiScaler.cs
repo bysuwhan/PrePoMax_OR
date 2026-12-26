@@ -20,6 +20,7 @@ namespace UserControls
     {
         // Variables                                                                                                                
         private static readonly ConditionalWeakTable<Form, object> _attachedForms = new ConditionalWeakTable<Form, object>();
+        private static readonly HashSet<Form> _formsBeingScaled = new HashSet<Form>();
         private static readonly ConditionalWeakTable<Control, object> _containerBounds =
             new ConditionalWeakTable<Control, object>();
         private static readonly ConditionalWeakTable<GroupBox, object> _groupBoxOrigins =
@@ -33,7 +34,7 @@ namespace UserControls
         {
             if (!_attachedForms.TryGetValue(form, out _))
             {
-                _attachedForms.Add(form, null);
+                _attachedForms.Add(form, form.DeviceDpi);
                 form.DpiChanged += Form_DpiChanged;
                 form.Load += Form_Load;
                 form.ResizeEnd += Form_AtRest;
@@ -48,9 +49,13 @@ namespace UserControls
         }
         private static void Form_Load(object sender, EventArgs e)
         {
-            SetContainerBounds((Form)sender);
-            SetGroupBoxOrigins((Form)sender);
-            ScaleButtonImages((Form)sender);
+            Form form = (Form)sender;
+            // A control without a handle measured its text for the DPI the form was created at
+            if (_attachedForms.TryGetValue(form, out object attachedDpi) && (int)attachedDpi != form.DeviceDpi)
+                DpiScaledForm.LayoutControls(form);
+            SetContainerBounds(form);
+            SetGroupBoxOrigins(form);
+            ScaleButtonImages(form);
         }
         public static void ScaleButtonImages(Control control)
         {
@@ -239,8 +244,31 @@ namespace UserControls
             Form form = (Form)sender;
             e.Cancel = true;
             if (e.DeviceDpiNew == e.DeviceDpiOld) return;
+            // Setting the bounds of a form can change its DPI once more, as for a hidden form on another display than its
+            // owner. That change arrives while this one is applied and is applied after it
+            if (_formsBeingScaled.Contains(form)) return;
             //
-            float fontFactor = (float)e.DeviceDpiNew / e.DeviceDpiOld;
+            _formsBeingScaled.Add(form);
+            try
+            {
+                ScaleFormToDpi(form, e.DeviceDpiOld, e.DeviceDpiNew, false);
+                form.Location = e.SuggestedRectangle.Location;
+                int deviceDpi = e.DeviceDpiNew;
+                for (int i = 0; i < 3 && form.DeviceDpi != deviceDpi; i++)
+                {
+                    int deviceDpiNew = form.DeviceDpi;
+                    ScaleFormToDpi(form, deviceDpi, deviceDpiNew, true);
+                    deviceDpi = deviceDpiNew;
+                }
+            }
+            finally
+            {
+                _formsBeingScaled.Remove(form);
+            }
+        }
+        private static void ScaleFormToDpi(Form form, int deviceDpiOld, int deviceDpiNew, bool afterAnotherChange)
+        {
+            float fontFactor = (float)deviceDpiNew / deviceDpiOld;
             bool scaleBounds = form.AutoScaleMode == AutoScaleMode.Font;
             SizeF oldDimensions = form.CurrentAutoScaleDimensions;
             Size oldSize = form.Size;
@@ -248,7 +276,9 @@ namespace UserControls
             Size oldMaximumSize = form.MaximumSize;
             // The frame of the window follows the DPI and took its growth from the client area, which moved the anchored
             // controls
-            Size oldClientSize = DpiScaledForm.GetClientSizeAtDpi(form, oldSize, e.DeviceDpiOld);
+            Size oldClientSize;
+            if (afterAnotherChange) oldClientSize = form.ClientSize;
+            else oldClientSize = DpiScaledForm.GetClientSizeAtDpi(form, oldSize, deviceDpiOld);
             bool scaleClientSize = scaleBounds && form.WindowState == FormWindowState.Normal;
             if (scaleClientSize)
             {
@@ -285,8 +315,8 @@ namespace UserControls
                     form.MaximumSize = Size.Empty;
                     SizeF factor = new SizeF(newDimensions.Width / oldDimensions.Width, newDimensions.Height / oldDimensions.Height);
                     if (form is DpiScaledForm)
-                        factor.Width = DpiScaledForm.GetWidthFactor(newDimensions.Width, e.DeviceDpiNew) /
-                                       DpiScaledForm.GetWidthFactor(oldDimensions.Width, e.DeviceDpiOld);
+                        factor.Width = DpiScaledForm.GetWidthFactor(newDimensions.Width, deviceDpiNew) /
+                                       DpiScaledForm.GetWidthFactor(oldDimensions.Width, deviceDpiOld);
                     form.Scale(factor);
                     if (scaleClientSize)
                         form.ClientSize = new Size((int)Math.Round(oldClientSize.Width * factor.Width),
@@ -325,7 +355,6 @@ namespace UserControls
                 form.MinimumSize = ScaleSize(oldMinimumSize, oldSize, form.Size);
                 form.MaximumSize = ScaleSize(oldMaximumSize, oldSize, form.Size);
             }
-            form.Location = e.SuggestedRectangle.Location;
             for (int i = controls.Count - 1; i >= 0; i--) controls[i].PerformLayout();
             ScaleButtonImages(form);
             SetGroupBoxOrigins(form);

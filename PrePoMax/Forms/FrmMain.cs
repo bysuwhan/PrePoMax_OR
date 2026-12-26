@@ -98,6 +98,7 @@ namespace PrePoMax
         private Dictionary<ToolStrip, Size> _startImageScalingSizes;
         private Dictionary<ToolStripItem, int> _startToolStripControlWidths;
         private Padding _startMenuPadding;
+        private HashSet<ToolStripDropDown> _scaledDropDowns = new HashSet<ToolStripDropDown>();
         private Queue<Action> _dialogCreations;
         private System.Windows.Forms.Timer _dialogCreationTimer;
         private bool _dialogCreationFailed;
@@ -1640,6 +1641,8 @@ namespace PrePoMax
             //
             float factor = (float)DeviceDpi / _startDpi;
             toolStripContainer1.TopToolStripPanel.SuspendLayout();
+            List<ToolStrip> toolStrips = GetMainToolStrips();
+            foreach (ToolStrip toolStrip in toolStrips) toolStrip.SuspendLayout();
             foreach (var entry in _startFontSizes)
             {
                 Control control = entry.Key;
@@ -1675,6 +1678,7 @@ namespace PrePoMax
                                                 (int)Math.Round(_startMenuPadding.Top * factor),
                                                 (int)Math.Round(_startMenuPadding.Right * factor),
                                                 (int)Math.Round(_startMenuPadding.Bottom * factor));
+            foreach (ToolStrip toolStrip in toolStrips) toolStrip.ResumeLayout(true);
             toolStripContainer1.TopToolStripPanel.ResumeLayout(true);
             ApplySvgIcons();
         }
@@ -1697,6 +1701,11 @@ namespace PrePoMax
             panel.ResumeLayout(true);
             SetToolStripLocations(true);
         }
+        private void ScaledDropDown_Opening(object sender, CancelEventArgs e)
+        {
+            ToolStripDropDown dropDown = (ToolStripDropDown)sender;
+            SetDropDownFonts(dropDown.Items, dropDown.Font);
+        }
         private void SetDropDownFonts(ToolStripItemCollection items, Font font)
         {
             foreach (ToolStripItem item in items)
@@ -1707,7 +1716,8 @@ namespace PrePoMax
                     // back later, so it gets it here, where it is not yet placed on that display
                     IntPtr handle = dropDownItem.DropDown.Handle;
                     dropDownItem.DropDown.Font = font;
-                    SetDropDownFonts(dropDownItem.DropDownItems, font);
+                    // The drop downs of its items are set when it opens, since there are hundreds of them
+                    if (_scaledDropDowns.Add(dropDownItem.DropDown)) dropDownItem.DropDown.Opening += ScaledDropDown_Opening;
                 }
             }
         }

@@ -126,7 +126,7 @@ namespace UserControls
             LayoutControls(this);
             FormDpiScaler.LayoutPropertyGrids(this);
         }
-        private static void LayoutControls(Control control)
+        internal static void LayoutControls(Control control)
         {
             foreach (Control child in control.Controls) LayoutControls(child);
             if (control.Controls.Count > 0) control.PerformLayout();
