@@ -20,7 +20,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10219)]
-    public abstract class Command   //: ISerializable - this would mean that all derived classes must be Serializable !!!
+    public abstract partial class Command
     {
         // Variables                                                                                                                
         [PmxKey(0)] protected string _name;
@@ -50,26 +50,6 @@ namespace PrePoMax.Commands
             _name = name;
             _dateCreated = DateTime.Now;
             _periodicFacesSplitOnlyOnRequest = true;
-        }
-        protected Command(SerializationInfo info, StreamingContext context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "Command+_name":                               // Compatibility for version v.2.5.2
-                    case "_name":
-                        _name = (string)entry.Value; break;
-                    case "Command+_dateCreated":                        // Compatibility for version v.2.5.2
-                    case "_dateCreated":
-                        _dateCreated = (DateTime)entry.Value; break;
-                    case "Command+_timeSpan":                           // Compatibility for version v.2.5.2
-                    case "_timeSpan":
-                        _timeSpan = (TimeSpan)entry.Value; break;
-                    case "_periodicFacesSplitOnlyOnRequest":
-                        _periodicFacesSplitOnlyOnRequest = (bool)entry.Value; break;
-                }
-            }
         }
 
 

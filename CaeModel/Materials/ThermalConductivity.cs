@@ -18,7 +18,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3186)]
-    public class ThermalConductivity : MaterialProperty
+    public partial class ThermalConductivity : MaterialProperty
     {
         // Variables                                                                                                                
         [PmxKey(0)] private EquationContainer[][] _thermalConductivityTemp;
@@ -40,25 +40,6 @@ namespace CaeModel
         public ThermalConductivity(EquationContainer[][] thermalConductivityTemp)
         {
             SetThermalConductivityTemp(thermalConductivityTemp, false);
-        }
-        public ThermalConductivity(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_thermalConductivityTemp":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double[][] values)
-                            SetThermalConductivityTemp(values, false);
-                        else
-                            SetThermalConductivityTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

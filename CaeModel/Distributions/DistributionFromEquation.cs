@@ -12,7 +12,6 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using CaeGlobals;
 using CaeMesh;
@@ -23,13 +22,13 @@ using static CaeGlobals.Geometry2;
 namespace CaeModel
 {
     [PmxType(3032)]
-    public class DistributionFromEquation : Distribution
+    public partial class DistributionFromEquation : Distribution
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _equationMagnitude;          //ISerializable
-        [PmxKey(1)] private string _equationD1;                 //ISerializable
-        [PmxKey(2)] private string _equationD2;                 //ISerializable
-        [PmxKey(3)] private string _equationD3;                 //ISerializable
+        [PmxKey(0)] private string _equationMagnitude;
+        [PmxKey(1)] private string _equationD1;
+        [PmxKey(2)] private string _equationD2;
+        [PmxKey(3)] private string _equationD3;
 
 
         // Properties                                                                                                               
@@ -63,26 +62,6 @@ namespace CaeModel
             _equationD1 = equationD1;
             _equationD2 = equationD2;
             _equationD3 = equationD3;
-        }
-        public DistributionFromEquation(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_equationMagnitude":
-                        _equationMagnitude = (string)entry.Value; break;
-                    case "_equationD1":
-                        _equationD1 = (string)entry.Value; break;
-                    case "_equationD2":
-                        _equationD2 = (string)entry.Value; break;
-                    case "_equationD3":
-                        _equationD3 = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

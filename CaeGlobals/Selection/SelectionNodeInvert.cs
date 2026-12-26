@@ -12,12 +12,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 
 namespace CaeGlobals
 {
     [PmxType(1028)]
-    public class SelectionNodeInvert : SelectionNode
+    public partial class SelectionNodeInvert : SelectionNode
     {
         // Variables                                                                                                                
 
@@ -28,10 +27,6 @@ namespace CaeGlobals
         // Constructors                                                                                                             
         public SelectionNodeInvert()
             : base(vtkSelectOperation.Invert)
-        {
-        }
-        public SelectionNodeInvert(SerializationInfo info, StreamingContext context)
-            : base(info, context)
         {
         }
 

@@ -11,25 +11,24 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2067)]
-    public class GeometryRepair : IContainsPropertyEquations
+    public partial class GeometryRepair : IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int[] _creationIds;                         //ISerializable
-        [PmxKey(1)] private Selection _creationData;                    //ISerializable
-        [PmxKey(2)] private bool _fixShape;                             //ISerializable
-        [PmxKey(3)] private bool _removeSmallEdges;                     //ISerializable
-        [PmxKey(4)] private bool _removeSmallFaces;                     //ISerializable
-        [PmxKey(5)] private bool _sewFaces;                             //ISerializable
-        [PmxKey(6)] private bool _fuseFaces;                            //ISerializable
-        [PmxKey(7)] private bool _joinEdges;                            //ISerializable
-        [PmxKey(8)] private double _tolerance;                          //ISerializable
+        [PmxKey(0)] private int[] _creationIds;
+        [PmxKey(1)] private Selection _creationData;
+        [PmxKey(2)] private bool _fixShape;
+        [PmxKey(3)] private bool _removeSmallEdges;
+        [PmxKey(4)] private bool _removeSmallFaces;
+        [PmxKey(5)] private bool _sewFaces;
+        [PmxKey(6)] private bool _fuseFaces;
+        [PmxKey(7)] private bool _joinEdges;
+        [PmxKey(8)] private double _tolerance;
         [PmxKey(9)] private PropertyEquations _propertyEquations;
 
 
@@ -81,36 +80,6 @@ namespace CaeMesh
             _fuseFaces = true;
             _joinEdges = true;
             _tolerance = double.NaN;
-        }
-        public GeometryRepair(SerializationInfo info, StreamingContext context)
-            : this()
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_fixShape":
-                        _fixShape = (bool)entry.Value; break;
-                    case "_removeSmallEdges":
-                        _removeSmallEdges = (bool)entry.Value; break;
-                    case "_removeSmallFaces":
-                        _removeSmallFaces = (bool)entry.Value; break;
-                    case "_sewFaces":
-                        _sewFaces = (bool)entry.Value; break;
-                    case "_fuseFaces":
-                        _fuseFaces = (bool)entry.Value; break;
-                    case "_joinEdges":
-                        _joinEdges = (bool)entry.Value; break;
-                    case "_tolerance":
-                        _tolerance = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -20,16 +20,16 @@ using System.Drawing;
 namespace CaeModel
 {
     [PmxType(3203)]
-    public abstract class Section : NamedClass, IMultiRegion, IContainsEquations
+    public abstract partial class Section : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _materialName;               //ISerializable
-        [PmxKey(1)] private string _regionName;                 //ISerializable
-        [PmxKey(2)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(3)] private int[] _creationIds;                 //ISerializable
-        [PmxKey(4)] private Selection _creationData;            //ISerializable
-        [PmxKey(5)] private EquationContainer _thickness;       //ISerializable
-        [PmxKey(6)] private bool _twoD;                         //ISerializable
+        [PmxKey(0)] private string _materialName;
+        [PmxKey(1)] private string _regionName;
+        [PmxKey(2)] private RegionTypeEnum _regionType;
+        [PmxKey(3)] private int[] _creationIds;
+        [PmxKey(4)] private Selection _creationData;
+        [PmxKey(5)] private EquationContainer _thickness;
+        [PmxKey(6)] private bool _twoD;
 
 
         // Properties                                                                                                               
@@ -53,47 +53,6 @@ namespace CaeModel
             _creationData = null;
             Thickness = new EquationContainer(typeof(StringLengthConverter), thickness);
             _twoD = twoD;
-        }
-        public Section(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_materialName":
-                    case "Section+_materialName":       // Compatibility for version v1.4.0
-                        _materialName = (string)entry.Value; break;
-                    case "_regionName":
-                    case "Section+_regionName":         // Compatibility for version v1.4.0
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                    case "Section+_regionType":         // Compatibility for version v1.4.0
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                    case "Section+_creationIds":        // Compatibility for version v1.4.0
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                    case "Section+_creationData":       // Compatibility for version v1.4.0
-                        _creationData = (Selection)entry.Value; break;
-                    case "_thickness":
-                    case "Section+_thickness":          // Compatibility for version v1.4.0
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double value)
-                        {
-                            if (value == 0 && !(this is ShellSection || this is MembraneSection)) value = 1;
-                            Thickness = new EquationContainer(typeof(StringLengthConverter), value);
-                        }
-                        else
-                            SetThickness((EquationContainer)entry.Value, false);
-                        break;
-                    case "_twoD":
-                    case "Section+_twoD":               // Compatibility for version v1.4.0
-                        _twoD = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

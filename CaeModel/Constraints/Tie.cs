@@ -20,7 +20,7 @@ using System.Text.RegularExpressions;
 namespace CaeModel
 {
     [PmxType(3020)]
-    public class Tie : Constraint
+    public partial class Tie : Constraint
     {
         // Static variables                                                                                                         
         public static readonly double InitialPositionTolerance = 0.05;
@@ -28,8 +28,8 @@ namespace CaeModel
 
         // Variables                                                                                                                
         private static string _nonNegative = "The value must be larger or equal to 0.";
-        [PmxKey(0)] private EquationContainer _positionTolerance;       //ISerializable
-        [PmxKey(1)] private bool _adjust;                               //ISerializable
+        [PmxKey(0)] private EquationContainer _positionTolerance;
+        [PmxKey(1)] private bool _adjust;
 
 
         // Properties                                                                                                               
@@ -52,43 +52,6 @@ namespace CaeModel
             //
             PositionTolerance = new EquationContainer(typeof(StringLengthDefaultConverter), positionTolerance);
             _adjust = adjust;
-        }
-        public Tie(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            bool foundPosTol = false;   // Compatibility for version v1.4.0 ?
-            bool foundAdjust = false;   // Compatibility for version v1.4.0 ?
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_positionTolerance":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueDouble)
-                        {
-                            if (valueDouble < 0) valueDouble = double.NaN; // Compatibility for version v1.4.0 ?
-                            PositionTolerance = new EquationContainer(typeof(StringLengthDefaultConverter), valueDouble);
-                        }
-                        else
-                            SetPositionTolerance((EquationContainer)entry.Value, false);
-                        foundPosTol = true;
-                        break;
-                    case "_adjust":
-                        _adjust = (bool)entry.Value; foundAdjust = true; break;
-                    // Compatibility for version v1.1.1
-                    case "_masterSurfaceName":
-                        MasterRegionName = (string)entry.Value; break;
-                    // Compatibility for version v1.1.1
-                    case "_slaveSurfaceName":
-                        SlaveRegionName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v1.4.0 ?
-            if (!foundPosTol) PositionTolerance = new EquationContainer(typeof(StringLengthDefaultConverter), double.NaN);
-            if (!foundAdjust) _adjust = true;
         }
 
 

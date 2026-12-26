@@ -151,7 +151,7 @@ namespace PrePoMax.LegacyImport
             //
             ConstructorInfo constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                                                               null, _serializationConstructorTypes, null);
-            object item = FormatterServices.GetUninitializedObject(type);
+            object item = RuntimeHelpers.GetUninitializedObject(type);
             if (!type.IsValueType) Remember(record, item);
             // A type the binary formatter gave its members through this constructor still has it, while the domain types
             // no longer implement ISerializable, since nothing writes that format any more

@@ -9,7 +9,6 @@
 
 using CaeMesh;
 using System;
-using System.Runtime.Serialization;
 
 using PrePoMax.Python.Journal;
 using CaeGlobals;
@@ -17,11 +16,11 @@ using CaeGlobals;
 namespace PrePoMax.Commands
 {
     [PmxType(10078)]
-    class CCreateBoundaryLayer : PreprocessCommand
+    partial class CCreateBoundaryLayer : PreprocessCommand
     {
         // Variables
-        [PmxKey(0)] private GeometrySelection _geometrySelection;   //ISerializable
-        [PmxKey(1)] private double _thickness;                      //ISerializable
+        [PmxKey(0)] private GeometrySelection _geometrySelection;
+        [PmxKey(1)] private double _thickness;
 
 
         // Constructor
@@ -30,26 +29,6 @@ namespace PrePoMax.Commands
         {
             _geometrySelection = geometrySelection;
             _thickness = thickness;
-        }
-        public CCreateBoundaryLayer(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            int[] geometryIds = null;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_geometryIds":            // Compatibility for version v2.6.2 and older
-                        geometryIds = (int[])entry.Value; break;
-                    case "_geometrySelection":
-                        _geometrySelection = (GeometrySelection)entry.Value; break;
-                    case "_thickness":
-                        _thickness = (double)entry.Value; break;
-                }
-            }
-            // An older command stored the resolved ids only; it keeps replaying from them
-            if (_geometrySelection == null)
-                _geometrySelection = new GeometrySelection("Selection", geometryIds, null);
         }
 
 

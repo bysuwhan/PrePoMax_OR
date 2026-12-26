@@ -14,13 +14,12 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 
 namespace CaeModel
 {
     [PmxType(3017)]
-    public class RigidBody : Constraint, IMultiRegion // ISerializable must be here
+    public partial class RigidBody : Constraint, IMultiRegion
     {
         // Variables                                                                                                                
 
@@ -38,34 +37,6 @@ namespace CaeModel
         public RigidBody(string name, string referencePointName, string regionName, RegionTypeEnum regionType, bool twoD)
             : base(name, referencePointName, RegionTypeEnum.ReferencePointName, regionName, regionType, twoD)
         {
-        }
-        public RigidBody(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    // Compatibility for version v1.1.1
-                    case "_referencePointName":
-                        MasterRegionName = (string)entry.Value; break;
-                    // Compatibility for version v1.1.1
-                    case "_regionName":
-                        RegionName = (string)entry.Value; break;
-                    // Compatibility for version v1.1.1
-                    case "_regionType":
-                        RegionType = (RegionTypeEnum)entry.Value; break;
-                    // Compatibility for version v1.1.1
-                    case "_creationIds":
-                        CreationIds = (int[])entry.Value; break;
-                    // Compatibility for version v1.1.1
-                    case "_creationData":
-                        CreationData = (Selection)entry.Value; break;
-                    //
-                    default:
-                        break;
-                }
-            }
         }
 
 

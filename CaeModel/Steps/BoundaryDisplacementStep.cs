@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3213)]
-    public class BoundaryDisplacementStep : Step
+    public partial class BoundaryDisplacementStep : Step
     {
         // Variables                                                                                                                
 
@@ -35,12 +34,6 @@ namespace CaeModel
         public BoundaryDisplacementStep(string name, bool addFieldOutputs)    // must be a separate constructor!
             : base(name)
         {
-        }
-
-        //ISerializable
-        public BoundaryDisplacementStep(SerializationInfo info, StreamingContext context)
-            :base(info, context)
-        {            
         }
 
 

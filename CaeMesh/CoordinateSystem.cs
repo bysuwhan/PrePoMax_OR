@@ -42,31 +42,31 @@ namespace CaeMesh
     }
     //
     [PmxType(2004)]
-    public class CoordinateSystem : NamedClass, IContainsEquations
+    public partial class CoordinateSystem : NamedClass, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private CoordinateSystemTypeEnum _type;                 //ISerializable
-        [PmxKey(1)] private EquationContainer _x1;                          //ISerializable
-        [PmxKey(2)] private EquationContainer _y1;                          //ISerializable
-        [PmxKey(3)] private EquationContainer _z1;                          //ISerializable
-        [PmxKey(4)] private EquationContainer _x2;                          //ISerializable
-        [PmxKey(5)] private EquationContainer _y2;                          //ISerializable
-        [PmxKey(6)] private EquationContainer _z2;                          //ISerializable
-        [PmxKey(7)] private EquationContainer _x3;                          //ISerializable
-        [PmxKey(8)] private EquationContainer _y3;                          //ISerializable
-        [PmxKey(9)] private EquationContainer _z3;                          //ISerializable
-        [PmxKey(10)] private CsPointCreatedFromEnum _centerCreatedFrom;      //ISerializable
-        [PmxKey(11)] private CsPointCreatedFromEnum _pointXCreatedFrom;      //ISerializable
-        [PmxKey(12)] private CsPointCreatedFromEnum _pointXYCreatedFrom;     //ISerializable
-        [PmxKey(13)] private int[] _centerCreationIds;                       //ISerializable
-        [PmxKey(14)] private Selection _centerCreationData;                  //ISerializable
-        [PmxKey(15)] private int[] _pointXCreationIds;                       //ISerializable
-        [PmxKey(16)] private Selection _pointXCreationData;                  //ISerializable
-        [PmxKey(17)] private int[] _pointXYCreationIds;                      //ISerializable
-        [PmxKey(18)] private Selection _pointXYCreationData;                 //ISerializable
-        [PmxKey(19)] private bool _nameVisible;                              //ISerializable
-        [PmxKey(20)] private bool _twoD;                                     //ISerializable
-        [PmxKey(21)] private Color _color;                                   //ISerializable
+        [PmxKey(0)] private CoordinateSystemTypeEnum _type;
+        [PmxKey(1)] private EquationContainer _x1;
+        [PmxKey(2)] private EquationContainer _y1;
+        [PmxKey(3)] private EquationContainer _z1;
+        [PmxKey(4)] private EquationContainer _x2;
+        [PmxKey(5)] private EquationContainer _y2;
+        [PmxKey(6)] private EquationContainer _z2;
+        [PmxKey(7)] private EquationContainer _x3;
+        [PmxKey(8)] private EquationContainer _y3;
+        [PmxKey(9)] private EquationContainer _z3;
+        [PmxKey(10)] private CsPointCreatedFromEnum _centerCreatedFrom;
+        [PmxKey(11)] private CsPointCreatedFromEnum _pointXCreatedFrom;
+        [PmxKey(12)] private CsPointCreatedFromEnum _pointXYCreatedFrom;
+        [PmxKey(13)] private int[] _centerCreationIds;
+        [PmxKey(14)] private Selection _centerCreationData;
+        [PmxKey(15)] private int[] _pointXCreationIds;
+        [PmxKey(16)] private Selection _pointXCreationData;
+        [PmxKey(17)] private int[] _pointXYCreationIds;
+        [PmxKey(18)] private Selection _pointXYCreationData;
+        [PmxKey(19)] private bool _nameVisible;
+        [PmxKey(20)] private bool _twoD;
+        [PmxKey(21)] private Color _color;
         [NonSerialized] private Vec3D _center;
         [NonSerialized] private int _centerLengthUnitId;
         [NonSerialized] private Vec3D _dx;
@@ -140,64 +140,6 @@ namespace CaeMesh
             Clear();
             //
             _twoD = twoD;
-        }
-        public CoordinateSystem(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_type":
-                        _type = (CoordinateSystemTypeEnum)entry.Value; break;
-                    case "_x1":
-                        SetX1((EquationContainer)entry.Value, false); break;
-                    case "_y1":
-                        SetY1((EquationContainer)entry.Value, false); break;
-                    case "_z1":
-                        SetZ1((EquationContainer)entry.Value, false); break;
-                    case "_x2":
-                        SetX2((EquationContainer)entry.Value, false); break;
-                    case "_y2":
-                        SetY2((EquationContainer)entry.Value, false); break;
-                    case "_z2":
-                        SetZ2((EquationContainer)entry.Value, false); break;
-                    case "_x3":
-                        SetX3((EquationContainer)entry.Value, false); break;
-                    case "_y3":
-                        SetY3((EquationContainer)entry.Value, false); break;
-                    case "_z3":
-                        SetZ3((EquationContainer)entry.Value, false); break;
-                    case "_centerCreatedFrom":
-                        _centerCreatedFrom = (CsPointCreatedFromEnum)entry.Value; break;
-                    case "_pointXCreatedFrom":
-                        _pointXCreatedFrom = (CsPointCreatedFromEnum)entry.Value; break;
-                    case "_pointXYCreatedFrom":
-                        _pointXYCreatedFrom = (CsPointCreatedFromEnum)entry.Value; break;
-                    case "_centerCreationIds":
-                        _centerCreationIds = (int[])entry.Value; break;
-                    case "_centerCreationData":
-                        _centerCreationData = (Selection)entry.Value; break;
-                    case "_pointXCreationIds":
-                        _pointXCreationIds = (int[])entry.Value; break;
-                    case "_pointXCreationData":
-                        _pointXCreationData = (Selection)entry.Value; break;
-                    case "_pointXYCreationIds":
-                        _pointXYCreationIds = (int[])entry.Value; break;
-                    case "_pointXYCreationData":
-                        _pointXYCreationData = (Selection)entry.Value; break;
-                    case "_nameVisible":
-                        _nameVisible = (bool)entry.Value; break;
-                    case "_twoD":
-                        _twoD = (bool)entry.Value; break;
-                    case "_color":
-                        _color = (Color)entry.Value; break;
-                }
-            }
-            // Compatibility for version v2.1.2
-            if (_centerCreationData == null) _centerCreatedFrom = CsPointCreatedFromEnum.Coordinates;
-            if (_pointXCreationData == null) _pointXCreatedFrom = CsPointCreatedFromEnum.Coordinates;
-            if (_pointXYCreationData == null) _pointXYCreatedFrom = CsPointCreatedFromEnum.Coordinates;
         }
 
 

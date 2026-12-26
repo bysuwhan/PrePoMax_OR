@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -24,14 +23,7 @@ namespace CaeMesh
     /// its source touches, so an item read from a file is turned into a sweep item when the file is opened.
     /// </summary>
     [PmxType(2118)]
-    public class RevolveMesh : SweepMesh
+    public partial class RevolveMesh : SweepMesh
     {
-        // Constructors
-        public RevolveMesh(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // The axis, the angle and the full 360 degree model of the revolve mesher are found by the blocks now;
-            // its source type is read by the sweep item
-        }
     }
 }

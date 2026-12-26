@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.ComponentModel;
 using System.IO.Compression;
 using System.IO;
@@ -23,14 +22,14 @@ using static CaeGlobals.Geometry2;
 namespace CaeResults
 {
     [PmxType(5037)]
-    public class HistoryResultEntries : NamedClass
+    public partial class HistoryResultEntries : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private List<double> _time;             //ISerializable
-        [PmxKey(1)] private List<double> _values;           //ISerializable
-        [PmxKey(2)] private List<int> _count;               //ISerializable
-        [PmxKey(3)] private bool _local;                    //ISerializable
-        [PmxKey(4)] private string _unit;                   //ISerializable
+        [PmxKey(0)] private List<double> _time;
+        [PmxKey(1)] private List<double> _values;
+        [PmxKey(2)] private List<int> _count;
+        [PmxKey(3)] private bool _local;
+        [PmxKey(4)] private string _unit;
 
 
         // Properties                                                                                                               
@@ -52,26 +51,6 @@ namespace CaeResults
             _count = new List<int>();
             _local = local;
             _unit = null;
-        }
-        public HistoryResultEntries(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_time":
-                        _time = (List<double>)entry.Value; break;
-                    case "_values":
-                        _values = (List<double>)entry.Value; break;
-                    case "_count":
-                        _count = (List<int>)entry.Value; break;
-                    case "_local":
-                        _local = (bool)entry.Value; break;
-                    case "_unit":
-                        _unit = (string)entry.Value; break;
-                }
-            }
         }
 
 

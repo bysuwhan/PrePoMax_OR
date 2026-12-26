@@ -18,10 +18,10 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3175)]
-    public class Density : MaterialProperty
+    public partial class Density : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _densityTemp;         //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _densityTemp;
 
 
         // Properties                                                                                                               
@@ -36,25 +36,6 @@ namespace CaeModel
         public Density(EquationContainer[][] densityTemp)
         {
             SetDensityTemp(densityTemp, false);
-        }
-        public Density(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_densityTemp":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double[][] values)
-                            SetDensityTemp(values, false);
-                        else
-                            SetDensityTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

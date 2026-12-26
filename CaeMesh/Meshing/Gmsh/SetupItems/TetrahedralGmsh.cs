@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -20,7 +19,7 @@ using GmshCommon;
 namespace CaeMesh
 {
     [PmxType(2121)]
-    public class TetrahedralGmsh : GmshSetupItem
+    public partial class TetrahedralGmsh : GmshSetupItem
     {
         // Variables                                                                                                                
 
@@ -38,18 +37,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(tetrahedronGmsh);
-        }
-        public TetrahedralGmsh(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    default:
-                        break;
-                }
-            }
         }
 
 

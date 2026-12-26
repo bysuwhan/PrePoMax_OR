@@ -18,10 +18,10 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3205)]
-    public class ShellSection : Section
+    public partial class ShellSection : Section
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _offset;         //ISerializable
+        [PmxKey(0)] private EquationContainer _offset;
 
 
         // Properties                                                                                                               
@@ -34,25 +34,6 @@ namespace CaeModel
             : base(name, materialName, regionName, regionType, thickness, twoD)
         {
             Offset = new EquationContainer(typeof(StringDoubleConverter), 0);
-        }
-        public ShellSection(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_offset":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double value)
-                            Offset = new EquationContainer(typeof(StringDoubleConverter), value);
-                        else
-                            SetOffset((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

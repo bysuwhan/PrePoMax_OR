@@ -15,29 +15,28 @@ using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
 using System.Drawing;
-using System.Runtime.Serialization;
 
 
 namespace CaeModel
 {
     [PmxType(3004)]
-    public abstract class Constraint : NamedClass, IMasterSlaveMultiRegion, IContainsEquations
+    public abstract partial class Constraint : NamedClass, IMasterSlaveMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _masterRegionName;               //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _masterRegionType;       //ISerializable
-        [PmxKey(2)] private string _slaveRegionName;                //ISerializable
-        [PmxKey(3)] private RegionTypeEnum _slaveRegionType;        //ISerializable
+        [PmxKey(0)] private string _masterRegionName;
+        [PmxKey(1)] private RegionTypeEnum _masterRegionType;
+        [PmxKey(2)] private string _slaveRegionName;
+        [PmxKey(3)] private RegionTypeEnum _slaveRegionType;
         //
-        [PmxKey(4)] private int[] _masterCreationIds;               //ISerializable
-        [PmxKey(5)] private Selection _masterCreationData;          //ISerializable
-        [PmxKey(6)] private int[] _slaveCreationIds;                //ISerializable
-        [PmxKey(7)] private Selection _slaveCreationData;           //ISerializable
+        [PmxKey(4)] private int[] _masterCreationIds;
+        [PmxKey(5)] private Selection _masterCreationData;
+        [PmxKey(6)] private int[] _slaveCreationIds;
+        [PmxKey(7)] private Selection _slaveCreationData;
         //
-        [PmxKey(8)] protected Color _masterColor;                   //ISerializable
-        [PmxKey(9)] protected Color _slaveColor;                    //ISerializable
+        [PmxKey(8)] protected Color _masterColor;
+        [PmxKey(9)] protected Color _slaveColor;
         //
-        [PmxKey(10)] private bool _twoD;                             //ISerializable
+        [PmxKey(10)] private bool _twoD;
 
 
         // Properties                                                                                                               
@@ -77,44 +76,6 @@ namespace CaeModel
             _slaveColor = DefaultColor;
             //
             _twoD = twoD;
-        }
-        public Constraint(SerializationInfo info, StreamingContext context)
-            : base (info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_masterRegionName":
-                        _masterRegionName = (string)entry.Value; break;
-                    case "_masterRegionType":
-                        _masterRegionType = (RegionTypeEnum)entry.Value; break;
-                    case "_slaveRegionName":
-                        _slaveRegionName = (string)entry.Value; break;
-                    case "_slaveRegionType":
-                        _slaveRegionType = (RegionTypeEnum)entry.Value; break;
-                    //
-                    case "_masterCreationIds":
-                        _masterCreationIds = (int[])entry.Value; break;
-                    case "_masterCreationData":
-                        _masterCreationData = (Selection)entry.Value; break;
-                    case "_slaveCreationIds":
-                        _slaveCreationIds = (int[])entry.Value; break;
-                    case "_slaveCreationData":
-                        _slaveCreationData = (Selection)entry.Value; break;
-                    //
-                    case "_masterColor":
-                        _masterColor = (Color)entry.Value; break;
-                    case "_slaveColor":
-                        _slaveColor = (Color)entry.Value; break;
-                    //
-                    case "_twoD":
-                        _twoD = (bool)entry.Value; break;
-                    //
-                    default:
-                        break;
-                }
-            }
         }
 
 

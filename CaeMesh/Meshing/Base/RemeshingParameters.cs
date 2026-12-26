@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,13 +17,13 @@ using CaeGlobals;
 namespace CaeMesh
 {
     [PmxType(2094)]
-    public class RemeshingParameters : MeshingParameters, IMultiRegion
+    public partial class RemeshingParameters : MeshingParameters, IMultiRegion
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(1)] private string _regionName;                 //ISerializable
-        [PmxKey(2)] private double _hausdorff;                  //ISerializable
-        [PmxKey(3)] private bool _keepModelEdges;               //ISerializable
+        [PmxKey(0)] private RegionTypeEnum _regionType;
+        [PmxKey(1)] private string _regionName;
+        [PmxKey(2)] private double _hausdorff;
+        [PmxKey(3)] private bool _keepModelEdges;
 
 
         // Properties                                                                                                               
@@ -50,28 +49,6 @@ namespace CaeMesh
             _regionType = regionType;
             _hausdorff = 0.01;
             _keepModelEdges = true;
-        }
-        public RemeshingParameters(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    // Up to version v2.6.2 both values were written by MeshingParameters, into the
-                    // same flat SerializationInfo, so an old remeshing command keeps them
-                    case "_hausdorff":
-                        _hausdorff = (double)entry.Value; break;
-                    case "_keepModelEdges":
-                        _keepModelEdges = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

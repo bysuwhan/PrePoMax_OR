@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,12 +17,12 @@ using CaeGlobals;
 namespace CaeMesh
 {
     [PmxType(2072)]
-    public class SplitByPlaneThreePoints : GeometryFeature
+    public partial class SplitByPlaneThreePoints : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private double[][] _points;                         //ISerializable
-        [PmxKey(1)] private int _numberOfPoints;                        //ISerializable
-        [PmxKey(2)] private double _offset;                             //ISerializable
+        [PmxKey(0)] private double[][] _points;
+        [PmxKey(1)] private int _numberOfPoints;
+        [PmxKey(2)] private double _offset;
 
 
         // Properties
@@ -46,24 +45,6 @@ namespace CaeMesh
             _points = new double[][] { new double[3], new double[3], new double[3] };
             _numberOfPoints = 0;
             _offset = 0;
-        }
-        public SplitByPlaneThreePoints(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_points":
-                        _points = (double[][])entry.Value; break;
-                    case "_numberOfPoints":
-                        _numberOfPoints = (int)entry.Value; break;
-                    case "_offset":
-                        _offset = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

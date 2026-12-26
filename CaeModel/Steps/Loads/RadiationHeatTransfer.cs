@@ -19,16 +19,16 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3268)]
-    public class RadiationHeatTransfer : Load
+    public partial class RadiationHeatTransfer : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;                    //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;             //ISerializable
-        [PmxKey(2)] private bool _cavityRadiation;                  //ISerializable
-        [PmxKey(3)] private string _cavityName;                     //ISerializable
-        [PmxKey(4)] private EquationContainer _sinkTemperature;     //ISerializable
-        [PmxKey(5)] private EquationContainer _emissivity;          //ISerializable
-        [PmxKey(6)] protected string _emissivityAmplitudeName;      //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private bool _cavityRadiation;
+        [PmxKey(3)] private string _cavityName;
+        [PmxKey(4)] private EquationContainer _sinkTemperature;
+        [PmxKey(5)] private EquationContainer _emissivity;
+        [PmxKey(6)] protected string _emissivityAmplitudeName;
 
 
         // Properties                                                                                                               
@@ -84,42 +84,6 @@ namespace CaeModel
             SinkTemperature = new EquationContainer(typeof(StringTemperatureConverter), sinkTemperature);
             Emissivity = new EquationContainer(typeof(StringDoubleConverter), emissivity);
             _emissivityAmplitudeName = null;
-        }
-        public RadiationHeatTransfer(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceName":
-                        _surfaceName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_cavityRadiation":
-                        _cavityRadiation = (bool)entry.Value; break;
-                    case "_cavityName":
-                        _cavityName = (string)entry.Value; break;
-                    case "_sinkTemperature":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueTemp)
-                            SinkTemperature = new EquationContainer(typeof(StringTemperatureConverter), valueTemp);
-                        else
-                            SetSinkTemperature((EquationContainer)entry.Value, false);
-                        break;
-                    case "_emissivity":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueEm)
-                            Emissivity = new EquationContainer(typeof(StringDoubleConverter), valueEm);
-                        else
-                            SetEmissivity((EquationContainer)entry.Value, false);
-                        break;
-                    case "_emissivityAmplitudeName":
-                        _emissivityAmplitudeName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -12,7 +12,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -21,14 +20,14 @@ using CaeGlobals;
 namespace FileInOut.Output.Calculix
 {
     [PmxType(3058)]
-    public abstract class CalculixKeyword //: ISerializable - this would mean that all derived classes must be Serializable !!!
+    public abstract partial class CalculixKeyword
     {
         // Variables                                                                                                                
         // CalculiX reads this many characters of a line
         protected const int CalculixLineLength = 132;
         protected const int DataChunkSize = 16384;
-        [PmxKey(0)] protected List<CalculixKeyword> _keywords;          //ISerializable
-        [PmxKey(1)] private bool _active;                               //ISerializable
+        [PmxKey(0)] protected List<CalculixKeyword> _keywords;
+        [PmxKey(1)] private bool _active;
 
 
         // Properties                                                                                                               
@@ -41,22 +40,6 @@ namespace FileInOut.Output.Calculix
         {
             _keywords = new List<CalculixKeyword>();
             _active = true;
-        }
-
-        public CalculixKeyword(SerializationInfo info, StreamingContext context)
-        {
-            _active = true; // Compatibility v 2.4.0
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_keywords":
-                        _keywords = (List<CalculixKeyword>)entry.Value; break;
-                    case "_active":
-                        _active = (bool)entry.Value; break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

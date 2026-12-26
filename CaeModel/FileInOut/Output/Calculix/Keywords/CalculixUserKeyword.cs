@@ -12,7 +12,6 @@ using CaeModel;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -21,13 +20,13 @@ using CaeGlobals;
 namespace FileInOut.Output.Calculix
 {
     [PmxType(3061)]
-    public class CalculixUserKeyword : CalculixKeyword
+    public partial class CalculixUserKeyword : CalculixKeyword
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _firstLine;                  //ISerializable
-        [PmxKey(1)] private string _data;                       //ISerializable
-        [PmxKey(2)] private object _parent;                     //ISerializable
-        [PmxKey(3)] private bool _suppressed;                   //ISerializable
+        [PmxKey(0)] private string _firstLine;
+        [PmxKey(1)] private string _data;
+        [PmxKey(2)] private object _parent;
+        [PmxKey(3)] private bool _suppressed;
 
 
         // Properties                                                                                                               
@@ -42,26 +41,6 @@ namespace FileInOut.Output.Calculix
         {
             _data = data;
             _parent = null;
-            UpdateFirstLine();
-        }
-        public CalculixUserKeyword(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_firstLine":
-                        _firstLine = (string)entry.Value; break;
-                    case "_data":
-                        _data = (string)entry.Value; break;
-                    case "_parent":
-                        _parent = (object)entry.Value; break;
-                    case "_suppressed":
-                        _suppressed = (bool)entry.Value; break;
-                }
-            }
-            //
             UpdateFirstLine();
         }
 

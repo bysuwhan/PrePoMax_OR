@@ -14,16 +14,15 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 namespace CaeModel
 {
     [PmxType(3271)]
-    public abstract class VariablePressure : Load
+    public abstract partial class VariablePressure : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected string _surfaceName;          //ISerializable
-        [PmxKey(1)] protected RegionTypeEnum _regionType;   //ISerializable
+        [PmxKey(0)] protected string _surfaceName;
+        [PmxKey(1)] protected RegionTypeEnum _regionType;
 
 
         // Properties                                                                                                               
@@ -39,24 +38,6 @@ namespace CaeModel
         {
             _surfaceName = regionName;
             _regionType = regionType;
-        }
-        public VariablePressure(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceName":
-                        _surfaceName = (string)entry.Value; break;
-                    case "_regionType":
-                    case "VariablePressure+_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value;
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

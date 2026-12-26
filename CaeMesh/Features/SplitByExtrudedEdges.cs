@@ -11,23 +11,22 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2070)]
-    public class SplitByExtrudedEdges : GeometryFeature
+    public partial class SplitByExtrudedEdges : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private SplitExtrusionDirectionTypeEnum _directionType;     //ISerializable
-        [PmxKey(1)] private double[] _direction;                                //ISerializable
-        [PmxKey(2)] private SplitExtrusionLengthTypeEnum _lengthType;           //ISerializable
-        [PmxKey(3)] private double _length;                                     //ISerializable
-        [PmxKey(4)] private bool _bothDirections;                               //ISerializable
-        [PmxKey(5)] private int[] _directionIds;                                //ISerializable
-        [PmxKey(6)] private Selection _directionData;                           //ISerializable
+        [PmxKey(0)] private SplitExtrusionDirectionTypeEnum _directionType;
+        [PmxKey(1)] private double[] _direction;
+        [PmxKey(2)] private SplitExtrusionLengthTypeEnum _lengthType;
+        [PmxKey(3)] private double _length;
+        [PmxKey(4)] private bool _bothDirections;
+        [PmxKey(5)] private int[] _directionIds;
+        [PmxKey(6)] private Selection _directionData;
 
 
         // Properties
@@ -65,32 +64,6 @@ namespace CaeMesh
             _bothDirections = true;
             _directionIds = null;
             _directionData = null;
-        }
-        public SplitByExtrudedEdges(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_directionType":
-                        _directionType = (SplitExtrusionDirectionTypeEnum)entry.Value; break;
-                    case "_direction":
-                        _direction = (double[])entry.Value; break;
-                    case "_lengthType":
-                        _lengthType = (SplitExtrusionLengthTypeEnum)entry.Value; break;
-                    case "_length":
-                        _length = (double)entry.Value; break;
-                    case "_bothDirections":
-                        _bothDirections = (bool)entry.Value; break;
-                    case "_directionIds":
-                        _directionIds = (int[])entry.Value; break;
-                    case "_directionData":
-                        _directionData = (Selection)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

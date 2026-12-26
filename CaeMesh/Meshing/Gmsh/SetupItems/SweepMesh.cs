@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -20,33 +19,33 @@ using GmshCommon;
 namespace CaeMesh
 {
     [PmxType(2120)]
-    public class SweepMesh : GmshSetupItem
+    public partial class SweepMesh : GmshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private SweepSourceTypeEnum _sourceType;                        // ISerializable
-        [PmxKey(1)] private int _numberOfGlobalSmoothSteps;                         // ISerializable
-        [PmxKey(2)] private bool _keepImprintEdges;                                 // ISerializable
-        [PmxKey(3)] private int[][] _blockSourceSurfaceIds;                         // ISerializable
-        [PmxKey(4)] private int[][] _blockSideSurfaceIds;                           // ISerializable
-        [PmxKey(5)] private int[][] _blockTargetSurfaceIds;                         // ISerializable
-        [PmxKey(6)] private int[][][] _layerGroupEdgeIds;                           // ISerializable
-        [PmxKey(7)] private double[][] _blockArrowStarts;                           // ISerializable
-        [PmxKey(8)] private double[][] _blockArrowDirections;                       // ISerializable
-        [PmxKey(9)] private double[][] _blockRevolveAxes;                           // ISerializable
-        [PmxKey(10)] private SweepSourceMesherEnum _sourceMesher;                    // ISerializable
-        [PmxKey(11)] private double _quadWildAlpha;                                  // ISerializable
-        [PmxKey(12)] private QuadWildFlowProfileEnum _quadWildFlowProfile;           // ISerializable
-        [PmxKey(13)] private bool _quadWildSmooth;                                   // ISerializable
-        [PmxKey(14)] private bool _quadWildFallbackToGmsh;                           // ISerializable
-        [PmxKey(15)] private SweepSymmetryEnum _symmetry;                            // ISerializable
-        [PmxKey(16)] private double[][] _symmetryPlanes;                             // ISerializable
-        [PmxKey(17)] private int[][] _symmetryPartIds;                               // ISerializable
-        [PmxKey(18)] private string[] _symmetryLocalMeshSizeNames;                   // ISerializable
-        [PmxKey(19)] private int[][] _symmetryLocalMeshSizeIds;                      // ISerializable
-        [PmxKey(20)] private string[] _symmetryNotUsedReasons;                       // ISerializable
-        [PmxKey(21)] private int[] _symmetryNotUsedPartIds;                          // ISerializable
-        [PmxKey(22)] private string[] _unsweptCellReasons;                           // ISerializable
-        [PmxKey(23)] private int[] _unsweptCellPartIds;                              // ISerializable
+        [PmxKey(0)] private SweepSourceTypeEnum _sourceType;
+        [PmxKey(1)] private int _numberOfGlobalSmoothSteps;
+        [PmxKey(2)] private bool _keepImprintEdges;
+        [PmxKey(3)] private int[][] _blockSourceSurfaceIds;
+        [PmxKey(4)] private int[][] _blockSideSurfaceIds;
+        [PmxKey(5)] private int[][] _blockTargetSurfaceIds;
+        [PmxKey(6)] private int[][][] _layerGroupEdgeIds;
+        [PmxKey(7)] private double[][] _blockArrowStarts;
+        [PmxKey(8)] private double[][] _blockArrowDirections;
+        [PmxKey(9)] private double[][] _blockRevolveAxes;
+        [PmxKey(10)] private SweepSourceMesherEnum _sourceMesher;
+        [PmxKey(11)] private double _quadWildAlpha;
+        [PmxKey(12)] private QuadWildFlowProfileEnum _quadWildFlowProfile;
+        [PmxKey(13)] private bool _quadWildSmooth;
+        [PmxKey(14)] private bool _quadWildFallbackToGmsh;
+        [PmxKey(15)] private SweepSymmetryEnum _symmetry;
+        [PmxKey(16)] private double[][] _symmetryPlanes;
+        [PmxKey(17)] private int[][] _symmetryPartIds;
+        [PmxKey(18)] private string[] _symmetryLocalMeshSizeNames;
+        [PmxKey(19)] private int[][] _symmetryLocalMeshSizeIds;
+        [PmxKey(20)] private string[] _symmetryNotUsedReasons;
+        [PmxKey(21)] private int[] _symmetryNotUsedPartIds;
+        [PmxKey(22)] private string[] _unsweptCellReasons;
+        [PmxKey(23)] private int[] _unsweptCellPartIds;
 
 
         // Properties                                                                                                               
@@ -181,89 +180,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(sweepMesh);
-        }
-        public SweepMesh(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // An item written before the source mesher could be chosen was meshed with gmsh
-            SetQuadWildDefaults();
-            // An item written before the symmetry could be used meshed every cell, and keeps doing so
-            _symmetry = SweepSymmetryEnum.Off;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_numberOfLayerSmoothSteps":
-                        break;  // Removed - the layer interior is no longer built by smoothing
-                    case "_sourceType":
-                        // A revolve item written by the revolve mesher the sweep replaced carried an enum of its own,
-                        // with the same values
-                        if (entry.Value is RevolveSourceTypeEnum revolveSourceType)
-                            _sourceType = (SweepSourceTypeEnum)(int)revolveSourceType;
-                        else _sourceType = (SweepSourceTypeEnum)entry.Value;
-                        break;
-                    case "_numberOfGlobalSmoothSteps":
-                        _numberOfGlobalSmoothSteps = (int)entry.Value; break;
-                    case "_keepImprintEdges":
-                        _keepImprintEdges = (bool)entry.Value; break;
-                    case "_direction":
-                        break;  // Removed - every block carries an arrow of its own
-                    case "_sweepCenter":
-                    case "_extrudeCenter":
-                        break;  // Removed - every block carries an arrow of its own
-                    case "_sideSurfaceIds":
-                        {
-                            // Written before the blocks were recorded: a single block, whose walls these are
-                            int[] sideSurfaceIds = (int[])entry.Value;
-                            if (sideSurfaceIds != null) _blockSideSurfaceIds = new int[][] { sideSurfaceIds };
-                            break;
-                        }
-                    case "_blockSourceSurfaceIds":
-                        _blockSourceSurfaceIds = (int[][])entry.Value; break;
-                    case "_blockSideSurfaceIds":
-                        _blockSideSurfaceIds = (int[][])entry.Value; break;
-                    case "_blockTargetSurfaceIds":
-                        _blockTargetSurfaceIds = (int[][])entry.Value; break;
-                    case "_layerGroupEdgeIds":
-                        _layerGroupEdgeIds = (int[][][])entry.Value; break;
-                    case "_blockArrowStarts":
-                        _blockArrowStarts = (double[][])entry.Value; break;
-                    case "_blockArrowDirections":
-                        _blockArrowDirections = (double[][])entry.Value; break;
-                    case "_blockRevolveAxes":
-                        _blockRevolveAxes = (double[][])entry.Value; break;
-                    case "_sourceMesher":
-                        _sourceMesher = (SweepSourceMesherEnum)entry.Value; break;
-                    case "_quadWildAlpha":
-                        _quadWildAlpha = (double)entry.Value; break;
-                    case "_quadWildFlowProfile":
-                        _quadWildFlowProfile = (QuadWildFlowProfileEnum)entry.Value; break;
-                    case "_quadWildSmooth":
-                        _quadWildSmooth = (bool)entry.Value; break;
-                    case "_quadWildFallbackToGmsh":
-                        _quadWildFallbackToGmsh = (bool)entry.Value; break;
-                    case "_symmetry":
-                        _symmetry = (SweepSymmetryEnum)entry.Value; break;
-                    case "_symmetryPlanes":
-                        _symmetryPlanes = (double[][])entry.Value; break;
-                    case "_symmetryPartIds":
-                        _symmetryPartIds = (int[][])entry.Value; break;
-                    case "_symmetryLocalMeshSizeNames":
-                        _symmetryLocalMeshSizeNames = (string[])entry.Value; break;
-                    case "_symmetryLocalMeshSizeIds":
-                        _symmetryLocalMeshSizeIds = (int[][])entry.Value; break;
-                    case "_symmetryNotUsedReasons":
-                        _symmetryNotUsedReasons = (string[])entry.Value; break;
-                    case "_symmetryNotUsedPartIds":
-                        _symmetryNotUsedPartIds = (int[])entry.Value; break;
-                    case "_unsweptCellReasons":
-                        _unsweptCellReasons = (string[])entry.Value; break;
-                    case "_unsweptCellPartIds":
-                        _unsweptCellPartIds = (int[])entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

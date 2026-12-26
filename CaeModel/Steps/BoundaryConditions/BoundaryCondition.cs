@@ -20,19 +20,19 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3207)]
-    public class BoundaryCondition : NamedClass, IMultiRegion, IContainsEquations
+    public partial class BoundaryCondition : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                             //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;                     //ISerializable
-        [PmxKey(2)] private int[] _creationIds;                             //ISerializable
-        [PmxKey(3)] private Selection _creationData;                        //ISerializable
-        [PmxKey(4)] protected bool _twoD;                                   //ISerializable
-        [PmxKey(5)] protected string _amplitudeName;                        //ISerializable
-        [PmxKey(6)] protected string _coordinateSystemName;                 //ISerializable
-        [PmxKey(7)] protected bool _complex;                                //ISerializable
-        [PmxKey(8)] protected EquationContainer _phaseDeg;                  //ISerializable
-        [PmxKey(9)] protected Color _color;                                 //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private int[] _creationIds;
+        [PmxKey(3)] private Selection _creationData;
+        [PmxKey(4)] protected bool _twoD;
+        [PmxKey(5)] protected string _amplitudeName;
+        [PmxKey(6)] protected string _coordinateSystemName;
+        [PmxKey(7)] protected bool _complex;
+        [PmxKey(8)] protected EquationContainer _phaseDeg;
+        [PmxKey(9)] protected Color _color;
 
 
         // Properties                                                                                                               
@@ -98,57 +98,6 @@ namespace CaeModel
             _complex = complex;
             PhaseDeg = new EquationContainer(typeof(StringAngleDegConverter), phaseDeg, null, constant);
             _color = DefaultColor;
-        }
-        public BoundaryCondition(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                    case "BoundaryCondition+_regionName":               // Compatibility for version v1.4.0
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                    case "BoundaryCondition+_regionType":               // Compatibility for version v1.4.0
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                    case "BoundaryCondition+_creationIds":              // Compatibility for version v1.4.0
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                    case "BoundaryCondition+_creationData":             // Compatibility for version v1.4.0
-                        _creationData = (Selection)entry.Value; break;
-                    case "_twoD":
-                    case "BoundaryCondition+_twoD":                     // Compatibility for version v1.4.0
-                        _twoD = (bool)entry.Value; break;
-                    case "_amplitudeName":
-                    case "BoundaryCondition+_amplitudeName":            // Compatibility for version v1.4.0
-                        _amplitudeName = (string)entry.Value; break;
-                    case "_coordinateSystemName":
-                        _coordinateSystemName = (string)entry.Value; break;
-                    case "_complex":
-                    case "BoundaryCondition+_complex":                  // Compatibility for version v1.4.0
-                        _complex = (bool)entry.Value; break;
-                    case "_phaseDeg":
-                    case "BoundaryCondition+_phaseDeg":                 // Compatibility for version v1.4.0
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valuePhase)
-                            PhaseDeg = new EquationContainer(typeof(StringAngleDegConverter), valuePhase);
-                        else
-                            SetPhaseDeg((EquationContainer)entry.Value, false);
-                        break;
-                    case "_color":
-                    case "BoundaryCondition+_color":                    // Compatibility for version v1.4.0
-                        _color = (Color)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v1.3.5
-            if (_phaseDeg == null)
-            {
-                PhaseDeg = new EquationContainer(typeof(StringAngleDegConverter), 0);
-            }
         }
 
 

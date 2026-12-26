@@ -37,29 +37,29 @@ namespace CaeMesh
     }
     //
     [PmxType(2080)]
-    public class FeReferencePoint : NamedClass, IMultiRegion, IContainsEquations
+    public partial class FeReferencePoint : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
         public const string RefName = "_Ref_";
         public const string RotName = "_Rot_";
-        [PmxKey(0)] private EquationContainer _x;                           //ISerializable
-        [PmxKey(1)] private EquationContainer _y;                           //ISerializable
-        [PmxKey(2)] private EquationContainer _z;                           //ISerializable
-        [PmxKey(3)] private FeReferencePointCreatedFrom _createdFrom;       //ISerializable
-        [PmxKey(4)] private string _regionName;                 // new      //ISerializable
-        [PmxKey(5)] private RegionTypeEnum _regionType;         // new      //ISerializable
-        [PmxKey(6)] private int[] _creationIds;                             //ISerializable
-        [PmxKey(7)] private Selection _creationData;                        //ISerializable
-        [PmxKey(8)] private int _createdFromRefNodeId1;                     //ISerializable
-        [PmxKey(9)] private int _createdFromRefNodeId2;                     //ISerializable
-        [PmxKey(10)] private string _refNodeSetName;                         //ISerializable
-        [PmxKey(11)] private FeReferencePointMotion _motion;                 //ISerializable
-        [PmxKey(12)] private string _rotNodeSetName;                         //ISerializable
-        [PmxKey(13)] private int _refNodeId;                                 //ISerializable
-        [PmxKey(14)] private int _rotNodeId;                                 //ISerializable
-        [PmxKey(15)] private bool _nameVisible;                             //ISerializable
-        [PmxKey(16)] private bool _twoD;                                     //ISerializable
-        [PmxKey(17)] private Color _color;                                   //ISerializable
+        [PmxKey(0)] private EquationContainer _x;
+        [PmxKey(1)] private EquationContainer _y;
+        [PmxKey(2)] private EquationContainer _z;
+        [PmxKey(3)] private FeReferencePointCreatedFrom _createdFrom;
+        [PmxKey(4)] private string _regionName;                 // new
+        [PmxKey(5)] private RegionTypeEnum _regionType;         // new
+        [PmxKey(6)] private int[] _creationIds;
+        [PmxKey(7)] private Selection _creationData;
+        [PmxKey(8)] private int _createdFromRefNodeId1;
+        [PmxKey(9)] private int _createdFromRefNodeId2;
+        [PmxKey(10)] private string _refNodeSetName;
+        [PmxKey(11)] private FeReferencePointMotion _motion;
+        [PmxKey(12)] private string _rotNodeSetName;
+        [PmxKey(13)] private int _refNodeId;
+        [PmxKey(14)] private int _rotNodeId;
+        [PmxKey(15)] private bool _nameVisible;
+        [PmxKey(16)] private bool _twoD;
+        [PmxKey(17)] private Color _color;
 
 
         // Properties                                                                                                               
@@ -119,96 +119,6 @@ namespace CaeMesh
             _x.SetEquationFromValue(x);
             _y.SetEquationFromValue(y);
             _z.SetEquationFromValue(z);
-        }
-        public FeReferencePoint(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // Compatibility for version v0.6.0
-            Clear();
-            //
-            bool version052 = false;
-            string createdFromNodeSetName = null;
-            // Compatibility for version v1.1.1
-            _twoD = false;
-            // Compatibility for version v3.0.0
-            _refNodeId = -1;
-            _rotNodeId = -1;
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_x":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueX)
-                            X = new EquationContainer(typeof(StringLengthConverter), valueX);
-                        else
-                            SetX((EquationContainer)entry.Value, false);
-                        break;
-                    case "_y":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueY)
-                            Y = new EquationContainer(typeof(StringLengthConverter), valueY);
-                        else
-                            SetY((EquationContainer)entry.Value, false);
-                        break;
-                    case "_z":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueZ)
-                            Z = new EquationContainer(typeof(StringLengthConverter), valueZ);
-                        else
-                            SetZ((EquationContainer)entry.Value, false);
-                        break;
-                    case "_createdFrom":
-                        _createdFrom = (FeReferencePointCreatedFrom)entry.Value; break;
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_createdFromRefNodeId1":
-                        _createdFromRefNodeId1 = (int)entry.Value; break;                    
-                    case "_createdFromRefNodeId2":
-                        _createdFromRefNodeId2 = (int)entry.Value; break;
-                    case "_refNodeSetName":
-                        _refNodeSetName = (string)entry.Value; break;
-                    case "_motion":
-                        _motion = (FeReferencePointMotion)entry.Value; break;
-                    case "_rotNodeSetName":
-                        _rotNodeSetName = (string)entry.Value; break;
-                    case "_refNodeId":
-                        _refNodeId = (int)entry.Value; break;
-                    case "_rotNodeId":
-                        _rotNodeId = (int)entry.Value; break;
-                    case "_nameVisible":
-                        _nameVisible = (bool)entry.Value; break;
-                    case "_twoD":
-                        _twoD = (bool)entry.Value; break;
-                    case "_color":
-                        _color = (Color)entry.Value; break;
-                    // Compatibility for version v0.5.2
-                    case "_createdFromNodeSetName":
-                        version052 = true;
-                        createdFromNodeSetName = (string)entry.Value; break;
-                }
-            }            
-            // Compatibility for version v0.5.2
-            if (version052)
-            {
-                // This is null if reference point created from coordinates
-                _regionName = createdFromNodeSetName;
-                _regionType = RegionTypeEnum.NodeSetName;
-            }
-            // Compatibility for version v2.1.2
-            if (_creationData == null && _regionName == null)
-            {
-                _createdFrom = FeReferencePointCreatedFrom.Coordinates;
-            }
-            //
-            //Z = _z; // is it 2D
         }
 
 

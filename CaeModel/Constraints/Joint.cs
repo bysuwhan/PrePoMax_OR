@@ -19,23 +19,23 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3008)]
-    public class Joint : Constraint
+    public partial class Joint : Constraint
     {
         // Variables
-        [PmxKey(0)] private JointTypeEnum _jointType;                   //ISerializable
-        [PmxKey(1)] private JointCenterDefinitionEnum _centerDefinition;//ISerializable
-        [PmxKey(2)] private int[] _centerCreationIds;                   //ISerializable
-        [PmxKey(3)] private Selection _centerCreationData;              //ISerializable
-        [PmxKey(4)] private EquationContainer _x;                       //ISerializable
-        [PmxKey(5)] private EquationContainer _y;                       //ISerializable
-        [PmxKey(6)] private EquationContainer _z;                       //ISerializable
-        [PmxKey(7)] private JointDefinitionEnum _axisDefinition;        //ISerializable
-        [PmxKey(8)] private EquationContainer _n1;                      //ISerializable
-        [PmxKey(9)] private EquationContainer _n2;                      //ISerializable
-        [PmxKey(10)] private EquationContainer _n3;                      //ISerializable
-        [PmxKey(11)] private JointFormulationEnum _formulation;          //ISerializable
-        [PmxKey(12)] private JointStiffnessDefinitionEnum _stiffnessDefinition;  //ISerializable
-        [PmxKey(13)] private EquationContainer _stiffness;               //ISerializable
+        [PmxKey(0)] private JointTypeEnum _jointType;
+        [PmxKey(1)] private JointCenterDefinitionEnum _centerDefinition;
+        [PmxKey(2)] private int[] _centerCreationIds;
+        [PmxKey(3)] private Selection _centerCreationData;
+        [PmxKey(4)] private EquationContainer _x;
+        [PmxKey(5)] private EquationContainer _y;
+        [PmxKey(6)] private EquationContainer _z;
+        [PmxKey(7)] private JointDefinitionEnum _axisDefinition;
+        [PmxKey(8)] private EquationContainer _n1;
+        [PmxKey(9)] private EquationContainer _n2;
+        [PmxKey(10)] private EquationContainer _n3;
+        [PmxKey(11)] private JointFormulationEnum _formulation;
+        [PmxKey(12)] private JointStiffnessDefinitionEnum _stiffnessDefinition;
+        [PmxKey(13)] private EquationContainer _stiffness;
 
 
         // Properties
@@ -139,60 +139,6 @@ namespace CaeModel
             _stiffnessDefinition = stiffnessDefinition;
             Stiffness = new EquationContainer(typeof(StringForcePerLengthConverter), stiffness);
             CheckStiffness();
-        }
-        public Joint(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // Defaults make the object tolerant of fields added in later versions.
-            _jointType = JointTypeEnum.Hinge;
-            _centerDefinition = JointCenterDefinitionEnum.MasterSurface;
-            X = new EquationContainer(typeof(StringLengthConverter), 0);
-            Y = new EquationContainer(typeof(StringLengthConverter), 0);
-            Z = new EquationContainer(typeof(StringLengthConverter), 0);
-            _axisDefinition = JointDefinitionEnum.MasterSurface;
-            N1 = new EquationContainer(typeof(StringDoubleConverter), 0);
-            N2 = new EquationContainer(typeof(StringDoubleConverter), 0);
-            N3 = new EquationContainer(typeof(StringDoubleConverter), 1);
-            _formulation = JointFormulationEnum.RigidBody;
-            _stiffnessDefinition = JointStiffnessDefinitionEnum.FromModel;
-            Stiffness = new EquationContainer(typeof(StringForcePerLengthConverter), 0);
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_formulation":
-                        _formulation = (JointFormulationEnum)entry.Value; break;
-                    case "_stiffnessDefinition":
-                        _stiffnessDefinition = (JointStiffnessDefinitionEnum)entry.Value; break;
-                    case "_stiffness":
-                        SetStiffness((EquationContainer)entry.Value, false); break;
-                    case "_jointType":
-                        _jointType = (JointTypeEnum)entry.Value; break;
-                    case "_centerDefinition":
-                        _centerDefinition = (JointCenterDefinitionEnum)entry.Value; break;
-                    case "_centerCreationIds":
-                        _centerCreationIds = (int[])entry.Value; break;
-                    case "_centerCreationData":
-                        _centerCreationData = (Selection)entry.Value; break;
-                    case "_x":
-                        SetX((EquationContainer)entry.Value, false); break;
-                    case "_y":
-                        SetY((EquationContainer)entry.Value, false); break;
-                    case "_z":
-                        SetZ((EquationContainer)entry.Value, false); break;
-                    case "_axisDefinition":
-                        _axisDefinition = (JointDefinitionEnum)entry.Value; break;
-                    case "_n1":
-                        SetN1((EquationContainer)entry.Value, false); break;
-                    case "_n2":
-                        SetN2((EquationContainer)entry.Value, false); break;
-                    case "_n3":
-                        SetN3((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

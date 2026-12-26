@@ -18,10 +18,10 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3199)]
-    public class MassSection : Section
+    public partial class MassSection : Section
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _mass;            //ISerializable
+        [PmxKey(0)] private EquationContainer _mass;
 
 
         // Properties                                                                                                               
@@ -34,21 +34,6 @@ namespace CaeModel
         {
             // The constructor must work with m = 0
             SetMass(new EquationContainer(typeof(StringMassConverter), mass), false);
-        }
-        public MassSection(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_mass":
-                        SetMass((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

@@ -15,7 +15,6 @@ using PrePoMax;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -23,7 +22,7 @@ using System.Threading.Tasks;
 namespace PrePoMax.Commands
 {
     [PmxType(10094)]
-    class CRotateModelParts : PreprocessCommand
+    partial class CRotateModelParts : PreprocessCommand
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string[] _partNames;
@@ -43,34 +42,6 @@ namespace PrePoMax.Commands
             _rotateAxis = rotateAxis;
             _rotateAngle = rotateAngle;
             _numberOfCopies = numberOfCopies;
-        }
-        public CRotateModelParts(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_partNames":
-                        _partNames = (string[])entry.Value;
-                        break;
-                    case "_rotateCenter":
-                        _rotateCenter = (double[])entry.Value;
-                        break;
-                    case "_rotateAxis":
-                        _rotateAxis = (double[])entry.Value;
-                        break;
-                    case "_rotateAngle":
-                        _rotateAngle = (double)entry.Value;
-                        break;
-                    case "_copy":   // Compatibility for version v.2.4.3
-                        _numberOfCopies = (bool)entry.Value ? 1 : -1;
-                        break;
-                    case "_numberOfCopies":
-                        _numberOfCopies = (int)entry.Value;
-                        break;
-                }
-            }
         }
 
 

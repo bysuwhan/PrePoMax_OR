@@ -59,7 +59,8 @@ namespace CaeGlobals
             {
                 foreach (var field in level.GetFields(DeclaredInstanceFields))
                 {
-                    if (field.IsNotSerialized || typeof(Delegate).IsAssignableFrom(field.FieldType)) continue;
+                    if (field.IsDefined(typeof(NonSerializedAttribute), false) ||
+                        typeof(Delegate).IsAssignableFrom(field.FieldType)) continue;
                     list.Add(field);
                 }
             }

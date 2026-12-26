@@ -19,18 +19,18 @@ using DynamicTypeDescriptor;
 namespace CaeModel
 {
     [PmxType(3034)]
-    public abstract class MappedDistribution : Distribution
+    public abstract partial class MappedDistribution : Distribution
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected CloudInterpolatorEnum _interpolatorType;      //ISerializable
-        [PmxKey(1)] protected EquationContainer _interpolatorRadius;        //ISerializable
-        [PmxKey(2)] private EquationContainer _scaleX;                      //ISerializable
-        [PmxKey(3)] private EquationContainer _scaleY;                      //ISerializable
-        [PmxKey(4)] private EquationContainer _scaleZ;                      //ISerializable
-        [PmxKey(5)] private EquationContainer _translateX;                  //ISerializable
-        [PmxKey(6)] private EquationContainer _translateY;                  //ISerializable
-        [PmxKey(7)] private EquationContainer _translateZ;                  //ISerializable
-        [PmxKey(8)] protected double[][] _coorValues;                       //ISerializable
+        [PmxKey(0)] protected CloudInterpolatorEnum _interpolatorType;
+        [PmxKey(1)] protected EquationContainer _interpolatorRadius;
+        [PmxKey(2)] private EquationContainer _scaleX;
+        [PmxKey(3)] private EquationContainer _scaleY;
+        [PmxKey(4)] private EquationContainer _scaleZ;
+        [PmxKey(5)] private EquationContainer _translateX;
+        [PmxKey(6)] private EquationContainer _translateY;
+        [PmxKey(7)] private EquationContainer _translateZ;
+        [PmxKey(8)] protected double[][] _coorValues;
         //
         [NonSerialized] protected CloudInterpolator _interpolator;
         [NonSerialized] protected CloudPoint[] _cloudPoints;
@@ -64,36 +64,6 @@ namespace CaeModel
             TranslateX = new EquationContainer(typeof(StringLengthConverter), 0);
             TranslateY = new EquationContainer(typeof(StringLengthConverter), 0);
             TranslateZ = new EquationContainer(typeof(StringLengthConverter), 0);
-        }
-        public MappedDistribution(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_interpolatorType":
-                        _interpolatorType = (CloudInterpolatorEnum)entry.Value; break;
-                    case "_interpolatorRadius":
-                        SetInterpolatorRadius((EquationContainer)entry.Value, false); break;
-                    case "_scaleX":
-                        SetScaleX((EquationContainer)entry.Value, false); break;
-                    case "_scaleY":
-                        SetScaleY((EquationContainer)entry.Value, false); break;
-                    case "_scaleZ":
-                        SetScaleZ((EquationContainer)entry.Value, false); break;
-                    case "_translateX":
-                        SetTranslateX((EquationContainer)entry.Value, false); break;
-                    case "_translateY":
-                        SetTranslateY((EquationContainer)entry.Value, false); break;
-                    case "_translateZ":
-                        SetTranslateZ((EquationContainer)entry.Value, false); break;
-                    case "_coorValues":
-                        _coorValues = (double[][])entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

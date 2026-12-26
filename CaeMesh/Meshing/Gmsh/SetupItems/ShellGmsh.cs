@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -20,10 +19,10 @@ using GmshCommon;
 namespace CaeMesh
 {
     [PmxType(2119)]
-    public class ShellGmsh : GmshSetupItem
+    public partial class ShellGmsh : GmshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private GmshBoundaryLayerEnum _boundaryLayer;                   // ISerializable
+        [PmxKey(0)] private GmshBoundaryLayerEnum _boundaryLayer;
 
 
         // Properties                                                                                                               
@@ -40,21 +39,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(shellGmsh);
-        }
-        public ShellGmsh(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            _boundaryLayer = GmshBoundaryLayerEnum.None;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_boundaryLayer":
-                        _boundaryLayer = (GmshBoundaryLayerEnum)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

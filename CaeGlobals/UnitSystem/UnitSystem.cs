@@ -47,10 +47,10 @@ namespace CaeGlobals
 
 
     [PmxType(1034)]
-    public class UnitSystem
+    public partial class UnitSystem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private UnitSystemType _unitSystemType;                             //ISerializable
+        [PmxKey(0)] private UnitSystemType _unitSystemType;
         // Base units
         [PmxKey(1)] private LengthUnit _lengthUnit;
         [PmxKey(2)] private AngleUnit _angleUnit;
@@ -420,27 +420,6 @@ namespace CaeGlobals
         {
             SetUnits(unitSystemType);
             WriteConverterUnits();
-        }
-        // ISerialization
-        public UnitSystem(SerializationInfo info, StreamingContext context)
-            : this()
-        {
-            UnitSystemType unitSystemType = UnitSystemType.Undefined;
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    // Base units
-                    case "_unitSystemType":
-                        unitSystemType = (UnitSystemType)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            //
-            SetUnits(unitSystemType);
-            SetConverterUnits();
         }
         // The units are stored by the numbers of the UnitsNet version that wrote the file, so they are set again
         [OnDeserialized]

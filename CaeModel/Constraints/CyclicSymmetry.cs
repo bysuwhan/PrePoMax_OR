@@ -14,22 +14,22 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3006)]
-    public class CyclicSymmetry : Tie, IMultiRegion, IContainsPropertyEquations // ISerializable must be here
+    public partial class CyclicSymmetry : Tie, IMultiRegion, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                         //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;                 //ISerializable
-        [PmxKey(2)] private int[] _creationIds;                         //ISerializable
-        [PmxKey(3)] private Selection _creationData;                    //ISerializable
-        [PmxKey(4)] private int _numberOfSectors;                      //ISerializable
-        [PmxKey(5)] private int _numberOfGraphSectors;                 //ISerializable
-        [PmxKey(6)] private bool _checkSectorAngle;                    //ISerializable
-        [PmxKey(7)] private EquationContainer _x;                      //ISerializable
-        [PmxKey(8)] private EquationContainer _y;                      //ISerializable
-        [PmxKey(9)] private EquationContainer _z;                      //ISerializable
-        [PmxKey(10)] private EquationContainer _n1;                     //ISerializable
-        [PmxKey(11)] private EquationContainer _n2;                     //ISerializable
-        [PmxKey(12)] private EquationContainer _n3;                     //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private int[] _creationIds;
+        [PmxKey(3)] private Selection _creationData;
+        [PmxKey(4)] private int _numberOfSectors;
+        [PmxKey(5)] private int _numberOfGraphSectors;
+        [PmxKey(6)] private bool _checkSectorAngle;
+        [PmxKey(7)] private EquationContainer _x;
+        [PmxKey(8)] private EquationContainer _y;
+        [PmxKey(9)] private EquationContainer _z;
+        [PmxKey(10)] private EquationContainer _n1;
+        [PmxKey(11)] private EquationContainer _n2;
+        [PmxKey(12)] private EquationContainer _n3;
         [PmxKey(13)] private PropertyEquations _propertyEquations;
 
 
@@ -102,59 +102,6 @@ namespace CaeModel
             N2 = new EquationContainer(typeof(StringDoubleConverter), axisDirection[1]);
             N3 = new EquationContainer(typeof(StringDoubleConverter), axisDirection[2]);
             CheckAxisDirection();
-        }
-        public CyclicSymmetry(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // Defaults make the object tolerant of fields added in later versions.
-            _regionName = "";
-            _regionType = RegionTypeEnum.Selection;
-            _creationIds = null;
-            _creationData = null;
-            _numberOfSectors = 2;
-            _numberOfGraphSectors = 1;
-            _checkSectorAngle = true;
-            X = new EquationContainer(typeof(StringLengthConverter), 0);
-            Y = new EquationContainer(typeof(StringLengthConverter), 0);
-            Z = new EquationContainer(typeof(StringLengthConverter), 0);
-            N1 = new EquationContainer(typeof(StringDoubleConverter), 0);
-            N2 = new EquationContainer(typeof(StringDoubleConverter), 0);
-            N3 = new EquationContainer(typeof(StringDoubleConverter), 1);
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_numberOfSectors":
-                        SetNumberOfSectors((int)entry.Value); break;
-                    case "_numberOfGraphSectors":
-                        SetNumberOfGraphSectors((int)entry.Value); break;
-                    case "_checkSectorAngle":
-                        _checkSectorAngle = (bool)entry.Value; break;
-                    case "_x":
-                        SetX(GetEquationContainer(entry.Value, typeof(StringLengthConverter)), false); break;
-                    case "_y":
-                        SetY(GetEquationContainer(entry.Value, typeof(StringLengthConverter)), false); break;
-                    case "_z":
-                        SetZ(GetEquationContainer(entry.Value, typeof(StringLengthConverter)), false); break;
-                    case "_n1":
-                        SetN1(GetEquationContainer(entry.Value, typeof(StringDoubleConverter)), false); break;
-                    case "_n2":
-                        SetN2(GetEquationContainer(entry.Value, typeof(StringDoubleConverter)), false); break;
-                    case "_n3":
-                        SetN3(GetEquationContainer(entry.Value, typeof(StringDoubleConverter)), false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
 
