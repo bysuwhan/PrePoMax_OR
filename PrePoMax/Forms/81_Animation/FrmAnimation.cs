@@ -43,7 +43,9 @@ namespace PrePoMax.Forms
     public partial class FrmAnimation : UserControls.PrePoMaxChildForm
     {
         // Variables                                                                                                                
-        private Size _expandedSize;
+        private const int _clientWidth = 304;
+        private const int _expandedClientHeight = 482;
+        private const int _collapsedClientHeight = 79;
         private bool _updateAnimation;
         private bool _doUpdateFrame;
         private int _numFrames;
@@ -78,7 +80,6 @@ namespace PrePoMax.Forms
             if (missingWidth > 0) Width += missingWidth;
             //
             _updateAnimation = false;
-            _expandedSize = Size;            
             _setSaveAsFolder = true;
             _uniformTimeAvailable = true;
             //
@@ -122,22 +123,25 @@ namespace PrePoMax.Forms
         }
         private void btnMoreLess_Click(object sender, EventArgs e)
         {
-            Size size;
+            // The sizes are kept for 100 % scale, since the scale changes with the display
+            int clientHeight;
             if (btnMoreLess.Text == "More")
             {
                 btnMoreLess.Text = "Less";
-                size = _expandedSize;
+                clientHeight = _expandedClientHeight;
             }
             else
             {
                 btnMoreLess.Text = "More";
-                size = new Size(_expandedSize.Width,
-                                Height - ClientSize.Height + (int)Math.Round(79 * CurrentAutoScaleDimensions.Height / 15F));
+                clientHeight = _collapsedClientHeight;
             }
 
-            this.MaximumSize = size;
-            this.MinimumSize = size;
-            this.Size = size;
+            this.MaximumSize = Size.Empty;
+            this.MinimumSize = Size.Empty;
+            this.ClientSize = new Size((int)Math.Round(_clientWidth * WidthScaleFactor),
+                                       (int)Math.Round(clientHeight * CurrentAutoScaleDimensions.Height / 15F));
+            this.MaximumSize = Size;
+            this.MinimumSize = Size;
         }
         private void tbarFrameSelector_ValueChanged(object sender, EventArgs e)
         {

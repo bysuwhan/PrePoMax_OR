@@ -38,9 +38,11 @@ namespace PrePoMax
         private ItemSetData _itemSetData;
         private Controller _controller;
         private SelectionType _prevSelectionType;
-        private Size _expandedSize;
-        private Point _btnUndoPosition;
-        private Point _btnClearPosition;
+        private const int _collapsedClientWidth = 191;
+        private const int _expandedClientWidth = 425;
+        private const int _clientHeight = 286;
+        private PointF _btnUndoPosition;
+        private PointF _btnClearPosition;
         private bool _initialSetup;
       
 
@@ -69,9 +71,10 @@ namespace PrePoMax
             _controller = controller;
             _itemSetData = null;
             _prevSelectionType = SelectionType.Geometry;
-            _expandedSize = Size;
-            _btnUndoPosition = btnUndoSelection.Location;
-            _btnClearPosition = btnClearSelection.Location;
+            SizeF scaleFactors = GetScaleFactors();
+            _btnUndoPosition = new PointF(btnUndoSelection.Left / scaleFactors.Width, btnUndoSelection.Top / scaleFactors.Height);
+            _btnClearPosition = new PointF(btnClearSelection.Left / scaleFactors.Width,
+                                           btnClearSelection.Top / scaleFactors.Height);
             _initialSetup = false;
             //
             SetGeometrySelectMode(_controller.GeometrySelectMode == GeometrySelectModeEnum.SelectId);
@@ -242,11 +245,13 @@ namespace PrePoMax
             this.panel1.SuspendLayout();
             this.SuspendLayout();
             //
-            Size size;
+            // The sizes and places are kept for 100 % scale, since the scale changes with the display
+            SizeF scaleFactors = GetScaleFactors();
+            int clientWidth;
             if (btnMoreLess.Text == "More")
             {
                 btnMoreLess.Text = "Less";
-                size = _expandedSize;
+                clientWidth = _expandedClientWidth;
                 //
                 Point locationAll = btnSelectAll.Location;
                 Point locationInvert = btnInvertSelection.Location;
@@ -259,23 +264,33 @@ namespace PrePoMax
             else
             {
                 btnMoreLess.Text = "More";
-                size = new Size((int)Math.Round(207 * WidthScaleFactor),
-                                (int)Math.Round(325 * CurrentAutoScaleDimensions.Height / 15F));
+                clientWidth = _collapsedClientWidth;
                 //
-                btnUndoSelection.Location = _btnUndoPosition;
-                btnClearSelection.Location = _btnClearPosition;
+                btnUndoSelection.Location = GetScaledPoint(_btnUndoPosition, scaleFactors);
+                btnClearSelection.Location = GetScaledPoint(_btnClearPosition, scaleFactors);
                 //
                 Invalidate();
             }
             //
-            this.MaximumSize = size;
-            this.MinimumSize = size;
-            this.Size = size;
+            this.MaximumSize = Size.Empty;
+            this.MinimumSize = Size.Empty;
+            this.ClientSize = new Size((int)Math.Round(clientWidth * scaleFactors.Width),
+                                       (int)Math.Round(_clientHeight * scaleFactors.Height));
+            this.MaximumSize = Size;
+            this.MinimumSize = Size;
             //
             this.gbFEMesh.ResumeLayout();
             this.gbGeometry.ResumeLayout();
             this.panel1.ResumeLayout();
             this.ResumeLayout();
+        }
+        private SizeF GetScaleFactors()
+        {
+            return new SizeF(WidthScaleFactor, CurrentAutoScaleDimensions.Height / 15F);
+        }
+        private Point GetScaledPoint(PointF point, SizeF scaleFactors)
+        {
+            return new Point((int)Math.Round(point.X * scaleFactors.Width), (int)Math.Round(point.Y * scaleFactors.Height));
         }
         //
         private void btnSelectAll_Click(object sender, EventArgs e)
