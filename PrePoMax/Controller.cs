@@ -1270,12 +1270,15 @@ namespace PrePoMax
             // The menus of the view are usable from here on, before it is drawn, so its units are put in force now
             if (_currentView == ViewGeometryModelResults.Results) _allResults.CurrentResult.UnitSystem.SetConverterUnits();
             else _model.UnitSystem.SetConverterUnits();
-            // Set view
-            _form.SetCurrentView(_currentView);
-            // Regenerate tree
-            _form.RegenerateTree(false);
-            // Set tree states
-            if (document.TreeStates != null) _form.SetTreeExpandCollapseState(document.TreeStates);
+            UpdateTreeInOneStep(() =>
+            {
+                // Set view
+                _form.SetCurrentView(_currentView);
+                // Regenerate tree
+                _form.RegenerateTree(false);
+                // Set tree states
+                if (document.TreeStates != null) _form.SetTreeExpandCollapseState(document.TreeStates);
+            });
             // Set pending side panels state; FrmMain restores it after the first draw
             if (parameters == null || !parameters.Contains(Globals.FromLastSave))
                 _form.SetPendingSidePanelsState(document.SidePanelsState);
@@ -1702,9 +1705,12 @@ namespace PrePoMax
                     {
                         // Set the view but do not draw
                         _currentView = ViewGeometryModelResults.Results;
-                        _form.SetCurrentView(_currentView);
-                        // Regenerate tree
-                        _form.RegenerateTree();
+                        UpdateTreeInOneStep(() =>
+                        {
+                            _form.SetCurrentView(_currentView);
+                            // Regenerate tree
+                            _form.RegenerateTree();
+                        });
                     }
                     // Model changed
                     _modelChanged = true;
@@ -1852,9 +1858,12 @@ namespace PrePoMax
             // Redraw
             // Set the view but do not draw
             _currentView = ViewGeometryModelResults.Results;
-            _form.SetCurrentView(_currentView);
-            // Regenerate tree
-            _form.RegenerateTree();
+            UpdateTreeInOneStep(() =>
+            {
+                _form.SetCurrentView(_currentView);
+                // Regenerate tree
+                _form.RegenerateTree();
+            });
         }
         private object OpenByFunction(string fileName, string parameters, Func<string, object> Open)
         {
@@ -1955,12 +1964,15 @@ namespace PrePoMax
             // Redraw
             // Set the view but do not draw
             _currentView = ViewGeometryModelResults.Results;
-            _form.SetCurrentView(_currentView);
-            // Select result symbols
-            _drawSymbolName = Globals.SymbolResult;
-            _form.SelectOneNameInSymbolsNames(_drawSymbolName);
-            // Regenerate tree
-            _form.RegenerateTree();
+            UpdateTreeInOneStep(() =>
+            {
+                _form.SetCurrentView(_currentView);
+                // Select result symbols
+                _drawSymbolName = Globals.SymbolResult;
+                _form.SelectOneNameInSymbolsNames(_drawSymbolName);
+                // Regenerate tree
+                _form.RegenerateTree();
+            });
         }
         // The material axes of every result element of a shell, and of every layer of a composite shell, which the
         // results need for the outputs in material axes and for the composite failure criteria

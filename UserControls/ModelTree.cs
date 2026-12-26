@@ -3608,16 +3608,38 @@ namespace UserControls
         // Expand/Collapse
         private void tsmiExpandAll_Click(object sender, EventArgs e)
         {
-            foreach (TreeNode selectedNode in GetActiveTree().SelectedNodes)
+            CodersLabTreeView tree = GetActiveTree();
+            FreezePainting();
+            tree.BeginUpdate();
+            try
             {
-                selectedNode.ExpandAll();
+                foreach (TreeNode selectedNode in tree.SelectedNodes)
+                {
+                    selectedNode.ExpandAll();
+                }
+            }
+            finally
+            {
+                tree.EndUpdate();
+                ResumePainting();
             }
         }
         private void tsmiCollapseAll_Click(object sender, EventArgs e)
         {
-            foreach (TreeNode selectedNode in GetActiveTree().SelectedNodes)
+            CodersLabTreeView tree = GetActiveTree();
+            FreezePainting();
+            tree.BeginUpdate();
+            try
             {
-                selectedNode.Collapse();
+                foreach (TreeNode selectedNode in tree.SelectedNodes)
+                {
+                    selectedNode.Collapse();
+                }
+            }
+            finally
+            {
+                tree.EndUpdate();
+                ResumePainting();
             }
         }
         // Delete
@@ -5098,13 +5120,13 @@ namespace UserControls
         }
         private void FilterTree(CodersLabTreeView tree, string text)
         {
+            FreezePainting();
+            tree.BeginUpdate();
             try
             {
                 if (RegenerateTreeCallBack != null)
                 {
                     if (_prevStates[tree] == null) _prevStates[tree] = GetTreeExpandCollapseState(tree, out string[] names);
-                    //
-                    //tree.Visible = false;
                     //
                     RegenerateTreeCallBack();
                     if (text.Length > 0)
@@ -5123,7 +5145,8 @@ namespace UserControls
             catch { }
             finally
             {
-                //tree.Visible = true;
+                tree.EndUpdate();
+                ResumePainting();
             }
         }
         private void FilterNodes(TreeNodeCollection nodes, string[] texts)
