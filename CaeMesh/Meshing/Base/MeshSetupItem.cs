@@ -12,14 +12,13 @@ using Octree;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2093)]
-    public abstract class MeshSetupItem : NamedClass, IContainsPropertyEquations
+    public abstract partial class MeshSetupItem : NamedClass, IContainsPropertyEquations
     {
         // Variables                                                                                                                
         [PmxKey(0)] protected int[] _creationIds;
@@ -53,23 +52,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(meshSetupItem);
-        }
-        public MeshSetupItem(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_creationIds":
-                    case "_geometryIds":    // Compatibility for version v1.4.1
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

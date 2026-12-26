@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,7 +17,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3200)]
-    public class MassSectionData : SectionData
+    public partial class MassSectionData : SectionData
     {
         // Variables                                                                                                                
         [PmxKey(0)] private double _mass;
@@ -33,21 +32,6 @@ namespace CaeModel
             : base(name, null, elementSetName, RegionTypeEnum.ElementSetName, 1)
         {
             _mass = mass;
-        }
-        public MassSectionData(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_mass":
-                        _mass = (double)entry.Value;
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

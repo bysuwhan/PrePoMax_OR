@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3274)]
-    public class ModalDynamicsStep : StaticStep
+    public partial class ModalDynamicsStep : StaticStep
     {
         // Variables                                                                                                                
         [PmxKey(0)] private bool _steadyState;
@@ -54,22 +53,6 @@ namespace CaeModel
             _incrementationType = IncrementationTypeEnum.Automatic; // must be different from default to writhe max num increments
             InitialTimeIncrement = 0.1;
             TimePeriod = 1;
-        }
-        public ModalDynamicsStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_steadyState":
-                        _steadyState = (bool)entry.Value; break;
-                    case "_modalDamping":
-                        _modalDamping = (ModalDamping)entry.Value; break;
-                    case "_relativeError":
-                        _relativeError = (double)entry.Value; break;
-                }
-            }
         }
 
 

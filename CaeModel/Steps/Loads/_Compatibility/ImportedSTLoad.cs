@@ -21,7 +21,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3273)]
-    public class ImportedSTLoad : Load, IPreviewable
+    public partial class ImportedSTLoad : Load, IPreviewable
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _surfaceName;
@@ -76,34 +76,6 @@ namespace CaeModel
             GeometryScaleFactor = new EquationContainer(typeof(StringDoubleConverter), 1);
             //
             _oldFileInfo = null;
-        }
-        public ImportedSTLoad(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceName":
-                        _surfaceName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_fileName":
-                        _fileName = (string)entry.Value; break;
-                    case "_interpolatorType":
-                        _interpolatorType = (CloudInterpolatorEnum)entry.Value; break;
-                    case "_interpolatorRadius":
-                        SetInterpolatorRadius((EquationContainer)entry.Value, false); break;
-                    case "_magnitudeFactor":
-                        SetMagnitudeFactor((EquationContainer)entry.Value, false); break;
-                    case "_geomScaleFactor":
-                        SetGeomScaleFactor((EquationContainer)entry.Value, false); break;
-                    case "_oldFileInfo":
-                        _oldFileInfo = (FileInfo)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

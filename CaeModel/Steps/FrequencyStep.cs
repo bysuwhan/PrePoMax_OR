@@ -12,13 +12,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeModel
 {
     [PmxType(3241)]
-    public class FrequencyStep : Step
+    public partial class FrequencyStep : Step
     {
         // Variables                                                                                                                
         [PmxKey(0)] private int _numOfFrequencies;
@@ -107,30 +106,6 @@ namespace CaeModel
             //
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
-        }
-        public FrequencyStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            _cyclicSymmetryModeMin = int.MinValue;
-            _cyclicSymmetryModeMax = int.MinValue;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_numOfFrequencies":
-                        _numOfFrequencies = (int)entry.Value; break;
-                    case "_lowerFrequency":
-                        _lowerFrequency = (double)entry.Value; break;
-                    case "_upperFrequency":
-                        _upperFrequency = (double)entry.Value; break;
-                    case "_storage":
-                        _storage = (bool)entry.Value; break;
-                    case "_cyclicSymmetryModeMin":
-                        _cyclicSymmetryModeMin = (int)entry.Value; break;
-                    case "_cyclicSymmetryModeMax":
-                        _cyclicSymmetryModeMax = (int)entry.Value; break;
-                }
-            }
         }
 
 

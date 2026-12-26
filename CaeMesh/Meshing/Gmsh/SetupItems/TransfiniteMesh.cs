@@ -20,7 +20,7 @@ using GmshCommon;
 namespace CaeMesh
 {
     [PmxType(2122)]
-    public class TransfiniteMesh : GmshSetupItem
+    public partial class TransfiniteMesh : GmshSetupItem
     {
         // Variables                                                                                                                
         [PmxKey(0)] private bool _allowPyramidElements;
@@ -40,22 +40,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(transfiniteMesh);
-        }
-        public TransfiniteMesh(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_allowPyramidElements":
-                        _allowPyramidElements = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            //
-            ReplaceFreeThreeSided();
         }
 
 

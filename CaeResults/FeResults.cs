@@ -28,7 +28,6 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.ExceptionServices;
-using System.Runtime.Serialization;
 using System.Security.AccessControl;
 using System.Text;
 using System.Threading.Tasks;
@@ -39,7 +38,7 @@ using static CaeGlobals.Geometry2;
 namespace CaeResults
 {
     [PmxType(5008)]
-    public class FeResults
+    public partial class FeResults
     {
         // Variables                                                                                                                
         [NonSerialized]
@@ -232,43 +231,6 @@ namespace CaeResults
             else _unitSystem = unitSystem;
             _deformationFieldOutputName = FOFieldNames.Disp;
             _complexResultChanged = false;
-        }
-        public FeResults(SerializationInfo info, StreamingContext context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_hashName":
-                        _hashName = (string)entry.Value; break;
-                    case "_fileName":
-                        _fileName = (string)entry.Value; break;
-                    case "_mesh":
-                        _mesh = (FeMesh)entry.Value; break;
-                    case "_resultFieldOutputs":
-                        _resultFieldOutputs = (CaeGlobals.OrderedDictionary<string, ResultFieldOutput>)entry.Value; break;
-                    case "_resultHistoryOutputs":
-                        _resultHistoryOutputs = (CaeGlobals.OrderedDictionary<string, ResultHistoryOutput>)entry.Value; break;
-                    case "_history":
-                        _history = (HistoryResults)entry.Value; break;  // Compatibility for version v2.3.5
-                    case "_dateTime":
-                        _dateTime = (DateTime)entry.Value; break;
-                    case "_unitSystem":
-                        _unitSystem = (UnitSystem)entry.Value; break;
-                    case "_deformationFieldOutputName":
-                        _deformationFieldOutputName = (string)entry.Value; break;
-                    case "_complexResultType":
-                        _complexResultType = (ComplexResultTypeEnum)entry.Value; break;
-                    case "_complexAngleDeg":
-                        _complexAngleDeg = (float)entry.Value; break;
-                    case "_modelSpace":
-                        _modelSpace = (string)entry.Value; break;
-                    case "_shellResultData":
-                        _shellResultData = (ShellResultData)entry.Value; break;
-                }
-            }
-            // Compatibility for version v2.6.0
-            MigrateElementSizeResultHistoryOutputs();
         }
         // Compatibility for version v2.6.0
         // The From Element Size history output was replaced by the From Integration history output using the

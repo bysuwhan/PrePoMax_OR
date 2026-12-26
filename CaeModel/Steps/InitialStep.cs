@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3253)]
-    public class InitialStep : Step
+    public partial class InitialStep : Step
     {
         // Variables                                                                                                                
 
@@ -30,10 +29,6 @@ namespace CaeModel
         // Constructors                                                                                                             
         public InitialStep(string name)
             :base(name)
-        {
-        }
-        public InitialStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
         {
         }
 

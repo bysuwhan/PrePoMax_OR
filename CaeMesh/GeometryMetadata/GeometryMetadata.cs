@@ -12,7 +12,7 @@ using CaeGlobals;
 namespace CaeMesh
 {
     [PmxType(2086)]
-    public class GeometryMetadata : IDeserializationCallback
+    public partial class GeometryMetadata : IDeserializationCallback
     {
         // Variables
         [PmxKey(0)] private readonly int _formatVersion;
@@ -65,32 +65,6 @@ namespace CaeMesh
             foreach (string kind in metadata.EntityKinds)
             {
                 foreach (GeometryMetadataEntity entity in metadata.GetEntities(kind)) AddEntity(entity.DeepCopy());
-            }
-        }
-        // The entities are saved as one block of bytes. Saved one object at a time, the faces and edges of an assembly
-        // are hundreds of thousands of objects, and the binary formatter takes seconds to copy or save them
-        protected GeometryMetadata(SerializationInfo info, StreamingContext context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_formatVersion":
-                        _formatVersion = (int)entry.Value; break;
-                    case "_coordinateSystem":
-                        _coordinateSystem = (string)entry.Value; break;
-                    case "_lengthUnit":
-                        _lengthUnit = (string)entry.Value; break;
-                    case "_entityData":
-                        _entities = ReadEntities((byte[])entry.Value);
-                        _kindIdEntity = CreateKindIdEntity(_entities);
-                        break;
-                    case "_entities":
-                        // Compatibility for version v2.6.0
-                        _entities = (Dictionary<string, List<GeometryMetadataEntity>>)entry.Value; break;
-                    default:
-                        throw new NotSupportedException();
-                }
             }
         }
 

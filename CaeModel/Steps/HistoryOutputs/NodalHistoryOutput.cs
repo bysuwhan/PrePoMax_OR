@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.ComponentModel;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 namespace CaeModel
 {
@@ -32,7 +31,7 @@ namespace CaeModel
     }
 
     [PmxType(3250)]
-    public class NodalHistoryOutput : HistoryOutput
+    public partial class NodalHistoryOutput : HistoryOutput
     {
         // Variables                                                                                                                
         [PmxKey(0)] private NodalHistoryVariable _variables;
@@ -47,19 +46,6 @@ namespace CaeModel
             : base(name, regionName, regionType)
         {
             _variables = variables;
-        }
-        public NodalHistoryOutput(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_variables":
-                    case "NodalHistoryOutput+_variables":       // Compatibility v2.1.0
-                        _variables = (NodalHistoryVariable)entry.Value; break;
-                }
-            }
         }
 
 

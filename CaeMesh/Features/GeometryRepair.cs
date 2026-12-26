@@ -11,14 +11,13 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2067)]
-    public class GeometryRepair : IContainsPropertyEquations
+    public partial class GeometryRepair : IContainsPropertyEquations
     {
         // Variables                                                                                                                
         [PmxKey(0)] private int[] _creationIds;
@@ -81,36 +80,6 @@ namespace CaeMesh
             _fuseFaces = true;
             _joinEdges = true;
             _tolerance = double.NaN;
-        }
-        public GeometryRepair(SerializationInfo info, StreamingContext context)
-            : this()
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_fixShape":
-                        _fixShape = (bool)entry.Value; break;
-                    case "_removeSmallEdges":
-                        _removeSmallEdges = (bool)entry.Value; break;
-                    case "_removeSmallFaces":
-                        _removeSmallFaces = (bool)entry.Value; break;
-                    case "_sewFaces":
-                        _sewFaces = (bool)entry.Value; break;
-                    case "_fuseFaces":
-                        _fuseFaces = (bool)entry.Value; break;
-                    case "_joinEdges":
-                        _joinEdges = (bool)entry.Value; break;
-                    case "_tolerance":
-                        _tolerance = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

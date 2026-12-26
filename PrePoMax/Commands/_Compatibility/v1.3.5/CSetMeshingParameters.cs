@@ -17,13 +17,12 @@ using CaeModel;
 using CaeMesh;
 using CaeGlobals;
 using PrePoMax.Python.Journal;
-using System.Runtime.Serialization;
 
 
 namespace PrePoMax.Commands
 {
     [PmxType(10268)]
-    class CSetMeshingParameters : PreprocessCommand, ICommandWithDialog
+    partial class CSetMeshingParameters : PreprocessCommand, ICommandWithDialog
     {
         // Variables                                                                                                                
 
@@ -35,11 +34,6 @@ namespace PrePoMax.Commands
             //
             // this class is needed for compatibility for version v1.3.5
             //
-        }
-        public CSetMeshingParameters(SerializationInfo info, StreamingContext context)
-            : base("")
-        {
-            // Compatibility for version v1.3.5
         }
 
 

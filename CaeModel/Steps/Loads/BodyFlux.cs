@@ -19,7 +19,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3254)]
-    public class BodyFlux : Load
+    public partial class BodyFlux : Load
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _regionName;
@@ -40,29 +40,6 @@ namespace CaeModel
             _regionName = regionName;
             _regionType = regionType;
             Magnitude = new EquationContainer(typeof(StringPowerPerVolumeConverter), magnitude);
-        }
-        public BodyFlux(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_magnitude":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueDouble)
-                            Magnitude = new EquationContainer(typeof(StringPowerPerVolumeConverter), valueDouble);
-                        else
-                            SetMagnitude((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

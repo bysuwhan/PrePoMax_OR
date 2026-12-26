@@ -15,7 +15,6 @@ using PrePoMax;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -23,7 +22,7 @@ using System.Threading.Tasks;
 namespace PrePoMax.Commands
 {
     [PmxType(10090)]
-    class CMirrorModelParts : PreprocessCommand
+    partial class CMirrorModelParts : PreprocessCommand
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string[] _partNames;
@@ -40,28 +39,6 @@ namespace PrePoMax.Commands
             _mirrorPoint = mirrorPoint;
             _mirrorDirection = mirrorDirection;
             _copy = copy;
-        }
-        public CMirrorModelParts(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_partNames":
-                        _partNames = (string[])entry.Value;
-                        break;
-                    case "_mirrorPoint":
-                        _mirrorPoint = (double[])entry.Value;
-                        break;
-                    case "_mirrorDirection":
-                        _mirrorDirection = (double[])entry.Value;
-                        break;
-                    case "_copy":
-                        _copy = (bool)entry.Value;
-                        break;
-                }
-            }
         }
 
 

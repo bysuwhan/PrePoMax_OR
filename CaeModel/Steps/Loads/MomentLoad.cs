@@ -19,7 +19,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3265)]
-    public class MomentLoad : Load
+    public partial class MomentLoad : Load
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _regionName;
@@ -67,54 +67,6 @@ namespace CaeModel
             M2 = new EquationContainer(typeof(StringMomentConverter), m2);
             M3 = new EquationContainer(typeof(StringMomentConverter), m3);
             Magnitude = new EquationContainer(typeof(StringMomentConverter), mag);
-        }
-        
-        public MomentLoad(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_nodeId":
-                        _nodeId = (int)entry.Value; break;
-                    case "_m1":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueM1)
-                            M1 = new EquationContainer(typeof(StringMomentConverter), valueM1);
-                        else
-                            SetM1((EquationContainer)entry.Value, false);
-                        break;
-                    case "_m2":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueM2)
-                            M2 = new EquationContainer(typeof(StringMomentConverter), valueM2);
-                        else
-                            SetM2((EquationContainer)entry.Value, false);
-                        break;
-                    case "_m3":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueM3)
-                            M3 = new EquationContainer(typeof(StringMomentConverter), valueM3);
-                        else
-                            SetM3((EquationContainer)entry.Value, false);
-                        break;
-                    case "_magnitude":
-                        SetMagnitude((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v1.4.0
-            if (_magnitude == null)
-            {
-                double mag = Math.Sqrt(_m1.Value * _m1.Value + _m2.Value * _m2.Value + _m3.Value * _m3.Value);
-                Magnitude = new EquationContainer(typeof(StringMomentConverter), mag);
-            }
         }
 
 

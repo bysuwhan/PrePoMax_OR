@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.Serialization;
 using System.Text;
 using CaeGlobals;
 using CaeMesh;
@@ -28,7 +27,7 @@ namespace CaeModel
         Vector
     }
     [PmxType(3031)]
-    public abstract class Distribution : NamedClass
+    public abstract partial class Distribution : NamedClass
     {
         // Variables                                                                                                                
         [PmxKey(0)] protected DistributionTypeEnum _distributionType;
@@ -68,22 +67,6 @@ namespace CaeModel
         {
             _distributionType = DistributionTypeEnum.Scalar;
             _coordinateSystemName = null;
-        }
-        public Distribution(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_distributionType":
-                        _distributionType = (DistributionTypeEnum)entry.Value; break;
-                    case "_coordinateSystemName":
-                        _coordinateSystemName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

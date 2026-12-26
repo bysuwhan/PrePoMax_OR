@@ -13,7 +13,6 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
-using System.Runtime.Serialization;
 using CaeGlobals;
 using DynamicTypeDescriptor;
 
@@ -43,7 +42,7 @@ namespace CaeModel
     }
 
     [PmxType(3280)]
-    public abstract class Step : NamedClass, IContainsEquations, IContainsPropertyEquations
+    public abstract partial class Step : NamedClass, IContainsEquations, IContainsPropertyEquations
     {
         // Variables                                                                                                                
         [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryOutput> _historyOutputs;
@@ -117,56 +116,6 @@ namespace CaeModel
             _incrementationType = IncrementationTypeEnum.Default;
             _outputFrequency = int.MinValue;
             _stepControls = new StepControls();
-        }
-        public Step(SerializationInfo info, StreamingContext context)
-            :base(info, context)
-        {
-            _incrementationType = IncrementationTypeEnum.Automatic;         // Compatibility for version v.0.9.0
-            // Compatibility for version v.1.3.5
-            _runAnalysis = true;
-            _outputFrequency = int.MinValue;
-            
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_historyOutputs":
-                        _historyOutputs = (CaeGlobals.OrderedDictionary<string, HistoryOutput>)entry.Value; break;
-                    case "_fieldOutputs":
-                        _fieldOutputs = (CaeGlobals.OrderedDictionary<string, FieldOutput>)entry.Value; break;
-                    case "_boundayConditions":  // Compatibility for version v.1.3.5
-                    case "_boundaryConditions":
-                        _boundaryConditions = (CaeGlobals.OrderedDictionary<string, BoundaryCondition>)entry.Value; break;
-                    case "_loads":
-                        _loads = (CaeGlobals.OrderedDictionary<string, Load>)entry.Value; break;
-                    case "_definedFields":
-                        _definedFields = (CaeGlobals.OrderedDictionary<string, DefinedField>)entry.Value; break;
-                    case "_runAnalysis":
-                        _runAnalysis = (bool)entry.Value; break;
-                    case "_perturbation":
-                        _perturbation = (bool)entry.Value; break;
-                    case "_nlgeom":
-                        _nlgeom = (bool)entry.Value; break;
-                    case "_maxIncrements":
-                        _maxIncrements = (int)entry.Value; break;
-                    case "_incrementationType":
-                        _incrementationType = (IncrementationTypeEnum)entry.Value; break;
-                    case "_solverType":
-                        _solverType = (SolverTypeEnum)entry.Value; break;
-                    case "_outputFrequency":
-                        _outputFrequency = (int)entry.Value; break;
-                    case "_stepControls":
-                        _stepControls = (StepControls)entry.Value; break;
-                        //default:
-                        //    throw new NotSupportedException();
-                }
-            }
-            // Compatibility for version v.1.0.0
-            if (_definedFields == null)
-                _definedFields = new CaeGlobals.OrderedDictionary<string, DefinedField>("Defined Fields", StringComparer.OrdinalIgnoreCase);
-            // Compatibility for version v.2.0.9
-            if (_stepControls == null) _stepControls = new StepControls();
         }
 
 

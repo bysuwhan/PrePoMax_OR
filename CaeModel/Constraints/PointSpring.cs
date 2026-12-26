@@ -14,13 +14,12 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 
 namespace CaeModel
 {
     [PmxType(3015)]
-    public class PointSpring : SpringConstraint
+    public partial class PointSpring : SpringConstraint
     {
         // Variables                                                                                                                
         [PmxKey(0)] private int _nodeId;
@@ -39,21 +38,6 @@ namespace CaeModel
            : base(name, null, RegionTypeEnum.NodeId, k1, k2, k3, twoD, checkPositive)
         {
             _nodeId = nodeId;
-        }
-
-        public PointSpring(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_nodeId":
-                        _nodeId = (int)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -29,7 +29,7 @@ namespace CaeModel
     }
     //
     [PmxType(3267)]
-    public class PreTensionLoad : Load
+    public partial class PreTensionLoad : Load
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _surfaceName;
@@ -82,57 +82,6 @@ namespace CaeModel
             Z = new EquationContainer(typeof(StringLengthConverter), z);
             ForceMagnitude = new EquationContainer(typeof(StringForceConverter), magnitude);
             DisplacementMagnitude = new EquationContainer(typeof(StringLengthFixedDOFConverter), magnitude);
-        }
-        public PreTensionLoad(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceName":
-                        _surfaceName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_autoComputeDirection":
-                        _autoComputeDirection = (bool)entry.Value; break;
-                    case "_x":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueX)
-                            X = new EquationContainer(typeof(StringLengthConverter), valueX);
-                        else
-                            SetX((EquationContainer)entry.Value, false);
-                        break;
-                    case "_y":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueY)
-                            Y = new EquationContainer(typeof(StringLengthConverter), valueY);
-                        else
-                            SetY((EquationContainer)entry.Value, false);
-                        break;
-                    case "_z":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueZ)
-                            Z = new EquationContainer(typeof(StringLengthConverter), valueZ);
-                        else
-                            SetZ((EquationContainer)entry.Value, false);
-                        break;
-                    case "_type":
-                        _type = (PreTensionLoadType)entry.Value; break;
-                    case "_magnitude":
-                        // Compatibility for version v1.4.0
-                        double valueMag = (double)entry.Value;
-                        ForceMagnitude = new EquationContainer(typeof(StringForceConverter), valueMag);
-                        DisplacementMagnitude = new EquationContainer(typeof(StringLengthFixedDOFConverter), valueMag);
-                        break;
-                    case "_forceMagnitude":
-                        SetForceMagnitude((EquationContainer)entry.Value, false); break;
-                    case "_dispMagnitude":
-                        SetDisplacementMagnitude((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

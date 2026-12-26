@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3214)]
-    public class BuckleStep : Step
+    public partial class BuckleStep : Step
     {
         // Variables                                                                                                                
         [PmxKey(0)] private int _numOfBucklingFactors;
@@ -58,22 +57,6 @@ namespace CaeModel
 
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U | NodalFieldVariable.RF));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
-        }
-        public BuckleStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            int count = 0;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_numOfBucklingFactors":
-                        _numOfBucklingFactors = (int)entry.Value; count++; break;
-                    case "_accuracy":
-                        _accuracy = (double)entry.Value; count++; break;                   
-                }
-            }
-            if (count != 2) throw new NotSupportedException();
         }
 
 

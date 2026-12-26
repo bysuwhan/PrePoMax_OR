@@ -44,7 +44,7 @@ namespace CaeGlobals
     /// <typeparam name="TValue">The type of values in the dictionary.</typeparam>
     /// 
     [PmxType(1011)]
-    public class OrderedDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IDeserializationCallback, IOrderedDictionaryItemLayout<TKey>
+    public partial class OrderedDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IDeserializationCallback, IOrderedDictionaryItemLayout<TKey>
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _name;
@@ -216,34 +216,6 @@ namespace CaeGlobals
             }
             _list = new List<TKey>(dictionary._list);
             _itemLayout = dictionary._itemLayout == null ? null : dictionary._itemLayout.DeepCopy();
-        }
-        public OrderedDictionary(SerializationInfo info, StreamingContext context)
-        {
-            byte[] itemLayoutData = null;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_name":
-                        _name = (string)entry.Value; break;
-                    case "list":        // Compatibility v1.3.4
-                    case "_list":
-                        _list = (List<TKey>)entry.Value; break;
-                    case "dictionary":  // Compatibility v1.3.4
-                    case "_dictionary":
-                        _dictionary = (Dictionary<TKey, TValue>)entry.Value;
-                        break;
-                    case "_itemLayout":
-                        itemLayoutData = entry.Value as byte[];
-                        break;
-                }
-            }
-            // Compatibility v1.3.4
-            if (String.IsNullOrEmpty(_name)) _name = "Ordered dictionary";
-            if (_dictionary == null) _dictionary = new Dictionary<TKey, TValue>();
-            if (_list == null) _list = new List<TKey>(_dictionary.Keys);
-            //
-            _itemLayout = DeserializeItemLayout(itemLayoutData);
         }
 
 

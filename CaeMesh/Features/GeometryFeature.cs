@@ -11,14 +11,13 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2066)]
-    public abstract class GeometryFeature : IContainsPropertyEquations
+    public abstract partial class GeometryFeature : IContainsPropertyEquations
     {
         // Variables
         [PmxKey(0)] protected RegionTypeEnum _regionType;
@@ -80,35 +79,6 @@ namespace CaeMesh
             _splitterData = null;
             _fuzzyValue = 0;
             _toolSymbol = null;
-        }
-        public GeometryFeature(SerializationInfo info, StreamingContext context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_splitType":
-                        _splitType = (SplitTypeEnum)entry.Value; break;
-                    case "_partNames":
-                        _partNames = (string[])entry.Value; break;
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_splitterIds":
-                        _splitterIds = (int[])entry.Value; break;
-                    case "_splitterData":
-                        _splitterData = (Selection)entry.Value; break;
-                    case "_fuzzyValue":
-                        _fuzzyValue = (double)entry.Value; break;
-                    case "_toolSymbol":
-                        _toolSymbol = (SplitToolSymbol)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

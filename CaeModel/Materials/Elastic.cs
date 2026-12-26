@@ -21,7 +21,7 @@ using System.Xml.Linq;
 namespace CaeModel
 {
     [PmxType(3176)]
-    public class Elastic : MaterialProperty
+    public partial class Elastic : MaterialProperty
     {
         // Variables                                                                                                                
         [PmxKey(0)] private EquationContainer[][] _youngsPoissonsTemp;
@@ -43,41 +43,6 @@ namespace CaeModel
         public Elastic(EquationContainer[][] youngsPoissonsTemp)
         {
             SetYoungsPoissonsTemp(youngsPoissonsTemp, false);
-        }
-        public Elastic(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // Compatibility for version v1.0.0
-            double youngsModulus = double.NaN;
-            double poissonsRatio = double.NaN;
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_youngsPoissonsTemp":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double[][] values)
-                            SetYoungsPoissonsTemp(values, false);
-                        else
-                            SetYoungsPoissonsTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    case "_youngsModulus":
-                        youngsModulus = (double)entry.Value;
-                        break;
-                    case "_poissonsRatio":
-                        poissonsRatio = (double)entry.Value;
-                        break;
-                    default:
-                        break;
-                }
-            }
-            //
-            if (!double.IsNaN(youngsModulus) && !double.IsNaN(poissonsRatio))
-            {
-                double[][] values = new double[][] { new double[] { youngsModulus, poissonsRatio, 0 } };
-                SetYoungsPoissonsTemp(values, false);
-            }
         }
 
 

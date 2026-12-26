@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3276)]
-    public class StaticStep : Step
+    public partial class StaticStep : Step
     {
         // Variables                                                                                                                
         [PmxKey(0)] private double _timePeriod;
@@ -97,32 +96,6 @@ namespace CaeModel
                 AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U | NodalFieldVariable.RF));
                 AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
             }
-        }
-
-        public StaticStep(SerializationInfo info, StreamingContext context)
-            :base(info, context)
-        {            
-            // Compatibility for version v.0.5.3
-            _direct = false;
-            //
-            int count = 0;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_timePeriod":
-                        _timePeriod = (double)entry.Value; count++; break;
-                    case "_initialTimeIncrement":
-                        _initialTimeIncrement = (double)entry.Value; count++; break;
-                    case "_minTimeIncrement":
-                        _minTimeIncrement = (double)entry.Value; count++; break;
-                    case "_maxTimeIncrement":
-                        _maxTimeIncrement = (double)entry.Value; count++; break;
-                    case "_direct":
-                        _direct = (bool)entry.Value; break;
-                }
-            }
-            if (count != 4) throw new NotSupportedException();
         }
 
 

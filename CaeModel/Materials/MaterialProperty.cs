@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -19,7 +18,7 @@ using CaeMesh;
 namespace CaeModel
 {
     [PmxType(3181)]
-    public abstract class MaterialProperty : IContainsEquations
+    public abstract partial class MaterialProperty : IContainsEquations
     {
         // Variables                                                                                                                
         [NonSerialized]
@@ -31,9 +30,6 @@ namespace CaeModel
 
         // Constructors                                                                                                             
         public MaterialProperty()
-        {
-        }
-        public MaterialProperty(SerializationInfo info, StreamingContext context)
         {
         }
 

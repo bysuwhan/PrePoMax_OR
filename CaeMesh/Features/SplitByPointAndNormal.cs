@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,7 +17,7 @@ using CaeGlobals;
 namespace CaeMesh
 {
     [PmxType(2073)]
-    public class SplitByPointAndNormal : GeometryFeature
+    public partial class SplitByPointAndNormal : GeometryFeature
     {
         // Variables
         [PmxKey(0)] private double[] _point;
@@ -41,24 +40,6 @@ namespace CaeMesh
             _point = new double[3];
             _normal = new double[] { 0, 0, 0 };
             _offset = 0;
-        }
-        public SplitByPointAndNormal(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_point":
-                        _point = (double[])entry.Value; break;
-                    case "_normal":
-                        _normal = (double[])entry.Value; break;
-                    case "_offset":
-                        _offset = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

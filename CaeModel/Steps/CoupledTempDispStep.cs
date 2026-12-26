@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3222)]
-    public class CoupledTempDispStep : UncoupledTempDispStep
+    public partial class CoupledTempDispStep : UncoupledTempDispStep
     {
         // Variables                                                                                                                
         
@@ -31,18 +30,6 @@ namespace CaeModel
         public CoupledTempDispStep(string name)
             :base(name)
         {
-        }
-        public CoupledTempDispStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    default:
-                        break;
-                }
-            }
         }
 
 

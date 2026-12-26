@@ -14,7 +14,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3174)]
-    public class CompositeStrength : MaterialProperty
+    public partial class CompositeStrength : MaterialProperty
     {
         // Variables                                                                                                                
         public const double DefaultTsaiWuCoefficient = -0.5;
@@ -70,32 +70,6 @@ namespace CaeModel
             SetShearStrength12(new EquationContainer(typeof(StringPressureConverter), shearStrength12), false);
             SetShearStrength23(new EquationContainer(typeof(StringPressureConverter), shearStrength23), false);
             SetTsaiWuCoefficient(new EquationContainer(typeof(StringDoubleConverter), tsaiWuCoefficient), false);
-        }
-        public CompositeStrength(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_tensileStrength1":
-                        SetTensileStrength1((EquationContainer)entry.Value, false); break;
-                    case "_compressiveStrength1":
-                        SetCompressiveStrength1((EquationContainer)entry.Value, false); break;
-                    case "_tensileStrength2":
-                        SetTensileStrength2((EquationContainer)entry.Value, false); break;
-                    case "_compressiveStrength2":
-                        SetCompressiveStrength2((EquationContainer)entry.Value, false); break;
-                    case "_shearStrength12":
-                        SetShearStrength12((EquationContainer)entry.Value, false); break;
-                    case "_shearStrength23":
-                        SetShearStrength23((EquationContainer)entry.Value, false); break;
-                    case "_tsaiWuCoefficient":
-                        SetTsaiWuCoefficient((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

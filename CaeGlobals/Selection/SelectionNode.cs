@@ -17,7 +17,7 @@ using System.Runtime.Serialization;
 namespace CaeGlobals
 {
     [PmxType(1026)]
-    public abstract class SelectionNode
+    public abstract partial class SelectionNode
     {
         // Variables                                                                                                                
         [PmxKey(0)] protected vtkSelectOperation _selectOperation;
@@ -41,26 +41,6 @@ namespace CaeGlobals
             _selectOperation = selectOperation;
             _partIds = partIds;
             _hash = -1;
-        }
-        public SelectionNode(SerializationInfo info, StreamingContext context)
-        {
-            _hash = -1;                 // initialize
-            _partIds = null;            // Compatibility for version v0.9.0
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_selectOpreation":    // compatibility version 2.2.2
-                    case "_selectOperation":
-                        _selectOperation = (vtkSelectOperation)entry.Value;
-                        break;
-                    case "_partIds":
-                        _partIds = (int[])entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

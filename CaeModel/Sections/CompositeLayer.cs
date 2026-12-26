@@ -14,7 +14,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3194)]
-    public class CompositeLayer
+    public partial class CompositeLayer
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _materialName;
@@ -41,23 +41,6 @@ namespace CaeModel
             _materialName = materialName;
             SetThickness(thickness, false);
             SetAngle(angle, false);
-        }
-        public CompositeLayer(SerializationInfo info, StreamingContext context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_materialName":
-                        _materialName = (string)entry.Value; break;
-                    case "_thickness":
-                        SetThickness((EquationContainer)entry.Value, false); break;
-                    case "_angle":
-                        SetAngle((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

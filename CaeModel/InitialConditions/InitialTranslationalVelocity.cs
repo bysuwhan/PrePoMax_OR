@@ -22,7 +22,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3173)]
-    public class InitialTranslationalVelocity : InitialCondition, IPreviewable
+    public partial class InitialTranslationalVelocity : InitialCondition, IPreviewable
     {
         // Variables                                                                                                                
         [PmxKey(0)] private int _nodeId;
@@ -70,28 +70,6 @@ namespace CaeModel
                    initialVelocity.V1, initialVelocity.V2, initialVelocity.V3,
                    initialVelocity.TwoD)
         {
-        }
-        public InitialTranslationalVelocity(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_nodeId":
-                        _nodeId = (int)entry.Value; break;
-                    case "_v1":
-                        SetV1((EquationContainer)entry.Value, false); break;
-                    case "_v2":
-                        SetV2((EquationContainer)entry.Value, false); break;
-                    case "_v3":
-                        SetV3((EquationContainer)entry.Value, false); break;
-                    case "_magnitude":
-                        SetMagnitude((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

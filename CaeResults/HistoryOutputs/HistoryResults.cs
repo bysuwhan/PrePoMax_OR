@@ -14,14 +14,13 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.IO.Compression;
 using System.IO;
 
 namespace CaeResults
 {
     [PmxType(5041)]
-    public class HistoryResults : NamedClass
+    public partial class HistoryResults : NamedClass
     {
         
         // Variables                                                                                                                
@@ -42,25 +41,6 @@ namespace CaeResults
             : base(name)
         {
             _sets = new CaeGlobals.OrderedDictionary<string, HistoryResultSet>("Sets");
-        }
-        public HistoryResults(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_sets":
-                        // Compatibility v2.1.0
-                        if (entry.Value is Dictionary<string, HistoryResultSet> oldSets)
-                        {
-                            oldSets.OnDeserialization(null);
-                            _sets = new CaeGlobals.OrderedDictionary<string, HistoryResultSet>("Sets", oldSets);
-                        }
-                        else _sets = (CaeGlobals.OrderedDictionary<string, HistoryResultSet>)entry.Value;
-                        break;
-                }
-            }
         }
 
 

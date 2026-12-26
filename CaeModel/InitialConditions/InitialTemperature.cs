@@ -22,7 +22,7 @@ using System.Data;
 namespace CaeModel
 {
     [PmxType(3172)]
-    public class InitialTemperature : InitialCondition, IDistribution, IPreviewable
+    public partial class InitialTemperature : InitialCondition, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
         [PmxKey(0)] private int _nodeId;
@@ -49,31 +49,6 @@ namespace CaeModel
             _nodeId = -1;
             Temperature = new EquationContainer(typeof(StringTemperatureConverter), temperature, null, constant);
             _distributionName = Distribution.DefaultDistributionName;
-        }
-        public InitialTemperature(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_nodeId":
-                        _nodeId = (int)entry.Value; break;
-                    case "_temperature":
-                        // Compatibility for version v2.2.3
-                        if (entry.Value is double valueT)
-                            Temperature = new EquationContainer(typeof(StringTemperatureConverter), valueT);
-                        else
-                            SetTemp((EquationContainer)entry.Value, false);
-                        break;
-                    case "_distributionName":
-                        _distributionName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v2.2.4
-            if (_distributionName == null) _distributionName = Distribution.DefaultDistributionName;
         }
 
 

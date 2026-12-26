@@ -19,7 +19,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3211)]
-    public class SubmodelBC : BoundaryCondition
+    public partial class SubmodelBC : BoundaryCondition
     {
         // Variables                                                                                                                
         [PmxKey(0)] private EquationContainer _stepNumber;
@@ -52,37 +52,6 @@ namespace CaeModel
             UR1 = false;
             UR2 = false;
             UR3 = false;
-        }
-        public SubmodelBC(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_stepNumber":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is int value)
-                            StepNumber = new EquationContainer(typeof(StringIntegerConverter), value);
-                        else
-                            SetStepNumber((EquationContainer)entry.Value, false);
-                        break;
-                    case "_u1":
-                        _u1 = (bool)entry.Value; break;
-                    case "_u2":
-                        _u2 = (bool)entry.Value; break;
-                    case "_u3":
-                        _u3 = (bool)entry.Value; break;
-                    case "_ur1":
-                        _ur1 = (bool)entry.Value; break;
-                    case "_ur2":
-                        _ur2 = (bool)entry.Value; break;
-                    case "_ur3":
-                        _ur3 = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

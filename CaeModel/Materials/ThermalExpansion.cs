@@ -18,7 +18,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3187)]
-    public class ThermalExpansion : MaterialProperty
+    public partial class ThermalExpansion : MaterialProperty
     {
         // Variables                                                                                                                
         [PmxKey(0)] private EquationContainer[][] _thermalExpansionTemp;
@@ -45,32 +45,6 @@ namespace CaeModel
         {
             SetThermalExpansionTemp(thermalExpansionTemp, false);
             ZeroTemperature = new EquationContainer(typeof(StringTemperatureConverter), 20);
-        }
-        public ThermalExpansion(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_thermalExpansionTemp":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double[][] values)
-                            SetThermalExpansionTemp(values, false);
-                        else
-                            SetThermalExpansionTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    case "_zeroTemperature":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueT)
-                            ZeroTemperature = new EquationContainer(typeof(StringTemperatureConverter), valueT);
-                        else
-                            SetZeroTemperature((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

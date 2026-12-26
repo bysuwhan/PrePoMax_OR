@@ -15,7 +15,7 @@ using CaeMesh;
 namespace CaeModel
 {
     [PmxType(3191)]
-    public class MaterialOrientation : NamedClass, IMultiRegion, IContainsEquations
+    public partial class MaterialOrientation : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
         public const int DefaultSymbolDensity = 50;
@@ -74,35 +74,6 @@ namespace CaeModel
             _referenceAxis = MaterialOrientationAxisEnum.X;
             RotationAngle = new EquationContainer(typeof(StringAngleDegConverter), 0);
             _symbolDensity = DefaultSymbolDensity;
-        }
-        public MaterialOrientation(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            _symbolDensity = DefaultSymbolDensity;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_coordinateSystemName":
-                        _coordinateSystemName = (string)entry.Value; break;
-                    case "_referenceAxis":
-                        _referenceAxis = (MaterialOrientationAxisEnum)entry.Value; break;
-                    case "_rotationAngle":
-                        SetRotationAngle((EquationContainer)entry.Value, false); break;
-                    case "_symbolDensity":
-                        _symbolDensity = (int)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

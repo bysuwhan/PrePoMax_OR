@@ -11,14 +11,13 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeResults
 {
     [PmxType(5036)]
-    public class HistoryResultData : NamedClass
+    public partial class HistoryResultData : NamedClass
     {
         // Variables                                                                                                                
         [PmxKey(0)] public string SetName;
@@ -36,22 +35,6 @@ namespace CaeResults
             SetName = setName;
             FieldName = fieldName;
             ComponentName = componentName;
-        }
-        public HistoryResultData(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "SetName":
-                        SetName = (string)entry.Value; break;
-                    case "FieldName":
-                        FieldName = (string)entry.Value; break;
-                    case "ComponentName":
-                        ComponentName = (string)entry.Value; break;
-                }
-            }
         }
 
 

@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Data;
@@ -22,7 +21,7 @@ using System.Data;
 namespace CaeModel
 {
     [PmxType(3238)]
-    public abstract class FieldOutput : NamedClass
+    public abstract partial class FieldOutput : NamedClass
     {
         // Variables                                                                                                                
         [PmxKey(0)] private bool _lastIterations;
@@ -43,27 +42,6 @@ namespace CaeModel
             _global = true;
             _lastIterations = false;
             _contactElements = false;
-        }
-        public FieldOutput(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            // Compatibility v2.1.0
-            _global = true;
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_lastIterations":
-                    case "FieldOutput+_lastIterations":     // Compatibility v2.1.0
-                        _lastIterations = (bool)entry.Value; break;
-                    case "_contactElements":
-                    case "FieldOutput+_contactElements":    // Compatibility v2.1.0
-                        _contactElements = (bool)entry.Value; break;
-                    case "_global":
-                        _global = (bool)entry.Value; break;
-                }
-            }
         }
 
 

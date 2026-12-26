@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3277)]
-    public class SteadyStateDynamicsStep : Step
+    public partial class SteadyStateDynamicsStep : Step
     {
         // Variables                                                                                                                
         [PmxKey(0)] private bool _harmonic;
@@ -103,34 +102,6 @@ namespace CaeModel
             //
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U | NodalFieldVariable.RF));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
-        }
-        public SteadyStateDynamicsStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_harmonic":
-                        _harmonic = (bool)entry.Value; break;
-                    case "_lowerFrequency":
-                        _lowerFrequency = (double)entry.Value; break;
-                    case "_upperFrequency":
-                        _upperFrequency = (double)entry.Value; break;
-                    case "_numDataPoints":
-                        _numDataPoints = (int)entry.Value; break;
-                    case "_bias":
-                        _bias = (double)entry.Value; break;
-                    case "_numFourierTerms":
-                        _numFourierTerms = (int)entry.Value; break;
-                    case "_timeLower":
-                        _timeLower = (double)entry.Value; break;
-                    case "_timeUpper":
-                        _timeUpper = (double)entry.Value; break;
-                    case "_modalDamping":
-                        _modalDamping = (ModalDamping)entry.Value; break;
-                }
-            }
         }
 
 

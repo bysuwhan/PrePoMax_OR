@@ -12,14 +12,13 @@ using Octree;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2096)]
-    public class ThickenShellMesh : MeshSetupItem
+    public partial class ThickenShellMesh : MeshSetupItem
     {
         // Variables                                                                                                                
         [PmxKey(0)] private double _thickness;
@@ -61,26 +60,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(thickenShellMesh);
-        }
-        public ThickenShellMesh(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_thickness":
-                        _thickness = (double)entry.Value; break;
-                    case "_numberOfLayers":
-                        _numberOfLayers = (int)entry.Value; break;
-                    case "_offset":
-                        _offset = (double)entry.Value; break;
-                    case "_keepModelEdges":
-                        _keepModelEdges = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

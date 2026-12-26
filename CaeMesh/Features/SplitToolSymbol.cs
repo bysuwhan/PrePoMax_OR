@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeMesh
@@ -20,7 +19,7 @@ namespace CaeMesh
     /// the split is applied, while the picks still name the geometry they were made on.
     /// </summary>
     [PmxType(2074)]
-    public class SplitToolSymbol
+    public partial class SplitToolSymbol
     {
         // Variables
         [PmxKey(0)] private List<double[][]> _surfaceNodeCoor;
@@ -50,28 +49,6 @@ namespace CaeMesh
             _borderNodeCoor = new List<double[][]>();
             _borderCells = new List<int[][]>();
             _points = new List<double[]>();
-        }
-        public SplitToolSymbol(SerializationInfo info, StreamingContext context)
-            : this()
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceNodeCoor":
-                        _surfaceNodeCoor = (List<double[][]>)entry.Value; break;
-                    case "_surfaceCells":
-                        _surfaceCells = (List<int[][]>)entry.Value; break;
-                    case "_borderNodeCoor":
-                        _borderNodeCoor = (List<double[][]>)entry.Value; break;
-                    case "_borderCells":
-                        _borderCells = (List<int[][]>)entry.Value; break;
-                    case "_points":
-                        _points = (List<double[]>)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

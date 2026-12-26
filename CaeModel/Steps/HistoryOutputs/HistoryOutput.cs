@@ -16,7 +16,6 @@ using CaeMesh;
 using System.ComponentModel;
 using CaeGlobals;
 using DynamicTypeDescriptor;
-using System.Runtime.Serialization;
 
 namespace CaeModel
 {
@@ -32,7 +31,7 @@ namespace CaeModel
     }
 
     [PmxType(3248)]
-    public abstract class HistoryOutput : NamedClass, IMultiRegion
+    public abstract partial class HistoryOutput : NamedClass, IMultiRegion
     {
         // Variables                                                                                                                
         [PmxKey(0)] private RegionTypeEnum _regionType;
@@ -62,36 +61,6 @@ namespace CaeModel
             _creationIds = null;
             _creationData = null;
             _global = true;
-        }
-        public HistoryOutput(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            // Compatibility v2.1.0
-            _global = true;
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionType":
-                    case "HistoryOutput+_regionType":       // Compatibility v2.1.0
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_regionName":
-                    case "HistoryOutput+_regionName":       // Compatibility v2.1.0
-                        _regionName = (string)entry.Value; break;
-                    case "_totals":
-                    case "HistoryOutput+_totals":           // Compatibility v2.1.0
-                        _totals = (TotalsTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                    case "HistoryOutput+_creationIds":      // Compatibility v2.1.0
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                    case "HistoryOutput+_creationData":     // Compatibility v2.1.0
-                        _creationData = (Selection)entry.Value; break;
-                    case "_global":
-                        _global = (bool)entry.Value; break;
-                }
-            }
         }
 
 

@@ -24,7 +24,7 @@ using System.Xml.Linq;
 namespace CaeModel
 {
     [PmxType(3170)]
-    public class InitialAngularVelocity : InitialCondition, IPreviewable
+    public partial class InitialAngularVelocity : InitialCondition, IPreviewable
     {
 
         // Variables                                                                                                                
@@ -66,32 +66,6 @@ namespace CaeModel
             N3 = new EquationContainer(typeof(StringLengthConverter), normal[2]);
             //
             RotationalSpeed = new EquationContainer(typeof(StringRotationalSpeedConverter), rotationalSpeed);
-        }
-        public InitialAngularVelocity(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_x":
-                        SetX((EquationContainer)entry.Value, false); break;
-                    case "_y":
-                        SetY((EquationContainer)entry.Value, false); break;
-                    case "_z":
-                        SetZ((EquationContainer)entry.Value, false); break;
-                    case "_n1":
-                        SetN1((EquationContainer)entry.Value, false); break;
-                    case "_n2":
-                        SetN2((EquationContainer)entry.Value, false); break;
-                    case "_n3":
-                        SetN3((EquationContainer)entry.Value, false); break;
-                    case "_rotationalSpeed":
-                        SetRotationalSpeed((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

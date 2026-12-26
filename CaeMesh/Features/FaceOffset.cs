@@ -11,14 +11,13 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2065)]
-    public class FaceOffset : IContainsPropertyEquations
+    public partial class FaceOffset : IContainsPropertyEquations
     {
         // Variables                                                                                                                
         [PmxKey(0)] private int[] _creationIds;
@@ -48,23 +47,6 @@ namespace CaeMesh
             _creationIds = null;
             _creationData = null;
             _offset = 0;
-        }
-        public FaceOffset(SerializationInfo info, StreamingContext context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_offset":
-                        _offset = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -18,7 +18,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3179)]
-    public class ElasticWithDensity : MaterialProperty
+    public partial class ElasticWithDensity : MaterialProperty
     {
         // Variables                                                                                                                
         [PmxKey(0)] private EquationContainer _youngsModulus;
@@ -41,39 +41,6 @@ namespace CaeModel
             PoissonsRatio = new EquationContainer(typeof(StringDoubleConverter), poissonsRatio);
             // The constructor must work with rho = 0
             SetDensity(new EquationContainer(typeof(StringDensityConverter), density), false);
-        }
-        public ElasticWithDensity(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_youngsModulus":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueE)
-                            YoungsModulus = new EquationContainer(typeof(StringPressureConverter), valueE);
-                        else
-                            SetYoungsModulus((EquationContainer)entry.Value, false);
-                        break;
-                    case "_poissonsRatio":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueV)
-                            SetPoissonsRatio(new EquationContainer(typeof(StringDoubleConverter), valueV), false);
-                        else
-                            SetPoissonsRatio((EquationContainer)entry.Value, false);
-                        break;
-                    case "_density":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueRho)
-                            Density = new EquationContainer(typeof(StringDensityConverter), valueRho);
-                        else
-                            SetDensity((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

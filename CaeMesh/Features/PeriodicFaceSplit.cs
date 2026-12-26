@@ -11,14 +11,13 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2068)]
-    public class PeriodicFaceSplit
+    public partial class PeriodicFaceSplit
     {
         // Variables
         [PmxKey(0)] private int[] _creationIds;
@@ -49,24 +48,6 @@ namespace CaeMesh
             _creationIds = null;
             _creationData = null;
             _numOfFaces = 2;
-        }
-        public PeriodicFaceSplit(SerializationInfo info, StreamingContext context)
-            : this()
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_numOfFaces":
-                        _numOfFaces = (int)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

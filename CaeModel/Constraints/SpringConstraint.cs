@@ -20,7 +20,7 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3018)]
-    public abstract class SpringConstraint : Constraint, IMultiRegion
+    public abstract partial class SpringConstraint : Constraint, IMultiRegion
     {
         // Variables                                                                                                                
         [PmxKey(0)] private bool _checkPositive;
@@ -54,44 +54,6 @@ namespace CaeModel
             K1 = new EquationContainer(typeof(StringForcePerLengthConverter), k1);
             K2 = new EquationContainer(typeof(StringForcePerLengthConverter), k2);
             K3 = new EquationContainer(typeof(StringForcePerLengthConverter), k3);
-        }
-        public SpringConstraint(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // Compatibility for version v1.5.2
-            _checkPositive = false;
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_checkPositive":
-                        _checkPositive = (bool)entry.Value; break;
-                    case "_k1":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueK1)
-                            K1 = new EquationContainer(typeof(StringForcePerLengthConverter), valueK1);
-                        else
-                            SetK1((EquationContainer)entry.Value, false);
-                        break;
-                    case "_k2":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueK2)
-                            K2 = new EquationContainer(typeof(StringForcePerLengthConverter), valueK2);
-                        else
-                            SetK2((EquationContainer)entry.Value, false);
-                        break;
-                    case "_k3":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueK3)
-                            K3 = new EquationContainer(typeof(StringForcePerLengthConverter), valueK3);
-                        else
-                            SetK3((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -15,13 +15,12 @@ using System.Threading.Tasks;
 using CaeMesh;
 using System.ComponentModel;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.Drawing;
 
 namespace CaeModel
 {
     [PmxType(3171)]
-    public abstract class InitialCondition : NamedClass, IMultiRegion, IContainsEquations
+    public abstract partial class InitialCondition : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _regionName;
@@ -62,30 +61,6 @@ namespace CaeModel
             _creationData = null;
             _twoD = twoD;
             _color = DefaultColor;
-        }
-        public InitialCondition(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_twoD":
-                        _twoD = (bool)entry.Value; break;
-                    case "_color":
-                        _color = (Color)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

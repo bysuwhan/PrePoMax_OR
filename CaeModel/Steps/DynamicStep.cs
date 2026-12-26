@@ -12,7 +12,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using DynamicTypeDescriptor;
 using CaeGlobals;
 
@@ -35,7 +34,7 @@ namespace CaeModel
     }
 
     [PmxType(3232)]
-    public class DynamicStep : StaticStep
+    public partial class DynamicStep : StaticStep
     {
         // Variables                                                                                                                
         public static readonly double AlphaDefault = -0.05;
@@ -81,26 +80,6 @@ namespace CaeModel
                                                     NodalFieldVariable.V));
                 AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S |
                                                       ElementFieldVariable.ENER));
-            }
-        }
-        public DynamicStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_alpha":
-                        _alpha = (double)entry.Value; break;
-                    case "_explicit":
-                        _solutionProcedure = (SolutionProcedureEnum)entry.Value; break;
-                    case "_relativeToAbsolute":
-                        _relativeToAbsolute = (bool)entry.Value; break;
-                    case "_damping":
-                        _damping = (Damping)entry.Value; break;
-                    default:
-                        break;
-                }
             }
         }
 

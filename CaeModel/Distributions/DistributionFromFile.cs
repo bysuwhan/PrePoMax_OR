@@ -12,7 +12,6 @@ using System.Collections.Generic;
 using System.Data;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -24,7 +23,7 @@ using static CaeGlobals.Geometry2;
 namespace CaeModel
 {
     [PmxType(3033)]
-    public class DistributionFromFile : MappedDistribution
+    public partial class DistributionFromFile : MappedDistribution
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string _fileName;
@@ -46,23 +45,6 @@ namespace CaeModel
             InterpolatorRadius = new EquationContainer(typeof(StringLengthConverter), 1);
             //
             _oldFileInfo = null;
-        }
-        public DistributionFromFile(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_fileName":
-                        _fileName = (string)entry.Value; break;
-                    case "_oldFileInfo":
-                        _oldFileInfo = (FileInfo)entry.Value; break;
-                    
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -9,14 +9,13 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3007)]
-    public class DistributingCoupling : Coupling
+    public partial class DistributingCoupling : Coupling
     {
         // Variables                                                                                                                
         [PmxKey(0)] private bool _u1;
@@ -47,31 +46,6 @@ namespace CaeModel
             UR1 = true;
             UR2 = true;
             UR3 = true;
-        }
-        public DistributingCoupling(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_u1":
-                        _u1 = (bool)entry.Value; break;
-                    case "_u2":
-                        _u2 = (bool)entry.Value; break;
-                    case "_u3":
-                        _u3 = (bool)entry.Value; break;
-                    case "_ur1":
-                        _ur1 = (bool)entry.Value; break;
-                    case "_ur2":
-                        _ur2 = (bool)entry.Value; break;
-                    case "_ur3":
-                        _ur3 = (bool)entry.Value; break;
-                    //
-                    default:
-                        break;
-                }
-            }
         }
 
 

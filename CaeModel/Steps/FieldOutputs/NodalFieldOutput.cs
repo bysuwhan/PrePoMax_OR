@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using System.ComponentModel;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeModel
@@ -35,7 +34,7 @@ namespace CaeModel
     }
 
     [PmxType(3240)]
-    public class NodalFieldOutput : FieldOutput
+    public partial class NodalFieldOutput : FieldOutput
     {
         // Variables                                                                                                                
         [PmxKey(0)] private NodalFieldVariable _variables;
@@ -50,19 +49,6 @@ namespace CaeModel
             : base(name) 
         {
             _variables |= variables;
-        }
-        public NodalFieldOutput(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_variables":
-                    case "NodalFieldOutput+_variables":     // Compatibility v2.1.0
-                        _variables = (NodalFieldVariable)entry.Value; break;
-                }
-            }
         }
 
 

@@ -15,14 +15,13 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeModel
 {
     [PmxType(3284)]
-    public class InitialVelocity : InitialCondition, IPreviewable
+    public partial class InitialVelocity : InitialCondition, IPreviewable
     {
         // Variables                                                                                                                
         [PmxKey(0)] private double _v1;
@@ -50,37 +49,6 @@ namespace CaeModel
             _v1 = v1;
             _v2 = v2;
             V3 = v3;    // account for 2D
-        }
-        public InitialVelocity(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "InitialCondition+_regionName":
-                        RegionName = (string)entry.Value; break;
-                    case "InitialCondition+_regionType":
-                        RegionType = (RegionTypeEnum)entry.Value; break;
-                    case "InitialCondition+_creationIds":
-                        CreationIds = (int[])entry.Value; break;
-                    case "InitialCondition+_creationData":
-                        CreationData = (Selection)entry.Value; break;
-                    case "_twoD":
-                        _twoD = (bool)entry.Value; break;
-                    case "_color":
-                        _color = (Color)entry.Value; break;
-                    //
-                    case "_v1":
-                        _v1 = (double)entry.Value; break;
-                    case "_v2":
-                        _v2 = (double)entry.Value; break;
-                    case "_v3":
-                        _v3 = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

@@ -14,7 +14,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3177)]
-    public class ElasticEngineeringConstants : MaterialProperty
+    public partial class ElasticEngineeringConstants : MaterialProperty
     {
         // Variables                                                                                                                
         public const int YoungsModulus1Id = 0;
@@ -47,24 +47,6 @@ namespace CaeModel
         public ElasticEngineeringConstants(EquationContainer[][] engineeringConstantsTemp)
         {
             SetEngineeringConstantsTemp(engineeringConstantsTemp, false);
-        }
-        public ElasticEngineeringConstants(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_engineeringConstantsTemp":
-                        if (entry.Value is double[][] values)
-                            SetEngineeringConstantsTemp(values, false);
-                        else
-                            SetEngineeringConstantsTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -11,14 +11,13 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2070)]
-    public class SplitByExtrudedEdges : GeometryFeature
+    public partial class SplitByExtrudedEdges : GeometryFeature
     {
         // Variables
         [PmxKey(0)] private SplitExtrusionDirectionTypeEnum _directionType;
@@ -65,32 +64,6 @@ namespace CaeMesh
             _bothDirections = true;
             _directionIds = null;
             _directionData = null;
-        }
-        public SplitByExtrudedEdges(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_directionType":
-                        _directionType = (SplitExtrusionDirectionTypeEnum)entry.Value; break;
-                    case "_direction":
-                        _direction = (double[])entry.Value; break;
-                    case "_lengthType":
-                        _lengthType = (SplitExtrusionLengthTypeEnum)entry.Value; break;
-                    case "_length":
-                        _length = (double)entry.Value; break;
-                    case "_bothDirections":
-                        _bothDirections = (bool)entry.Value; break;
-                    case "_directionIds":
-                        _directionIds = (int[])entry.Value; break;
-                    case "_directionData":
-                        _directionData = (Selection)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

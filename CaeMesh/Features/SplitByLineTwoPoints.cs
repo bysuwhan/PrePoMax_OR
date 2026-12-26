@@ -11,14 +11,13 @@ using CaeGlobals;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2071)]
-    public class SplitByLineTwoPoints : GeometryFeature
+    public partial class SplitByLineTwoPoints : GeometryFeature
     {
         // Variables
         [PmxKey(0)] private double[][] _points;
@@ -47,22 +46,6 @@ namespace CaeMesh
             _points = new double[][] { new double[3], new double[3] };
             _numberOfPoints = 0;
             _splitType = SplitTypeEnum.Shell;
-        }
-        public SplitByLineTwoPoints(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_points":
-                        _points = (double[][])entry.Value; break;
-                    case "_numberOfPoints":
-                        _numberOfPoints = (int)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

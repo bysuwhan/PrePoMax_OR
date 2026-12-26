@@ -14,7 +14,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3178)]
-    public class ElasticLamina : MaterialProperty
+    public partial class ElasticLamina : MaterialProperty
     {
         // Variables                                                                                                                
         public const int YoungsModulus1Id = 0;
@@ -44,24 +44,6 @@ namespace CaeModel
         public ElasticLamina(EquationContainer[][] laminaConstantsTemp)
         {
             SetLaminaConstantsTemp(laminaConstantsTemp, false);
-        }
-        public ElasticLamina(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_laminaConstantsTemp":
-                        if (entry.Value is double[][] values)
-                            SetLaminaConstantsTemp(values, false);
-                        else
-                            SetLaminaConstantsTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

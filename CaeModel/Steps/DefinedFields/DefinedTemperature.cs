@@ -32,7 +32,7 @@ namespace CaeModel
     //
     [PmxType(3230)]
                 
-    public class DefinedTemperature : DefinedField, IDistribution, IPreviewable
+    public partial class DefinedTemperature : DefinedField, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
         [PmxKey(0)] private DefinedTemperatureTypeEnum _definedTemperatureType;
@@ -76,37 +76,6 @@ namespace CaeModel
             _fileName = null;
             _stepNumber = 1;
             _distributionName = Distribution.DefaultDistributionName;
-        }
-        public DefinedTemperature(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_definedTemperatureType":
-                        _definedTemperatureType = (DefinedTemperatureTypeEnum)entry.Value; break;
-                    case "_nodeId":
-                        _nodeId = (int)entry.Value; break;
-                    case "_temperature":
-                        // Compatibility for version v2.2.3
-                        if (entry.Value is double valueT)
-                            Temperature = new EquationContainer(typeof(StringTemperatureConverter), valueT);
-                        else
-                            SetTemp((EquationContainer)entry.Value, false);
-                        break;
-                    case "_fileName":
-                        _fileName = (string)entry.Value; break;
-                    case "_stepNumber":
-                        _stepNumber = (int)entry.Value; break;
-                    case "_distributionName":
-                        _distributionName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v2.2.4
-            if (_distributionName == null) _distributionName = Distribution.DefaultDistributionName;
         }
 
 

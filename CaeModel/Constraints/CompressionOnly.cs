@@ -20,7 +20,7 @@ using System.Drawing;
 namespace CaeModel
 {
     [PmxType(3003)]
-    public class CompressionOnly : Constraint, IMultiRegion
+    public partial class CompressionOnly : Constraint, IMultiRegion
     {
         // Variables                                                                                                                
         [PmxKey(0)] private EquationContainer _clearance;
@@ -57,37 +57,6 @@ namespace CaeModel
             TensileForceAtNegativeInfinity = new EquationContainer(typeof(StringForceDefaultConverter), double.NaN);
             Offset = new EquationContainer(typeof(StringLengthConverter), 0);
             _nonLinear = false;
-        }
-        public CompressionOnly(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_clearance":
-                        SetClearance((EquationContainer)entry.Value, false);
-                        break;
-                    case "_springStiffness":
-                        SetSpringStiffness((EquationContainer)entry.Value, false);
-                        break;
-                    case "_tensileForceAtNegInfinity":
-                        SetTensileForceAtNegativeInfinity((EquationContainer)entry.Value, false);
-                        break;
-                    case "_offset":
-                        SetOffset((EquationContainer)entry.Value, false);
-                        break;
-                    case "_nonLinear":
-                        _nonLinear = (bool)entry.Value;
-                        break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v1.5.3
-            if (_offset == null) Offset = new EquationContainer(typeof(StringLengthConverter), 0);
-            // Compatibility for version v2.2.11
-            if (_clearance == null) Clearance = new EquationContainer(typeof(StringLengthConverter), 0);
         }
 
 

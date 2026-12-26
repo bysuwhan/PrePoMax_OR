@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,7 +17,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3197)]
-    public class GapSectionData : SectionData
+    public partial class GapSectionData : SectionData
     {
         // Static Variables                                                                                                         
         public static readonly double InitialSpringStiffness = 1E12;
@@ -52,30 +51,6 @@ namespace CaeModel
             _direction = direction;
             _springStiffness = springStiffness;
             _tensileForceAtNegativeInfinity = tensileForceAtNegativeInfinity;
-        }
-        public GapSectionData(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_clearance":
-                        _clearance = (double)entry.Value;
-                        break;
-                    case "_direction":
-                        _direction = (double[])entry.Value;
-                        break;
-                    case "_springStiffness":
-                        _springStiffness = (double)entry.Value;
-                        break;
-                    case "_tensileForceAtNegativeInfinity":
-                        _tensileForceAtNegativeInfinity = (double)entry.Value;
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 
