@@ -293,6 +293,11 @@ namespace PrePoMax
             {
                 UserControls.SvgIcons.Register(Properties.Resources.ResourceManager, typeof(FrmMain).Assembly);
                 InitializeComponent();
+                // The window is created on the primary display, where its size and place are applied before it is shown;
+                // created on a display of another scale it would be scaled there and back while it is loading
+                Rectangle primaryArea = Screen.PrimaryScreen.WorkingArea;
+                Location = new Point(primaryArea.X + (primaryArea.Width - Width) / 2,
+                                     primaryArea.Y + (primaryArea.Height - Height) / 2);
                 SetOutputHeightToLines(5);
                 ScaleToolStripControlWidths();
                 SetStartToolStripSizes();
@@ -1719,6 +1724,7 @@ namespace PrePoMax
         }
         private void UpdateVtkControlSize()
         {
+            if (_vtk == null) return;
             // Update vtk control size
             Rectangle bounds = panelControl.Bounds;
             bounds.Inflate(-2, -2);

@@ -427,14 +427,7 @@ namespace UserControls
             foreach (SearchTextBox searchBox in searchBoxes) searchBox.ScaleIcon(factor);
             if (!scaled) return;
             //
-            Control[] trees = new Control[] { cltvGeometry, cltvModel, cltvResults };
-            for (int i = 0; i < searchBoxes.Length; i++)
-            {
-                searchBoxes[i].ScaleHeight(factor);
-                searchBoxes[i].Dock = DockStyle.Top;
-                trees[i].Dock = DockStyle.Fill;
-                trees[i].BringToFront();
-            }
+            foreach (SearchTextBox searchBox in searchBoxes) searchBox.ScaleHeight(factor);
         }
         private void ScaleIcons(float factor)
         {

@@ -5547,7 +5547,7 @@ namespace PrePoMax
             this.MainMenuStrip = this.menuStripMain;
             this.MinimumSize = new System.Drawing.Size(600, 400);
             this.Name = "FrmMain";
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
+            this.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
             this.Text = "PrePoMax";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.FrmMain_FormClosing);
             this.Load += new System.EventHandler(this.FrmMain_Load);

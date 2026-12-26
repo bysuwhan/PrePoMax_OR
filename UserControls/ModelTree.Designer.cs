@@ -790,8 +790,8 @@ namespace UserControls
             // 
             // tpGeometry
             // 
-            this.tpGeometry.Controls.Add(this.stbGeometrySearch);
             this.tpGeometry.Controls.Add(this.cltvGeometry);
+            this.tpGeometry.Controls.Add(this.stbGeometrySearch);
             this.tpGeometry.Location = new System.Drawing.Point(4, 24);
             this.tpGeometry.Name = "tpGeometry";
             this.tpGeometry.Size = new System.Drawing.Size(231, 470);
@@ -814,9 +814,7 @@ namespace UserControls
             // 
             // cltvGeometry
             // 
-            this.cltvGeometry.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.cltvGeometry.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cltvGeometry.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.cltvGeometry.ChangeHighlightOnFocusLost = false;
             this.cltvGeometry.DisableMouse = false;
@@ -900,8 +898,8 @@ namespace UserControls
             // 
             // tpModel
             // 
-            this.tpModel.Controls.Add(this.stbModel);
             this.tpModel.Controls.Add(this.cltvModel);
+            this.tpModel.Controls.Add(this.stbModel);
             this.tpModel.Location = new System.Drawing.Point(4, 24);
             this.tpModel.Name = "tpModel";
             this.tpModel.Size = new System.Drawing.Size(231, 470);
@@ -911,8 +909,7 @@ namespace UserControls
             // 
             // stbModel
             // 
-            this.stbModel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.stbModel.Dock = System.Windows.Forms.DockStyle.Top;
             this.stbModel.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.stbModel.Location = new System.Drawing.Point(0, 0);
             this.stbModel.MaximumSize = new System.Drawing.Size(0, 22);
@@ -925,9 +922,7 @@ namespace UserControls
             // 
             // cltvModel
             // 
-            this.cltvModel.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.cltvModel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cltvModel.BackColor = System.Drawing.SystemColors.Window;
             this.cltvModel.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.cltvModel.ChangeHighlightOnFocusLost = false;
@@ -1069,8 +1064,8 @@ namespace UserControls
             // 
             // tpResults
             // 
-            this.tpResults.Controls.Add(this.stbResults);
             this.tpResults.Controls.Add(this.cltvResults);
+            this.tpResults.Controls.Add(this.stbResults);
             this.tpResults.Location = new System.Drawing.Point(4, 24);
             this.tpResults.Name = "tpResults";
             this.tpResults.Size = new System.Drawing.Size(231, 470);
@@ -1080,8 +1075,7 @@ namespace UserControls
             // 
             // stbResults
             // 
-            this.stbResults.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.stbResults.Dock = System.Windows.Forms.DockStyle.Top;
             this.stbResults.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.stbResults.Location = new System.Drawing.Point(0, 0);
             this.stbResults.MaximumSize = new System.Drawing.Size(0, 22);
@@ -1094,9 +1088,7 @@ namespace UserControls
             // 
             // cltvResults
             // 
-            this.cltvResults.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.cltvResults.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cltvResults.BackColor = System.Drawing.SystemColors.Window;
             this.cltvResults.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.cltvResults.ChangeHighlightOnFocusLost = false;
