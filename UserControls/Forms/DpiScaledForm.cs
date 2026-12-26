@@ -41,6 +41,7 @@ namespace UserControls
 
 
         // Properties                                                                                                       
+        public static Icon ApplicationIcon { get; set; }
         public new SizeF AutoScaleDimensions
         {
             get { return base.AutoScaleDimensions; }
@@ -74,6 +75,7 @@ namespace UserControls
         public DpiScaledForm()
         {
             _scaledDpi = DeviceDpi;
+            if (ApplicationIcon != null) Icon = ApplicationIcon;
         }
 
 

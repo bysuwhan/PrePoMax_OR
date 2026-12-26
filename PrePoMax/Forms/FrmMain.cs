@@ -294,6 +294,7 @@ namespace PrePoMax
             {
                 UserControls.SvgIcons.Register(Properties.Resources.ResourceManager, typeof(FrmMain).Assembly);
                 InitializeComponent();
+                UserControls.DpiScaledForm.ApplicationIcon = Icon;
                 // The window is created on the primary display, where its size and place are applied before it is shown;
                 // created on a display of another scale it would be scaled there and back while it is loading
                 Rectangle primaryArea = Screen.PrimaryScreen.WorkingArea;
