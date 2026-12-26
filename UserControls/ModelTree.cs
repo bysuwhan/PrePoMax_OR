@@ -502,7 +502,15 @@ namespace UserControls
         {
             base.OnHandleCreated(e);
             //
+            CreateHandles(tcGeometryModelResults);
             if (DeviceDpi != _startDpi) BeginInvoke(new Action(ApplyDpi));
+        }
+        // The pages of a tab control get their handles when they are first selected; a tree created on a display of
+        // another scale is scaled once more, and one without a handle is not told about a change of the scale
+        private void CreateHandles(Control control)
+        {
+            IntPtr handle = control.Handle;
+            foreach (Control child in control.Controls) CreateHandles(child);
         }
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
