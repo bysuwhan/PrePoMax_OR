@@ -17,6 +17,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -143,6 +145,7 @@ namespace UserControls
         private const int WM_MOUSEMOVE = 0x0200;
         private const string DottedLineImageKey = "Dots.ico";
         private const string DottedLineToChildrenImageKey = "Dots_t.ico";
+        private const string HiddenImagePrefix = "Hidden_";
         private bool _disableMouse;
         private bool _disableSelectionsChanged;
         private Dictionary<CodersLabTreeView, bool[]> _prevStates;
@@ -475,6 +478,33 @@ namespace UserControls
             ilIcons.ColorDepth = ColorDepth.Depth32Bit;
             ilIcons.ImageSize = new Size(size, size);
             for (int i = 0; i < images.Length; i++) SvgIcons.AddToImageList(ilIcons, _iconKeys[i], images[i]);
+            // Append faded copies after the originals to preserve the designer image indices.
+            for (int i = 0; i < images.Length; i++)
+            {
+                if (_iconKeys[i] != DottedLineImageKey && _iconKeys[i] != DottedLineToChildrenImageKey)
+                    AddHiddenItemIcon(_iconKeys[i], images[i]);
+            }
+        }
+        private void AddHiddenItemIcon(string key, Image image)
+        {
+            using (Bitmap faded = new Bitmap(image.Width, image.Height))
+            using (ImageAttributes attributes = new ImageAttributes())
+            {
+                attributes.SetColorMatrix(new ColorMatrix { Matrix33 = 0.53F });
+                using (Graphics graphics = Graphics.FromImage(faded))
+                {
+                    Rectangle bounds = new Rectangle(Point.Empty, image.Size);
+                    graphics.DrawImage(image, bounds, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
+                    // Clear a gap around the slash so the tree background shows through, including on selected rows.
+                    graphics.ScaleTransform(image.Width / 16F, image.Height / 16F);
+                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    graphics.CompositingMode = CompositingMode.SourceCopy;
+                    using (Pen gap = new Pen(Color.Transparent, 3.8F)) graphics.DrawLine(gap, 1, 15, 15, 1);
+                    graphics.CompositingMode = CompositingMode.SourceOver;
+                    using (Pen slash = new Pen(Color.FromArgb(96, 102, 110), 1.6F)) graphics.DrawLine(slash, 1, 15, 15, 1);
+                }
+                SvgIcons.AddToImageList(ilIcons, HiddenImagePrefix + key, faded);
+            }
         }
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -5145,7 +5175,6 @@ namespace UserControls
                 if (cltv == null) return;
                 //
                 NamedClass item = (NamedClass)node.Tag;
-                bool warning;
                 //
                 if (item.Active)
                 {
@@ -5159,84 +5188,9 @@ namespace UserControls
                     }
                     else
                     {
-                        // Hide
-                        if (CanHide(item) && !item.Visible)
-                        {
-                            cltv.SetNodeForeColor(node, Color.Gray);
-                            SetNodeImage(node, "Hide.ico");
-                        }
-                        // Show
-                        else
-                        {
-                            cltv.SetNodeForeColor(node, Color.Black);
-                            //
-                            if (node.Tag is BasePart bp)
-                            {
-                                PartType partType = bp.PartType;
-                                // A compound shown as the part it was cut from shows the type of that part
-                                if (bp is CompoundGeometryPart cgp && cgp.GetSingleSplitSubPartName() != null &&
-                                    node.Nodes.Count > 0 && node.Nodes[0].Tag is BasePart cell)
-                                    partType = cell.PartType;
-                                // A shell part with sub parts is shown as a compound of them
-                                bool shellCompound = bp is GeometryPart shellPart && shellPart.HasShellSubParts &&
-                                                     node.TreeView == cltvGeometry;
-                                //
-                                if (shellCompound)
-                                {
-                                    // The sub parts hold the transparency
-                                    if (((GeometryPart)bp).ShellSubParts.Any(shellSubPart => shellSubPart.Color.A == 255))
-                                        SetNodeImage(node, "Compound_shell.ico");
-                                    else SetNodeImage(node, "Compound_shell_transparent.ico");
-                                }
-                                else if (partType == PartType.Solid || partType == PartType.SolidAsShell)
-                                {
-                                    if (bp.Color.A == 255) SetNodeImage(node, "Solid.ico");
-                                    else SetNodeImage(node, "Solid_transparent.ico");
-                                }
-                                else if (partType == PartType.Shell)
-                                {
-                                    if (bp.Color.A == 255) SetNodeImage(node, "Shell.ico");
-                                    else SetNodeImage(node, "Shell_transparent.ico");
-                                }
-                                else if (partType == PartType.Wire)
-                                {
-                                    if (bp.Color.A == 255) SetNodeImage(node, "Wire.ico");
-                                    else SetNodeImage(node, "Wire_transparent.ico");
-                                }
-                                else if (partType == PartType.Compound)
-                                {
-                                    if (bp.Color.A == 255) SetNodeImage(node, "Compound.ico");
-                                    else SetNodeImage(node, "Compound_transparent.ico");
-                                }
-                                //
-                                if (bp is GeometryPart && HasSmallFeatures != null && HasSmallFeatures(bp.Name))
-                                    SetNodeImage(node, GetSmallFeaturesImageName(node.ImageKey));
-                            }
-                            else if (node.Tag is Step)
-                            {
-                                SetNodeImage(node, "Step.ico");
-                            }
-                            else if (node.Tag is ShellSubPart shellSubPart)
-                            {
-                                if (shellSubPart.Color.A == 255) SetNodeImage(node, "Shell.ico");
-                                else SetNodeImage(node, "Shell_transparent.ico");
-                            }
-                            else
-                            {
-                                if (node.Nodes.Count == 0 || !node.IsExpanded) SetNodeImage(node, DottedLineImageKey);
-                                else SetNodeImage(node, DottedLineToChildrenImageKey);
-                            }
-                            //
-                            if (item is GeometryPart gp)
-                            {
-                                if (gp.PartType == PartType.Solid || gp.PartType == PartType.SolidAsShell)
-                                    warning = gp.HasFreeEdges;
-                                else
-                                    warning = false;
-                                //
-                                if (warning) SetNodeImage(node, "Warning.ico");
-                            }
-                        }
+                        bool hidden = !item.Visible && CanHide(item);
+                        cltv.SetNodeForeColor(node, hidden ? Color.Gray : Color.Black);
+                        SetNodeImage(node, GetItemImageName(node), hidden);
                     }
                 }
                 else
@@ -5269,6 +5223,42 @@ namespace UserControls
                     SetSplitSubPartNodeStatus(node.Parent);
             }
         }
+        private string GetItemImageName(TreeNode node)
+        {
+            if (node.Tag is BasePart part)
+            {
+                PartType partType = part.PartType;
+                // A compound shown as the part it was cut from shows the type of that part
+                if (part is CompoundGeometryPart compound && compound.GetSingleSplitSubPartName() != null &&
+                    node.Nodes.Count > 0 && node.Nodes[0].Tag is BasePart cell)
+                    partType = cell.PartType;
+                //
+                GeometryPart geometry = part as GeometryPart;
+                if (geometry != null && (geometry.PartType == PartType.Solid || geometry.PartType == PartType.SolidAsShell) &&
+                    geometry.HasFreeEdges) return "Warning.ico";
+                //
+                string name;
+                bool transparent = part.Color.A != 255;
+                if (geometry != null && geometry.HasShellSubParts && node.TreeView == cltvGeometry)
+                {
+                    name = "Compound_shell";
+                    transparent = !geometry.ShellSubParts.Any(subPart => subPart.Color.A == 255);
+                }
+                else if (partType == PartType.Solid || partType == PartType.SolidAsShell) name = "Solid";
+                else if (partType == PartType.Shell) name = "Shell";
+                else if (partType == PartType.Wire) name = "Wire";
+                else if (partType == PartType.Compound) name = "Compound";
+                else return "BasePart.ico";
+                //
+                name += transparent ? "_transparent.ico" : ".ico";
+                if (geometry != null && HasSmallFeatures != null && HasSmallFeatures(part.Name))
+                    name = GetSmallFeaturesImageName(name);
+                return name;
+            }
+            if (node.Tag is ShellSubPart shell) return shell.Color.A == 255 ? "Shell.ico" : "Shell_transparent.ico";
+            if (node.Tag is Step) return "Step.ico";
+            return node.Nodes.Count == 0 || !node.IsExpanded ? DottedLineImageKey : DottedLineToChildrenImageKey;
+        }
         private void SetSplitSubPartNodeStatus(TreeNode subPartNode)
         {
             CodersLabTreeView cltv = (CodersLabTreeView)subPartNode.TreeView;
@@ -5277,21 +5267,14 @@ namespace UserControls
             TreeNode visibleCellNode = subPartNode.Nodes.Cast<TreeNode>()
                                                   .FirstOrDefault(cellNode => cellNode.Tag is NamedClass cell &&
                                                                               cell.Visible);
-            if (visibleCellNode == null)
-            {
-                cltv.SetNodeForeColor(subPartNode, Color.Gray);
-                SetNodeImage(subPartNode, "Hide.ico");
-            }
-            else
-            {
-                cltv.SetNodeForeColor(subPartNode, Color.Black);
-                string imageName = visibleCellNode.ImageKey;
-                if (HasSmallFeatures != null &&
-                    subPartNode.Nodes.Cast<TreeNode>().Any(cellNode => cellNode.Tag is GeometryPart cell &&
-                                                                       HasSmallFeatures(cell.Name)))
-                    imageName = GetSmallFeaturesImageName(imageName);
-                SetNodeImage(subPartNode, imageName);
-            }
+            bool hidden = visibleCellNode == null;
+            cltv.SetNodeForeColor(subPartNode, hidden ? Color.Gray : Color.Black);
+            if (subPartNode.Nodes.Count == 0) return;
+            string imageName = hidden ? GetItemImageName(subPartNode.Nodes[0]) : visibleCellNode.ImageKey;
+            if (HasSmallFeatures != null &&
+                subPartNode.Nodes.Cast<TreeNode>().Any(cellNode => cellNode.Tag is GeometryPart cell && HasSmallFeatures(cell.Name)))
+                imageName = GetSmallFeaturesImageName(imageName);
+            SetNodeImage(subPartNode, imageName, hidden);
         }
         private string GetSmallFeaturesImageName(string imageName)
         {
@@ -5310,8 +5293,11 @@ namespace UserControls
                     return imageName;
             }
         }
-        private void SetNodeImage(TreeNode node, string imageName)
+        private void SetNodeImage(TreeNode node, string imageName, bool hidden = false)
         {
+            // The tree draws its connectors directly using these two placeholder keys.
+            if (hidden && imageName != DottedLineImageKey && imageName != DottedLineToChildrenImageKey)
+                imageName = HiddenImagePrefix + imageName;
             if (node.ImageKey != imageName)
             {
                 node.ImageKey = imageName;
