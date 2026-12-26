@@ -1,0 +1,17 @@
+*Node
+1, 0, 0, 0
+2, 1, 0, 0
+3, 0, 1, 0
+4, 0, 0, 1
+*Element, type=C3D4, ELSET=Part
+1, 1, 2, 3, 4
+*Element, type=UNKNOWN, ELSET=Other
+2, 1, 2, 3, 4
+*Material, Name=Bad
+*Elastic
+abc, 0.3
+*Step
+*Static
+*Dload
+Part, P1, 5
+*End step
