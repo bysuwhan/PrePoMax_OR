@@ -9,6 +9,7 @@
 
 using CaeGlobals;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using ZedGraph;
@@ -43,22 +44,22 @@ namespace UserControls
         private float _fontSize;
         private string _fontFamily;
         private bool _closeButtonEnabled;
-        private CurveItem _selectedCurve;
+        private List<XYPlotCurve> _curves;
+        private XYPlotCurve _selectedCurve;
         private bool _highlighted;
         private Color _borderColor;
         private Color _highlightColor;
 
 
         // Properties                                                                                                               
-        public ZedGraphControl Graph { get { return zedGraph; } }
-        public GraphPane Pane { get { return zedGraph.GraphPane; } }
-        public int CurveCount { get { return zedGraph.GraphPane.CurveList.Count; } }
+        public XYPlotCurve[] Curves { get { return _curves.ToArray(); } }
+        public int CurveCount { get { return _curves.Count; } }
         public int MaxCurveCount
         {
             get { return _maxCurveCount; }
             set { _maxCurveCount = value < 1 ? 1 : value; }
         }
-        public CurveItem SelectedCurve { get { return _selectedCurve; } set { SelectCurve(value); } }
+        public XYPlotCurve SelectedCurve { get { return _selectedCurve; } set { SelectCurve(value); } }
         public bool ShowPointSymbols
         {
             get { return _showPointSymbols; }
@@ -124,6 +125,7 @@ namespace UserControls
             _showPointSymbols = _defaultShowPointSymbols;
             _fontSize = _defaultFontSize;
             _fontFamily = _defaultFontFamily;
+            _curves = new List<XYPlotCurve>();
             _selectedCurve = null;
             _highlighted = false;
             _borderColor = SystemColors.ControlDark;
@@ -174,7 +176,7 @@ namespace UserControls
         {
             try
             {
-                CurveItem curve = GetCurveAtPoint(e.Location);
+                XYPlotCurve curve = GetCurveAtPoint(e.Location);
                 if (curve != null) EditCurve(curve);
                 else EditPlot();
             }
@@ -240,7 +242,7 @@ namespace UserControls
                 int index = menuStrip.Items.Count;
                 menuStrip.Items.Insert(index++, new ToolStripSeparator());
                 //
-                CurveItem curve = GetCurveAtPoint(mousePt);
+                XYPlotCurve curve = GetCurveAtPoint(mousePt);
                 ToolStripMenuItem tsmiDeleteCurve = new ToolStripMenuItem("Delete Curve");
                 tsmiDeleteCurve.Tag = curve;
                 tsmiDeleteCurve.Enabled = curve != null;
@@ -248,7 +250,7 @@ namespace UserControls
                 menuStrip.Items.Insert(index++, tsmiDeleteCurve);
                 //
                 ToolStripMenuItem tsmiDeleteAllCurves = new ToolStripMenuItem("Delete All Curves");
-                tsmiDeleteAllCurves.Enabled = zedGraph.GraphPane.CurveList.Count > 0;
+                tsmiDeleteAllCurves.Enabled = _curves.Count > 0;
                 tsmiDeleteAllCurves.Click += DeleteAllCurves_Click;
                 menuStrip.Items.Insert(index++, tsmiDeleteAllCurves);
                 //
@@ -277,7 +279,7 @@ namespace UserControls
         {
             try
             {
-                RemoveCurve(((ToolStripMenuItem)sender).Tag as CurveItem);
+                RemoveCurve(((ToolStripMenuItem)sender).Tag as XYPlotCurve);
             }
             catch
             {
@@ -368,17 +370,18 @@ namespace UserControls
         public bool AddCurve(string curveName, double[] xValues, double[] yValues)
         {
             GraphPane pane = zedGraph.GraphPane;
-            if (pane.CurveList.Count >= _maxCurveCount) return false;
+            if (_curves.Count >= _maxCurveCount) return false;
             //
-            Color color = _curveColors[pane.CurveList.Count % _curveColors.Length];
-            LineItem curve = pane.AddCurve(curveName, xValues, yValues, color, SymbolType.None);
+            Color color = _curveColors[_curves.Count % _curveColors.Length];
             //
             XYPlotCurveSettings settings = new XYPlotCurveSettings();
             settings.Name = curveName;
-            curve.Label.Text = GetSingleLineName(curveName);
             settings.Color = color;
             settings.LineWidth = _curveWidth;
-            curve.Tag = settings;
+            //
+            XYPlotCurve curve = new XYPlotCurve(xValues, yValues, settings);
+            curve.LineItem = pane.AddCurve(GetSingleLineName(curveName), xValues, yValues, color, SymbolType.None);
+            _curves.Add(curve);
             //
             UpdateCurveStyles();
             //
@@ -395,24 +398,15 @@ namespace UserControls
             XYPlotState state = new XYPlotState();
             state.Settings = GetPlotSettings();
             //
-            GraphPane pane = zedGraph.GraphPane;
-            foreach (CurveItem curve in pane.CurveList)
+            foreach (XYPlotCurve curve in _curves)
             {
                 XYPlotCurveState curveState = new XYPlotCurveState();
-                int count = curve.Points == null ? 0 : curve.Points.Count;
-                double[] xValues = new double[count];
-                double[] yValues = new double[count];
-                for (int i = 0; i < count; i++)
-                {
-                    xValues[i] = curve.Points[i].X;
-                    yValues[i] = curve.Points[i].Y;
-                }
-                curveState.XValues = xValues;
-                curveState.YValues = yValues;
-                curveState.Settings = new XYPlotCurveSettings(GetCurveSettings(curve));
+                curveState.XValues = (double[])curve.XValues.Clone();
+                curveState.YValues = (double[])curve.YValues.Clone();
+                curveState.Settings = new XYPlotCurveSettings(curve.Settings);
                 state.Curves.Add(curveState);
             }
-            state.SelectedCurveIndex = _selectedCurve == null ? -1 : pane.CurveList.IndexOf(_selectedCurve);
+            state.SelectedCurveIndex = _selectedCurve == null ? -1 : _curves.IndexOf(_selectedCurve);
             return state;
         }
         public bool RestoreState(XYPlotState state)
@@ -436,21 +430,18 @@ namespace UserControls
                     allCurvesRestored = false;
                     break;
                 }
-                CurveItem curve = zedGraph.GraphPane.CurveList[zedGraph.GraphPane.CurveList.Count - 1];
-                ApplyCurveSettings(curve, curveState.Settings);
+                ApplyCurveSettings(_curves[_curves.Count - 1], curveState.Settings);
             }
             //
             ApplyPlotSettings(state.Settings);
-            if (state.SelectedCurveIndex >= 0 && state.SelectedCurveIndex < zedGraph.GraphPane.CurveList.Count)
-                SelectCurve(zedGraph.GraphPane.CurveList[state.SelectedCurveIndex]);
+            if (state.SelectedCurveIndex >= 0 && state.SelectedCurveIndex < _curves.Count)
+                SelectCurve(_curves[state.SelectedCurveIndex]);
             else SelectCurve(null);
             return allCurvesRestored;
         }
-        private void SelectCurve(CurveItem curve)
+        private void SelectCurve(XYPlotCurve curve)
         {
-            GraphPane pane = zedGraph.GraphPane;
-            //
-            if (curve != null && !pane.CurveList.Contains(curve)) return;
+            if (curve != null && !_curves.Contains(curve)) return;
             if (curve == _selectedCurve) return;
             //
             _selectedCurve = curve;
@@ -467,13 +458,13 @@ namespace UserControls
             //
             bool selected;
             int alpha;
+            LineItem lineItem;
             XYPlotCurveSettings settings;
-            foreach (CurveItem item in pane.CurveList)
+            foreach (XYPlotCurve curve in _curves)
             {
-                if (!(item is LineItem lineItem)) continue;
-                //
-                settings = GetCurveSettings(item);
-                selected = item == _selectedCurve;
+                lineItem = curve.LineItem;
+                settings = curve.Settings;
+                selected = curve == _selectedCurve;
                 alpha = _selectedCurve == null || selected ? 255 : _dimmedCurveAlpha;
                 //
                 lineItem.IsVisible = settings.Visible;
@@ -511,29 +502,11 @@ namespace UserControls
             if (name == null) return "";
             return name.Replace(Environment.NewLine, " ").Replace("\n", " ").Replace("\r", " ");
         }
-        private XYPlotCurveSettings GetCurveSettings(CurveItem curve)
+        public void EditCurve(XYPlotCurve curve)
         {
-            XYPlotCurveSettings settings = curve.Tag as XYPlotCurveSettings;
-            if (settings == null)
-            {
-                settings = new XYPlotCurveSettings();
-                settings.Name = curve.Label == null ? "" : curve.Label.Text;
-                if (curve is LineItem lineItem)
-                {
-                    settings.Color = lineItem.Line.Color;
-                    settings.LineWidth = lineItem.Line.Width;
-                    settings.SetDashStyle(lineItem.Line.Style);
-                }
-                settings.Visible = curve.IsVisible;
-                curve.Tag = settings;
-            }
-            return settings;
-        }
-        public void EditCurve(CurveItem curve)
-        {
-            if (curve == null || !zedGraph.GraphPane.CurveList.Contains(curve)) return;
+            if (curve == null || !_curves.Contains(curve)) return;
             //
-            XYPlotCurveSettings originalSettings = new XYPlotCurveSettings(GetCurveSettings(curve));
+            XYPlotCurveSettings originalSettings = new XYPlotCurveSettings(curve.Settings);
             XYPlotCurveSettings editedSettings = new XYPlotCurveSettings(originalSettings);
             //
             using (FrmXYPlotSettings frmSettings = new FrmXYPlotSettings())
@@ -545,12 +518,10 @@ namespace UserControls
                 }
             }
         }
-        private void ApplyCurveSettings(CurveItem curve, XYPlotCurveSettings settings)
+        private void ApplyCurveSettings(XYPlotCurve curve, XYPlotCurveSettings settings)
         {
-            XYPlotCurveSettings curveSettings = GetCurveSettings(curve);
-            curveSettings.CopyFrom(settings);
-            //
-            curve.Label.Text = GetSingleLineName(curveSettings.Name);
+            curve.Settings.CopyFrom(settings);
+            curve.LineItem.Label.Text = GetSingleLineName(curve.Name);
             //
             UpdateCurveStyles();
             zedGraph.GraphPane.AxisChange();
@@ -608,17 +579,16 @@ namespace UserControls
             bool curveSelectionChanged = _selectedCurve != null;
             _selectedCurve = null;
             //
-            for (int i = 0; i < pane.CurveList.Count; i++)
+            for (int i = 0; i < _curves.Count; i++)
             {
-                CurveItem curve = pane.CurveList[i];
-                XYPlotCurveSettings curveSettings = GetCurveSettings(curve);
+                XYPlotCurveSettings curveSettings = _curves[i].Settings;
                 string curveName = curveSettings.Name;
                 //
                 curveSettings.CopyFrom(new XYPlotCurveSettings());
                 curveSettings.Name = curveName;
                 curveSettings.Color = _curveColors[i % _curveColors.Length];
                 curveSettings.LineWidth = _curveWidth;
-                curve.Label.Text = GetSingleLineName(curveSettings.Name);
+                _curves[i].LineItem.Label.Text = GetSingleLineName(curveSettings.Name);
             }
             // Apply once so the plot emits a single changed event
             ApplyPlotSettings(GetDefaultPlotSettings());
@@ -629,6 +599,7 @@ namespace UserControls
             GraphPane pane = zedGraph.GraphPane;
             bool curveSelectionChanged = _selectedCurve != null;
             //
+            _curves.Clear();
             pane.CurveList.Clear();
             pane.GraphObjList.Clear();
             _selectedCurve = null;
@@ -679,7 +650,7 @@ namespace UserControls
             //
             PlotChangedEvent?.Invoke(this);
         }
-        private CurveItem GetCurveAtPoint(Point mousePt)
+        private XYPlotCurve GetCurveAtPoint(Point mousePt)
         {
             GraphPane pane = zedGraph.GraphPane;
             //
@@ -689,16 +660,18 @@ namespace UserControls
                 int index;
                 if (pane.FindNearestObject(mousePt, g, out nearestObject, out index))
                 {
-                    if (nearestObject is CurveItem curveItem) return curveItem;
-                    if (nearestObject is Legend && index >= 0 && index < pane.CurveList.Count) return pane.CurveList[index];
+                    if (nearestObject is CurveItem curveItem)
+                        return _curves.Find(curve => curve.LineItem == curveItem);
+                    if (nearestObject is Legend && index >= 0 && index < _curves.Count) return _curves[index];
                 }
             }
             //
-            return GetNearestCurveToPoint(pane, mousePt);
+            return GetNearestCurveToPoint(mousePt);
         }
-        private CurveItem GetNearestCurveToPoint(GraphPane pane, Point mousePt)
+        private XYPlotCurve GetNearestCurveToPoint(Point mousePt)
         {
-            CurveItem nearestCurve = null;
+            GraphPane pane = zedGraph.GraphPane;
+            XYPlotCurve nearestCurve = null;
             double distance;
             double minDistance = _curveHitTolerance;
             //
@@ -707,22 +680,20 @@ namespace UserControls
                 PointF current;
                 PointF previous = PointF.Empty;
                 bool previousValid;
-                Axis yAxis;
-                foreach (CurveItem curve in pane.CurveList)
+                foreach (XYPlotCurve curve in _curves)
                 {
-                    if (!curve.IsVisible || curve.Points == null) continue;
+                    if (!curve.Settings.Visible) continue;
                     //
-                    yAxis = curve.IsY2Axis ? (Axis)pane.Y2Axis : pane.YAxis;
                     previousValid = false;
-                    for (int i = 0; i < curve.Points.Count; i++)
+                    for (int i = 0; i < curve.Count; i++)
                     {
-                        PointPair point = curve.Points[i];
+                        PointPair point = curve.LineItem.Points[i];
                         if (point.IsInvalid)
                         {
                             previousValid = false;
                             continue;
                         }
-                        current = new PointF(pane.XAxis.Scale.Transform(point.X), yAxis.Scale.Transform(point.Y));
+                        current = new PointF(pane.XAxis.Scale.Transform(point.X), pane.YAxis.Scale.Transform(point.Y));
                         //
                         if (previousValid) distance = GetDistanceToSegment(mousePt, previous, current);
                         else distance = GetDistanceToPoint(mousePt, current);
@@ -764,23 +735,20 @@ namespace UserControls
             //
             return GetDistanceToPoint(point, new PointF((float)(start.X + t * dx), (float)(start.Y + t * dy)));
         }
-        public void RemoveCurve(CurveItem curve)
+        public void RemoveCurve(XYPlotCurve curve)
         {
-            if (curve == null) return;
+            if (curve == null || !_curves.Remove(curve)) return;
             //
-            GraphPane pane = zedGraph.GraphPane;
-            if (!pane.CurveList.Contains(curve)) return;
-            //
-            pane.CurveList.Remove(curve);
+            zedGraph.GraphPane.CurveList.Remove(curve.LineItem);
             //
             UpdateAfterCurvesChanged();
         }
         public void RemoveAllCurves()
         {
-            GraphPane pane = zedGraph.GraphPane;
-            if (pane.CurveList.Count == 0) return;
+            if (_curves.Count == 0) return;
             //
-            pane.CurveList.Clear();
+            _curves.Clear();
+            zedGraph.GraphPane.CurveList.Clear();
             //
             UpdateAfterCurvesChanged();
         }
@@ -788,11 +756,11 @@ namespace UserControls
         {
             GraphPane pane = zedGraph.GraphPane;
             //
-            if (_selectedCurve != null && !pane.CurveList.Contains(_selectedCurve)) _selectedCurve = null;
+            if (_selectedCurve != null && !_curves.Contains(_selectedCurve)) _selectedCurve = null;
             //
             UpdateCurveStyles();
             //
-            if (pane.CurveList.Count == 0)
+            if (_curves.Count == 0)
             {
                 pane.Legend.IsVisible = false;
                 pane.XAxis.Title.Text = XYPlotSettings.DefaultXAxisTitle;
@@ -804,6 +772,10 @@ namespace UserControls
             //
             PlotChangedEvent?.Invoke(this);
         }
+        public void UpdateDesign()
+        {
+            zedGraph.Invalidate();
+        }
         public void SaveAsImage()
         {
             zedGraph.SaveAs();
@@ -812,6 +784,7 @@ namespace UserControls
         {
             GraphPane pane = zedGraph.GraphPane;
             //
+            _curves.Clear();
             pane.CurveList.Clear();
             pane.GraphObjList.Clear();
             //
