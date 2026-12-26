@@ -198,6 +198,8 @@ namespace UserControls
         }
         private void PlotView_MouseWheel(object sender, MouseEventArgs e)
         {
+            // An unhandled wheel message is passed on to the parent, which is this control once more
+            if (e is HandledMouseEventArgs handledArgs) handledArgs.Handled = true;
             if (e.Delta == 0 || _zooming || _panning || !IsInsideAxes(e.Location)) return;
             //
             HidePointValue();
@@ -286,6 +288,26 @@ namespace UserControls
             base.OnDpiChangedAfterParent(e);
             //
             UpdateDpi(DeviceDpi);
+        }
+        // The handle is created before the control has a parent, so the DPI is the one of the form it is placed on
+        protected override void OnParentChanged(EventArgs e)
+        {
+            base.OnParentChanged(e);
+            //
+            UpdateDpiToForm();
+        }
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            //
+            if (Visible) UpdateDpiToForm();
+        }
+        private void UpdateDpiToForm()
+        {
+            Form form = FindForm();
+            if (_plotLegend == null || form == null || !form.IsHandleCreated || form.DeviceDpi == _dpi) return;
+            //
+            UpdateDpi(form.DeviceDpi);
         }
         // Also called for a plot view outside of the control tree, which does not learn of a change
         public void UpdateDpi(int dpi)
