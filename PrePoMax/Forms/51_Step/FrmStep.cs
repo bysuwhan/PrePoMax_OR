@@ -118,6 +118,7 @@ namespace PrePoMax.Forms
         {
             if (lvTypes.SelectedItems != null && lvTypes.SelectedItems.Count > 0)
             {
+                if (lvTypes.SelectedItems[0].Tag is ViewDynamicStep view) view.LoadBenchmark(_controller);
                 propertyGrid.SelectedObject = lvTypes.SelectedItems[0].Tag;
             }
         }

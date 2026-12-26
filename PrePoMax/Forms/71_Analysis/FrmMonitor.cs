@@ -119,7 +119,7 @@ namespace PrePoMax.Forms
             analysisProgressView.SetEnergyUnit(_controller.Model.UnitSystem.EnergyUnitAbbreviation);
             //
             bool radioss = _job.FEMSolver == FEMSolverEnum.OpenRadioss;
-            btnResults.Text = UiText.Get(radioss ? "Folder" : "Results");
+            btnResults.Text = UiText.Get("Results");
             foreach (var page in new[] { tpProgress, tpStatus, tpCovergence, tpDatFile })
             {
                 if (radioss) tabControl1.TabPages.Remove(page);

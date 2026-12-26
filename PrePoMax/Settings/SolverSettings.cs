@@ -32,6 +32,31 @@ namespace PrePoMax
         [PmxKey(8)] private string _abaqusExe;
         [PmxKey(9)] private string _femasterExe;
         [PmxKey(10)] private string _radiossExe;
+        [PmxKey(11)] private bool _radiossSmp;
+        [PmxKey(12)] private int _radiossCount;
+        private static readonly Lazy<int> PhysicalCores = new(() =>
+            Math.Clamp(RadiossParallel.PhysicalCores(), 1, Environment.ProcessorCount));
+
+        public bool RadiossSmp { get => _radiossSmp; set => _radiossSmp = value; }
+        public int RadiossCount
+        {
+            get => _radiossCount > 0 ? Math.Min(_radiossCount, Environment.ProcessorCount) : PhysicalCores.Value;
+            set
+            {
+                if (value < 1 || value > Environment.ProcessorCount)
+                    throw new CaeException(UiText.Get("CPU count") + ": 1 – " + Environment.ProcessorCount);
+                _radiossCount = value;
+            }
+        }
+        public RadiossParallel RadiossPlan => RadiossSmp ? new(1, RadiossCount) : new(RadiossCount, 1);
+
+        public void SetRadiossPlan(RadiossParallel plan)
+        {
+            if (plan.Processes != 1 && plan.Threads != 1) throw new ArgumentException(nameof(plan));
+            RadiossCount = plan.Processes == 1 ? plan.Threads : plan.Processes;
+            RadiossSmp = plan.Processes == 1;
+        }
+
         public static string NonEnglishDirectoryWarning = "The selected work directory path contains non-English characters. " +
                                                           "Some program features might not work as expected.";
 
@@ -135,6 +160,8 @@ namespace PrePoMax
             _abaqusExe = null;
             _femasterExe = null;
             _radiossExe = null;
+            _radiossSmp = false;
+            _radiossCount = 0;
         }
         private static string SetExecutable(string value, string solverName)
         {

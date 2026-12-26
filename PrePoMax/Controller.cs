@@ -2681,6 +2681,7 @@ namespace PrePoMax
                         // A visible buffer lets the blocks of the result be read in place
                         using (MemoryStream stream = new MemoryStream(resultBytes, 0, resultBytes.Length, false, true))
                             FeResults.ReadFromFileStream(result, stream, version, false);
+                        result.RestoreRadiossFrames(container, resultName);
                         resultChunk.Release();
                         return true;
                     });
@@ -4473,6 +4474,7 @@ namespace PrePoMax
                         foreach (var resultName in _allResults.GetResultNames())
                         {
                             stream.SetLength(0);
+                            _allResults.GetResult(resultName).Radioss?.StoreFrames(container, resultName, level);
                             FeResults.WriteToFileStream(_allResults.GetResult(resultName), stream,
                                                         CompressionLevel.NoCompression, false);
                             container.Add(_pmxResultChunkPrefix + resultName, stream.GetBuffer().AsMemory(0, (int)stream.Length),
@@ -4781,7 +4783,7 @@ namespace PrePoMax
                 }
                 else throw new NotSupportedException();
                 //
-                stlTriangles.AddRange(data.GetStlTriangles());
+                if (data != null) stlTriangles.AddRange(data.GetStlTriangles());
             }
             //
             StlFileWriter.Write(fileName, stlTriangles);
@@ -23602,10 +23604,14 @@ namespace PrePoMax
         //
         public void SetUndeformedModelType(UndeformedModelTypeEnum undeformedModelType)
         {
-            _settings.Post.UndeformedModelType = undeformedModelType;
+            if (_currentView == ViewGeometryModelResults.Results && CurrentResult?.Radioss is RadiossResults linked)
+                linked.Overlay = undeformedModelType;
+            else _settings.Post.UndeformedModelType = undeformedModelType;
         }
         public UndeformedModelTypeEnum GetUndeformedModelType()
         {
+            if (_currentView == ViewGeometryModelResults.Results && CurrentResult?.Radioss is RadiossResults linked)
+                return linked.Overlay;
             return _settings.Post.UndeformedModelType;
         }
         //
@@ -23686,7 +23692,12 @@ namespace PrePoMax
                             entry.Value.WorkDirectory = _settings.GetWorkDirectory();
                         if (!entry.Value.ExecutableOverridden)
                             entry.Value.Executable = entry.Value.FEMSolver == FEMSolverEnum.OpenRadioss ? ss.RadiossExe : ss.FEMasterExe;
-                        if (!entry.Value.NumCPUsOverridden)
+                        if (entry.Value.FEMSolver == FEMSolverEnum.OpenRadioss)
+                        {
+                            entry.Value.NumCPUsOverridden = false;
+                            entry.Value.NumCPUs = ss.RadiossCount;
+                        }
+                        else if (!entry.Value.NumCPUsOverridden)
                             entry.Value.NumCPUs = ss.NumCPUs;
                     }
                     else throw new NotSupportedException();
@@ -37357,7 +37368,7 @@ namespace PrePoMax
                 {
                     if (rendering) _form.RenderingOn = false;
                     FeMesh mesh = CurrentResult?.Mesh;
-                    bool keepParts = previousMode.HasValue && mesh != null &&
+                    bool keepParts = previousMode.HasValue && mesh != null && CurrentResult.Radioss == null &&
                                      CanKeepResultParts(mesh);
                     bool reuseSectionVolumes = false;
                     if (keepParts)
@@ -37413,7 +37424,7 @@ namespace PrePoMax
                         _form.ResumeCameraAdjustment();
                     }
                     if (!keepParts)
-                        DrawAllResultParts(_currentFieldData, _settings.Post.UndeformedModelType,
+                        DrawAllResultParts(_currentFieldData, GetUndeformedModelType(),
                                            _settings.Color.GetUndeformedModelColor(_settings.Post.UndeformedModelType));
                     if (_viewResultsType == ViewResultsTypeEnum.VectorPlot) DrawVectorPlot(_currentFieldData);
                     else if (_viewResultsType == ViewResultsTypeEnum.TensorPlot) DrawTensorPlot(_currentFieldData);
@@ -37517,10 +37528,13 @@ namespace PrePoMax
         {
             if (part.Labels.Length == 0) return null;
             // Get visualization nodes and renumbered elements           
-            PartExchangeData actorResultData = result.GetVisualizationNodesCellsAndValues(part, fieldData);
+            PartExchangeData actorResultData = result.Radioss == null
+                ? result.GetVisualizationNodesCellsAndValues(part, fieldData)
+                : result.Radioss.Surface(result, part, fieldData);
+            if (actorResultData.Cells.Ids.Length == 0) return null;
             // Model edges
             PartExchangeData modelEdgesResultData = null;
-            if (part.PartType.HasEdges() && part.Visualization.EdgeCells != null)
+            if (result.Radioss == null && part.PartType.HasEdges() && part.Visualization.EdgeCells != null)
             {
                 modelEdgesResultData = result.GetEdgesNodesAndCells(part, fieldData);
             }
@@ -37533,7 +37547,7 @@ namespace PrePoMax
                                  part.ResultRepresentation;
             data.CanHaveElementEdges = true;
             data.Pickable = true;
-            data.SmoothShaded = part.SmoothShaded;
+            data.SmoothShaded = result.Radioss == null && part.SmoothShaded;
             data.IsAPart = true;
             data.ActorRepresentation = GetRepresentation(part);
             data.NodeSize = Globals.BeamNodeSize;
@@ -38246,6 +38260,12 @@ namespace PrePoMax
         }
         public bool DrawTimeIncrementAnimation(out int numFrames, out float[] frameTimes)
         {
+            if (CurrentResult?.Radioss is RadiossResults linked)
+            {
+                numFrames = linked.Count;
+                frameTimes = null; // do not interpolate across deleted elements
+                return numFrames > 0;
+            }
             _form.Clear3D();
             //
             numFrames = -1;
@@ -38728,6 +38748,8 @@ namespace PrePoMax
             if (resultPlotActive)
             {
                 vtkMaxColorSpectrum colorSpectrum = _settings.GetResultSpectrum(_currentFieldData);
+                if (CurrentResult.Radioss != null && _currentFieldData.Name == RadiossResults.Plastic)
+                    RadiossSurface.ConfigureSpectrum(colorSpectrum);
                 WidgetSettings widgetSettings = _settings.Widgets;
                 string numberFormat = _settings.General.GetNumberFormat();
                 // Legend settings
@@ -38809,6 +38831,11 @@ namespace PrePoMax
         }
         public void UpdatePartsScalarFields()
         {
+            if (_currentView == ViewGeometryModelResults.Results && CurrentResult?.Radioss != null)
+            {
+                DrawResults(false);
+                return;
+            }
             if (_allResults.CurrentResult == null || _allResults.CurrentResult.Mesh == null) return;
             // The actors shown in another view are not the result parts; the results view draws the current field
             if (_currentView != ViewGeometryModelResults.Results) return;
@@ -39017,6 +39044,13 @@ namespace PrePoMax
                 data = new PartExchangeData();
                 mesh.GetSetNodesAndCells(part, out data.Nodes.Ids, out data.Nodes.Coor, out data.Cells.Ids,
                                          out data.Cells.CellNodeIds, out data.Cells.Types);
+                if (_currentView == ViewGeometryModelResults.Results && CurrentResult?.Radioss is RadiossResults linked &&
+                    _viewResultsType != ViewResultsTypeEnum.Undeformed && part is ResultPart)
+                {
+                    var deleted = linked.DeletedElements(_currentFieldData.StepIncrementId);
+                    if (deleted.Count > 0) KeepCells(data, i => !deleted.Contains(data.Cells.Ids[i]));
+                    data.Nodes.Values = CurrentResult.GetValues(_currentFieldData, data.Nodes.Ids);
+                }
                 if (_currentView == ViewGeometryModelResults.Model && _drawnElementIdColorId != null &&
                     _drawnElementColorCount > 0)
                 {

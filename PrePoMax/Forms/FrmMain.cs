@@ -491,6 +491,14 @@ namespace PrePoMax
                 _modelTree.EditStepControlsEvent += EditStepControls;
                 _modelTree.QueryEvent += ModelTree_QueryEvent;
                 _modelTree.DuplicateEvent += ModelTree_DuplicateEvent;
+                ConfigureRadiossResults();
+                tsmiTools.DropDownItems.Insert(1, new ToolStripMenuItem(UiText.Get("Benchmark"), null, (_, _) =>
+                {
+                    using var dialog = new FrmBenchmark(_controller);
+                    dialog.ShowDialog(this);
+                }));
+                _modelTree.ConfigureStepClipboard(() => _controller.Model?.StepCollection,
+                    (step, item) => _controller.AddStepItemCommand(step, item));
                 _modelTree.PropagateEvent += ModelTree_PropagateEvent;
                 _modelTree.PreviewEvent += ModelTree_PreviewEvent;
                 _modelTree.AddItemsToPlotEvent += AddItemsToPlot;
@@ -2408,7 +2416,7 @@ namespace PrePoMax
                 tsmiCaptureViewport.Enabled = false;
                 tsmiCaptureViewportAs.Enabled = false;
                 // Results menu
-                foreach (ToolStripItem item in tsmiResults.DropDownItems) item.Enabled = false;
+                foreach (ToolStripItem item in tsmiResults.DropDownItems) item.Enabled = item == _radiossResults;
                 tsmiConvertOdbToFrd.Enabled = true;
                 // Toolbar File
                 tsbImport.Enabled = false;
@@ -10701,8 +10709,7 @@ namespace PrePoMax
             //
             if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
             {
-                if (!Directory.Exists(job.RadiossDirectory)) throw new CaeException(job.RadiossDirectory);
-                Process.Start(new ProcessStartInfo(job.RadiossDirectory) { UseShellExecute = true });
+                InvokeIfRequired(() => ShowRadiossAnimation(job.RadiossDirectory, job.Name));
                 return;
             }
             bool openResults = true;

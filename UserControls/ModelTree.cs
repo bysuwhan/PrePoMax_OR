@@ -1992,6 +1992,7 @@ namespace UserControls
             // Duplicate
             visible = hasActionNodes && menuFields.Duplicate == n;
             tsmiDuplicate.Visible = visible;
+            PrepareStepClipboard(actionNodes);
             oneAboveVisible |= visible;
             // Propagate
             visible = hasActionNodes && menuFields.Propagate == n;

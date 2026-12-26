@@ -28,7 +28,7 @@ namespace PrePoMax
         private bool RunRadiossJob(string inputFileName, AnalysisJob job, bool useBackgroundWorker, int timeoutMilliseconds)
         {
             if (!File.Exists(job.Executable))
-                throw new CaeException(UiText.Get("Select starter_win64.exe in solver settings."));
+                throw new CaeException(UiText.Get("Select starter_win64.exe (DP) or starter_win64_sp.exe (SP) in solver settings."));
             if (_model.Properties.ModelType != ModelType.GeneralModel)
                 throw new CaeException("OpenRadioss: use a general model.");
             if (!CheckModelBeforeJobRun(job.FEMSolver)) return false;
@@ -38,7 +38,8 @@ namespace PrePoMax
         private void ExportToRadioss(AnalysisJob job)
         {
             var step = _model.StepCollection.StepsList.OfType<DynamicStep>().FirstOrDefault(s => s.Active);
-            string prefix = job.PrepareRadiossRun(step?.TimePeriod ?? 0, step?.HasStepTimeControl == true ? step.TargetStep : null);
+            string prefix = job.PrepareRadiossRun(step?.TimePeriod ?? 0, step?.HasStepTimeControl == true ? step.TargetStep : null,
+                _settings.Solver.RadiossPlan);
             RadiossFileWriter.Write(prefix, _model, job.Radioss);
         }
 

@@ -107,7 +107,8 @@ typedef enum vtkn_spectrum_type
     VTKN_SPECTRUM_BLACK_BODY = 10,
     VTKN_SPECTRUM_INFERNO = 11,
     VTKN_SPECTRUM_KINDLMANN = 12,
-    VTKN_SPECTRUM_GRAYSCALE = 13
+    VTKN_SPECTRUM_GRAYSCALE = 13,
+    VTKN_SPECTRUM_RADIOSS_PLASTIC = 10001
 } vtkn_spectrum_type;
 
 typedef enum vtkn_spectrum_mode

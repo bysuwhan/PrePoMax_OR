@@ -19,14 +19,6 @@ namespace PrePoMax.Forms
     public partial class ViewAnalysisJob
     {
         // OpenRadioss
-        [Category("OpenRadioss"), Id(1, 3)]
-        [OrderedDisplayName(0, 20, "CPU threads")]
-        public int Threads
-        {
-            get { return _job.NumCPUs; }
-            set { _job.NumCPUs = Math.Max(1, value); _job.NumCPUsOverridden = true; }
-        }
-
         [Category("OpenRadioss"), Id(4, 3)]
         [OrderedDisplayName(3, 20, "TYPE24 Idel")]
         public int Idel
@@ -53,7 +45,8 @@ namespace PrePoMax.Forms
         }
 
         [Category("OpenRadioss"), Id(8, 3)]
-        [OrderedDisplayName(7, 20, "Element deletion time")]
+        [OrderedDisplayName(7, 20, "Record element deletion time")]
+        [Description("Records when each solid element is deleted by a /FAIL criterion. Turning this off does not prevent deletion.")]
         public bool DeletionTime
         {
             get { return _job.Radioss.DeletionTime; }
@@ -104,7 +97,7 @@ namespace PrePoMax.Forms
             _dctd.GetProperty(nameof(CompatibilityMode)).SetIsBrowsable(!radioss);
             foreach (var property in new[]
             {
-                nameof(Threads), nameof(Idel),
+                nameof(Idel),
                 nameof(DeletionTime),
                 nameof(RigidBody), nameof(Components), nameof(HistoryName)
             })

@@ -74,6 +74,18 @@ namespace FileInOut.Output
             File.WriteAllText(prefix + "_0001.rad", engine, Encoding.ASCII);
         }
 
+        // Engine timing and output settings remain editable after benchmarking.
+        public static string BenchmarkKey(FeModel model, RadiossOptions options)
+        {
+            var writer = new RadiossFileWriter(model, options);
+            writer.Starter("Bench");
+            using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(
+                System.Security.Cryptography.HashAlgorithmName.SHA256);
+            foreach (var chunk in writer.deck.GetChunks())
+                hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Span));
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+
         private static string Number(double value)
         {
             Require(double.IsFinite(value), "Non-finite numeric input.");

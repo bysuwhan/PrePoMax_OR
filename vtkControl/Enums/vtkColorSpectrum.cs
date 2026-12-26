@@ -40,7 +40,8 @@ namespace vtkControl
         BlackBody,
         Inferno,
         Kindlmann,
-        Grayscale
+        Grayscale,
+        RadiossPlastic = 10001
 
     }
 }

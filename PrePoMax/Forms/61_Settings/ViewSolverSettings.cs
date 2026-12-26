@@ -137,13 +137,46 @@ namespace PrePoMax.Settings
         //
         [CategoryAttribute("OpenRadioss")]
         [OrderedDisplayName(0, 10, "Starter executable")]
-        [DescriptionAttribute("Select starter_win64.exe in the OpenRadioss exec folder.")]
+        [DescriptionAttribute("Select starter_win64.exe (DP) or starter_win64_sp.exe (SP) in the OpenRadioss exec folder.")]
         [EditorAttribute(typeof(System.Windows.Forms.Design.FileNameEditor), typeof(UITypeEditor))]
         [Id(1, 6)]
         public string RadiossExe
         {
             get { return _solverSettings.RadiossExe; }
             set { _solverSettings.RadiossExe = value; }
+        }
+
+        [Category("OpenRadioss"), Id(2, 6)]
+        [OrderedDisplayName(1, 10, "Parallel mode")]
+        [Description("MPI uses separate processes. SMP uses threads in one process.")]
+        [RefreshProperties(RefreshProperties.All)]
+        public bool RadiossSmp
+        {
+            get => _solverSettings.RadiossSmp;
+            set { _solverSettings.RadiossSmp = value; UpdateRadiossMode(); }
+        }
+
+        [Category("OpenRadioss"), Id(3, 6)]
+        [OrderedDisplayName(2, 10, "MPI processes")]
+        [Description("The default is one MPI process per physical core.")]
+        public int RadiossProcesses
+        {
+            get => _solverSettings.RadiossCount;
+            set => _solverSettings.RadiossCount = value;
+        }
+
+        [Category("OpenRadioss"), Id(4, 6)]
+        [OrderedDisplayName(3, 10, "CPU threads")]
+        public int RadiossThreads
+        {
+            get => _solverSettings.RadiossCount;
+            set => _solverSettings.RadiossCount = value;
+        }
+
+        private void UpdateRadiossMode()
+        {
+            _dctd.GetProperty(nameof(RadiossProcesses)).SetIsBrowsable(!RadiossSmp);
+            _dctd.GetProperty(nameof(RadiossThreads)).SetIsBrowsable(RadiossSmp);
         }
 
         [CategoryAttribute("FEMaster")]
@@ -165,6 +198,8 @@ namespace PrePoMax.Settings
             _dctd = ProviderInstaller.Install(this);
             _dctd.RenameBooleanPropertyToYesNo(nameof(UsePmxFolderAsWorkDirectory));
             _dctd.RenameBooleanPropertyToYesNo(nameof(BinaryResultsFile));
+            _dctd.RenameBooleanProperty(nameof(RadiossSmp), "SMP", "MPI");
+            UpdateRadiossMode();
         }
 
 
@@ -176,6 +211,7 @@ namespace PrePoMax.Settings
         public void Reset()
         {
             _solverSettings.Reset();
+            UpdateRadiossMode();
         }
     }
 }

@@ -51,6 +51,7 @@ namespace CaeResults
     public class Field : NamedClass
     {
         // Variables                                                                                                                
+        [NonSerialized] internal Func<string, FieldComponent> ReadLinkedComponent;
         [NonSerialized] private float[][] _invariantInputs;
         [PmxKey(0)] private DataTypeEnum _dataType;                                     // add to binary writer/reader
         [PmxKey(1)] private CaeGlobals.OrderedDictionary<string,  FieldComponent> _components;     // add to binary writer/reader
@@ -90,7 +91,7 @@ namespace CaeResults
             if (copyComponents)
             {
                 field.MaterializeInvariants();
-                foreach (var entry in field._components) _components.Add(entry.Key, new FieldComponent(entry.Value));
+                foreach (var entry in field._components) _components.Add(entry.Key, new FieldComponent(field.ResolveComponent(entry.Value)));
             }
             //
             _dataType = field._dataType;
@@ -106,7 +107,7 @@ namespace CaeResults
             Field stored = new Field(this, false);
             stored.Name = name;
             if (recompute) stored.DataState = DataStateEnum.UpdateResultFieldOutput;
-            foreach (var entry in _components) stored.AddComponent(entry.Value);
+            foreach (var entry in _components) stored.AddComponent(ReadLinkedComponent == null ? entry.Value : ResolveComponent(entry.Value));
             stored.RemoveInvariants();
             WriteToBinaryWriter(stored, writer);
         }
@@ -294,6 +295,7 @@ namespace CaeResults
         // Register derived component names in display order without allocating their value arrays.
         internal void PrepareInvariants()
         {
+            if (ReadLinkedComponent != null) return;
             bool vector = _dataType == DataTypeEnum.Vector;
             if (!vector && _dataType != DataTypeEnum.Tensor) return;
             RemoveInvariants();
@@ -337,6 +339,7 @@ namespace CaeResults
         }
         private FieldComponent ResolveComponent(FieldComponent component)
         {
+            if (component.Values == null && ReadLinkedComponent != null) return ReadLinkedComponent(component.Name);
             float[][] inputs = _invariantInputs;
             if (inputs == null || !component.Invariant || Volatile.Read(ref component.Values) != null) return component;
             // Keep the ordered component dictionary stable during concurrent reads. Publish extrema before values.

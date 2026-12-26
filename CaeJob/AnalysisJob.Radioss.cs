@@ -16,7 +16,18 @@ namespace CaeJob
 
         public RadiossOptions Radioss => _radioss ??= new RadiossOptions();
         public string RadiossDirectory => _radiossDirectory ?? WorkDirectory;
-        private string EnginePath => Path.Combine(Path.GetDirectoryName(Executable), "engine_win64.exe");
+        public static bool IsSinglePrecisionStarter(string starter) =>
+            string.Equals(Path.GetFileName(starter), "starter_win64_sp.exe", StringComparison.OrdinalIgnoreCase);
+
+        public static string RadiossEnginePath(string starter, bool mpi = false)
+        {
+            string suffix = IsSinglePrecisionStarter(starter) ? "_sp" : "";
+            string name = mpi ? "engine_win64_impi" : "engine_win64";
+            return Path.Combine(Path.GetDirectoryName(starter), name + suffix + ".exe");
+        }
+
+        [NonSerialized] private RadiossParallel _runPlan;
+        private string EnginePath => RadiossEnginePath(Executable, _runPlan.Processes > 1);
 
         [NonSerialized] private double _endTimeRadioss;
         [NonSerialized] private volatile int _radiossPercent;
@@ -24,13 +35,16 @@ namespace CaeJob
 
         [NonSerialized] private bool _massScalingEnabled;
 
-        public string PrepareRadiossRun(double endTime, double? stepTarget = null)
+        public string PrepareRadiossRun(double endTime, double? stepTarget = null, RadiossParallel? plan = null)
         {
             if (_jobStatus == JobStatus.Running) throw new CaeException("OpenRadioss is already running.");
+            _runPlan = plan ?? new RadiossParallel(1, NumCPUs);
+            if (_runPlan.Processes < 1 || _runPlan.Threads < 1) throw new CaeException("OpenRadioss: invalid CPU count.");
+            if (!OnlyCheckModel && _runPlan.Processes > 1 && RadiossParallel.FindMpi() == null)
+                throw new CaeException(UiText.Get("Intel MPI runtime not found."));
             _endTimeRadioss = endTime;
             _massScalingEnabled = (stepTarget ?? Radioss.TargetStep) > 0;
             if (!OnlyCheckModel && !File.Exists(EnginePath)) throw new CaeException("Missing " + EnginePath);
-            if (NumCPUs < 1) throw new CaeException("OpenRadioss: invalid CPU count.");
             // Isolate restart files and animation sequences, including interrupted runs.
             _radiossDirectory = Path.Combine(WorkDirectory, Name + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fffffff"));
             Directory.CreateDirectory(_radiossDirectory);
@@ -66,12 +80,12 @@ namespace CaeJob
             }
         }
 
-        private void RunStage(string stage, string exe, string suffix, string arguments)
+        internal static ProcessStartInfo RadiossStartInfo(string exe, string arguments, string directory, int threads, int processes = 1)
         {
             string root = Path.GetDirectoryName(Path.GetDirectoryName(exe));
             var start = new ProcessStartInfo(exe, arguments)
             {
-                WorkingDirectory = RadiossDirectory,
+                WorkingDirectory = directory,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
@@ -83,10 +97,30 @@ namespace CaeJob
             env["RAD_H3D_PATH"] = Path.Combine(root, "extlib", "h3d", "lib", "win64");
             env["PATH"] = Path.Combine(root, "extlib", "hm_reader", "win64") + ";" +
                           Path.Combine(root, "extlib", "intelOneAPI_runtime", "win64") + ";" + env["PATH"];
-            env["OMP_NUM_THREADS"] = NumCPUs.ToString();
+            env["OMP_NUM_THREADS"] = threads.ToString();
             env["KMP_STACKSIZE"] = "400m";
 
-            AppendDataToOutput(stage + "  " + exe + " " + arguments);
+            if (processes > 1)
+            {
+                string launcher = RadiossParallel.FindMpi();
+                if (launcher == null) throw new CaeException(UiText.Get("Intel MPI runtime not found."));
+                start.FileName = launcher;
+                start.Arguments = $"-localonly -np {processes} \"{exe}\" " + arguments;
+                string bin = Path.GetDirectoryName(launcher);
+                string mpiRoot = Path.GetDirectoryName(bin);
+                env["I_MPI_ROOT"] = mpiRoot;
+                env["I_MPI_FABRICS"] = "shm";
+                env["PATH"] = string.Join(";", bin, Path.Combine(mpiRoot, "lib"),
+                    Path.Combine(mpiRoot, "libfabric", "bin"), env["PATH"]);
+            }
+            return start;
+        }
+
+        private void RunStage(string stage, string exe, string suffix, string arguments)
+        {
+            var start = RadiossStartInfo(exe, arguments, RadiossDirectory, _runPlan.Threads,
+                stage == "Engine" ? _runPlan.Processes : 1);
+            AppendDataToOutput(stage + "  " + start.FileName + " " + start.Arguments);
             using var process = new Process { StartInfo = start };
             process.OutputDataReceived += ReceiveRadiossLine;
             process.ErrorDataReceived += ReceiveRadiossLine;

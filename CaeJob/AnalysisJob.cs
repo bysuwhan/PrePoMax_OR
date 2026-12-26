@@ -1012,7 +1012,7 @@ namespace CaeJob
         private string GetArgument()
         {
             string argument = "";
-            if (_femSolver == FEMSolverEnum.OpenRadioss) return GetDefaultArgument(_femSolver, Name) + " -nt " + NumCPUs + " -np 1";
+            if (_femSolver == FEMSolverEnum.OpenRadioss) return GetDefaultArgument(_femSolver, Name) + $" -nt {_runPlan.Threads} -np {_runPlan.Processes}";
             if (_femSolver == FEMSolverEnum.Calculix) argument = _argument;
             else if (_femSolver == FEMSolverEnum.Abaqus)
             {

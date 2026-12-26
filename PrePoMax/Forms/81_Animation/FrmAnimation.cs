@@ -349,12 +349,22 @@ namespace PrePoMax.Forms
         {
             _form = form;
             _controller = controller;
+            bool linkedFrames = controller.CurrentResult?.Radioss != null;
+            _doUpdateFrame = false;
+            _form.EnableRadiossPlayback(linkedFrames);
+            rbScaleFactor.Enabled = !linkedFrames;
+            if (linkedFrames)
+            {
+                rbTimeIncrements.Checked = true;
+                _updateAnimation = true;
+            }
             // This calls UpdateFrame
             InitializeVariables();
             //
             vtkControl.vtkMaxColorSpectrum colorSpectrum = _controller.Settings.Post.ColorSpectrum;
             gbColorSpectrumLimits.Enabled = colorSpectrum.MinMaxType == vtkControl.vtkColorSpectrumMinMaxType.Automatic;
             //
+            if (linkedFrames) gbColorSpectrumLimits.Enabled = false;
             if (!gbColorSpectrumLimits.Enabled)
             {
                 rbLimitsCurrentFrame.Checked = false;
@@ -373,6 +383,7 @@ namespace PrePoMax.Forms
         }
         private void OnHide()
         {
+            _form?.EnableRadiossPlayback(false);
             Stop();
             _updateAnimation = true;    // this must be here since on hide/maximize of the main form the graphics is reset
             _controller.DrawResults(false);

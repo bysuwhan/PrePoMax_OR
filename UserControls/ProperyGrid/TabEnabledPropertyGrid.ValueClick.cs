@@ -16,6 +16,30 @@ namespace UserControls
 {
     public partial class TabEnabledPropertyGrid
     {
+        // Labels receive mouse messages on the grid view, separately from the in-place editor.
+        // The first click selects the row. Keep native double-clicks for categories and expanders.
+        private sealed class LabelClickWindow : NativeWindow
+        {
+            private const int WM_LBUTTONDBLCLK = 0x0203;
+            private readonly TabEnabledPropertyGrid _grid;
+
+            internal LabelClickWindow(TabEnabledPropertyGrid grid, Control view)
+            {
+                _grid = grid;
+                view.HandleCreated += (sender, e) => AssignHandle(view.Handle);
+                if (view.IsHandleCreated) AssignHandle(view.Handle);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_LBUTTONDBLCLK &&
+                    _grid.SelectedGridItem is { GridItemType: GridItemType.Property, Expandable: false })
+                    return;
+
+                base.WndProc(ref m);
+            }
+        }
+
         // WinForms cycles standard values before a managed DoubleClick event can cancel the change.
         // Intercept only the value editor, leaving labels, expanders and the arrow button alone.
         private sealed class ValueClickWindow : NativeWindow
@@ -32,6 +56,7 @@ namespace UserControls
             {
                 _grid = grid;
                 _view = grid.GetGridView();
+                _ = new LabelClickWindow(grid, _view);
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 Type type = _view.GetType();
                 _dropDownButton = type.GetField("_dropDownButton", flags);

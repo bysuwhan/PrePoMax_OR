@@ -39,7 +39,7 @@ using static CaeGlobals.Geometry2;
 namespace CaeResults
 {
     [PmxType(5008)]
-    public class FeResults
+    public partial class FeResults
     {
         // Variables                                                                                                                
         [NonSerialized]
@@ -3065,7 +3065,7 @@ namespace CaeResults
             {
                 if (entry.Key.StepId == stepId)
                 {
-                    if (entry.Key.StepType == StepTypeEnum.Static && stepId == 1 && ids.Count == 0)
+                    if (_radiossFrameCount == 0 && entry.Key.StepType == StepTypeEnum.Static && stepId == 1 && ids.Count == 0)
                         ids.Add(0);   // Zero increment - Find all occurrences!!!
                     //
                     ids.Add(entry.Key.StepIncrementId);

@@ -95,6 +95,62 @@ namespace PrePoMax
             set => _dynamicStep.OutputIntervals = value;
         }
 
+        [NonSerialized] private RadiossTiming _timing;
+        [NonSerialized] private CaeJob.RadiossSample _sample;
+        [NonSerialized] private string _benchmarkJob;
+
+        public void SetBenchmark(RadiossTiming timing, string analysis, CaeJob.RadiossParallel plan)
+        {
+            _timing = timing;
+            _sample = Array.Find(timing.Samples, row => row.Plan == plan);
+            _benchmarkJob = analysis + " · " + plan.Mode + " " + plan;
+        }
+
+        internal void LoadBenchmark(Controller controller)
+        {
+            _timing = null;
+            _sample = null;
+            _benchmarkJob = null;
+            if (!_dynamicStep.OpenRadioss || !System.IO.Directory.Exists(RadiossTiming.Folder)) return;
+            DateTime newest = DateTime.MinValue;
+            foreach (var job in BenchmarkJob.Choices(controller))
+            {
+                try
+                {
+                    string path = job.CacheFile(controller.Model);
+                    var timing = RadiossTiming.Load(path);
+                    if (timing == null) continue;
+                    var date = System.IO.File.GetLastWriteTimeUtc(path);
+                    if (date <= newest) continue;
+                    newest = date;
+                    SetBenchmark(timing, job.Name, job.Plan);
+                }
+                // An incomplete model or unavailable solver must not prevent step editing.
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
+            }
+        }
+
+        [Category("Benchmark"), Id(1, 11)]
+        [OrderedDisplayName(0, 2, "Analysis")]
+        [Description("Uses the current OpenRadioss parallel mode and count.")]
+        [ReadOnly(true)]
+        public string TimingSource => _benchmarkJob ?? "—";
+
+        [Category("Benchmark"), Id(2, 11)]
+        [OrderedDisplayName(1, 2, "Estimated runtime")]
+        [Description("Estimated from the initial cycles, time increments and field outputs. Contact and failure can change the runtime. Run Tools > Benchmark again after model changes.")]
+        [ReadOnly(true)]
+        public string EstimatedRuntime
+        {
+            get
+            {
+                if (_timing == null) return UiText.Get("Run Tools > Benchmark");
+                if (_sample == null) return UiText.Get("Combination not measured");
+                if (MassScaling && MinimumStep <= 0) return "—";
+                return "≈ " + RadiossTiming.Duration(_timing.Estimate(_dynamicStep, _sample));
+            }
+        }
+
         private void ConfigureOutputMode()
         {
             var outputMode = _dctd.GetProperty(nameof(OutputMode));
@@ -130,6 +186,7 @@ namespace PrePoMax
             {
                 property.SetIsBrowsable(property.Name switch
                 {
+                    nameof(TimingSource) or nameof(EstimatedRuntime) => true,
                     nameof(Name) or nameof(TimePeriod) or nameof(OutputMode) => true,
                     nameof(MassScaling) or nameof(StepFactor) => true,
                     nameof(MinimumStep) => MassScaling,
@@ -142,6 +199,8 @@ namespace PrePoMax
 
         private void UpdateOutputVisibility()
         {
+            _dctd.GetProperty(nameof(TimingSource)).SetIsBrowsable(false);
+            _dctd.GetProperty(nameof(EstimatedRuntime)).SetIsBrowsable(false);
             _dctd.GetProperty(nameof(MassScaling)).SetIsBrowsable(false);
             _dctd.GetProperty(nameof(StepFactor)).SetIsBrowsable(false);
             _dctd.GetProperty(nameof(MinimumStep)).SetIsBrowsable(false);

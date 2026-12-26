@@ -126,7 +126,8 @@ namespace PrePoMax.Forms
             {
                 Job = _controller.GetJob(_jobToEditName); // to clone
             }
-            if (!Job.NumCPUsOverridden) Job.NumCPUs = _controller.Settings.Solver.NumCPUs;
+            if (Job.FEMSolver == FEMSolverEnum.OpenRadioss) Job.NumCPUs = _controller.Settings.Solver.RadiossCount;
+            else if (!Job.NumCPUsOverridden) Job.NumCPUs = _controller.Settings.Solver.NumCPUs;
             _viewJob.PopulateSolverSettings(new FEMSolverEnum[] { FEMSolverEnum.Calculix,
                                                                   FEMSolverEnum.Abaqus,
                                                                   FEMSolverEnum.FEMaster, FEMSolverEnum.OpenRadioss },

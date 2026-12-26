@@ -3354,8 +3354,15 @@ namespace vtkControl
                 RefreshAnimationCopies(copy);
             }
         }
+        // A result with changing connectivity also needs to rebuild its surface during movie export.
+        public Action<double> DynamicFrameRenderer { get; set; }
         public void SetAnimationFrame(double framePosition, bool scalarRangeFromAllFrames)
         {
+            if (DynamicFrameRenderer != null)
+            {
+                DynamicFrameRenderer(framePosition);
+                return;
+            }
             GetAnimationFrames(framePosition, out int frameNumber, out int nextFrameNumber, out float weight);
             _animationFrameData.UseAllFrameData = scalarRangeFromAllFrames;
             //

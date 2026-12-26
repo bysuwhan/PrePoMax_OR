@@ -6,6 +6,9 @@ param(
     [string]$Output = "$PSScriptRoot\..\ref\RadiossTests",
     [ValidateSet('Isotropic','Kinematic','Combined')]
     [string]$Hardening = 'Isotropic',
+    [switch]$Benchmark,
+    [switch]$Mpi,
+    [switch]$DefaultCombinations,
     [string]$Starter
 )
 $ErrorActionPreference = 'Stop'
@@ -37,7 +40,27 @@ $view = [PrePoMax.Forms.ViewAnalysisJob]::new($job)
 $view.PopulateSolverSettings(@('Calculix','OpenRadioss'), @('ccx.exe',$Starter), @($directory,$directory))
 $view.SetRadiossChoices(@('Rigid_Body-1','Rigid_Body-2'))
 $view.FEMSolver = 'OpenRadioss'
-$view.Threads = 6
+$job.NumCPUs = 6
+$solver = [PrePoMax.SolverSettings]::new()
+if ($solver.RadiossSmp -or $solver.RadiossCount -ne [CaeJob.RadiossParallel]::PhysicalCores()) { throw 'Default MPI settings' }
+$solverView = [PrePoMax.Settings.ViewSolverSettings]::new($solver)
+$solverView.RadiossSmp = $true
+$solverView.RadiossThreads = 2
+if ($solver.RadiossPlan.ToString() -ne '1×2') { throw 'SMP settings' }
+$solverView.Reset()
+$testSettings = [PrePoMax.SettingsContainer]::new()
+[PrePoMax.SettingsContainer]::OverrideFileName = Join-Path $directory 'parallel-settings.json'
+try {
+    foreach ($setup in [CaeJob.RadiossParallel]::Parse('2, 2x1', 2)) {
+        $testSettings.Solver.SetRadiossPlan($setup)
+        $testSettings.SaveToFile([PrePoMax.SettingsContainer]::OverrideFileName)
+        $loaded = [PrePoMax.SettingsContainer]::new()
+        $loaded.LoadFromFile()
+        if ($loaded.Solver.RadiossPlan.ToString() -ne $setup.ToString()) { throw "Lost settings $setup" }
+    }
+    Write-Output 'SMP and MPI settings round trips passed'
+} finally { [PrePoMax.SettingsContainer]::OverrideFileName = $null }
+if ($solver.RadiossSmp) { throw 'MPI reset' }
 $material = $model.Materials['S185']
 $plastic = $material.GetProperty[CaeModel.Plastic]()
 $pv = [PrePoMax.ViewPlastic]::new($plastic)
@@ -151,7 +174,8 @@ foreach ($scaled in $false,$true) {
         $editor.MinimumStep = 5e-6
         $step.TimePeriod = 0.0001
     }
-    $prefix = $job.PrepareRadiossRun($step.TimePeriod, $step.TargetStep)
+    $plan = if ($scaled -and $Mpi) { $solver.RadiossPlan } else { [CaeJob.RadiossParallel]::new(1,6) }
+    $prefix = $job.PrepareRadiossRun($step.TimePeriod, $step.TargetStep, $plan)
     [FileInOut.Output.RadiossFileWriter]::Write($prefix, $model, $job.Radioss)
     $engine = Get-Content -LiteralPath "$($prefix)_0001.rad"
     $card = if ($scaled) { '/DT/NODA/CST/0' } else { '/DT' }
@@ -162,7 +186,61 @@ foreach ($scaled in $false,$true) {
     }
     $job.Submit(1, 1, $false, 120000)
     if ($job.JobStatus -ne 'OK') { throw $job.GetAllOutputData() }
+    $listing = Get-Content "$($prefix)_0001.out" -Raw
+    if ($listing -notmatch "NUMBER OF SPMD DOMAINS\s+$($plan.Processes)\b" -or
+        $listing -notmatch "NUMBER OF THREADS PER DOMAIN\s+$($plan.Threads)\b") { throw 'Incorrect solver mode' }
+    Write-Output "Analysis plan passed: $plan"
     Test-CycleHistory $prefix
+}
+
+if ($Benchmark) {
+    $step.TimePeriod = 0.1
+    $dir = (New-Item -ItemType Directory -Path (Join-Path $directory 'Benchmark')).FullName
+    [FileInOut.Output.RadiossFileWriter]::Write((Join-Path $dir 'Bench'), $model, $job.Radioss)
+    $runner = [CaeJob.RadiossBenchmark]::new($Starter, $dir)
+    $key = [FileInOut.Output.RadiossFileWriter]::BenchmarkKey($model, $job.Radioss)
+    $samples = [Collections.Generic.List[CaeJob.RadiossSample]]::new()
+    foreach ($n in 1,2) {
+        $sample = $runner.Measure($n, $step.TimePeriod, $step.StepFactor, $step.TargetStep, [Threading.CancellationToken]::None, 100)
+        $samples.Add($sample)
+        $sample | Format-List
+        if ($sample.Threads -ne $n -or $sample.Cycles -lt 50 -or $sample.SecondsPerCycle -le 0) { throw 'Invalid benchmark' }
+    }
+    if ($Mpi -or $DefaultCombinations) {
+        $cores = [CaeJob.RadiossParallel]::PhysicalCores()
+        Write-Output "Physical=$cores Logical=$([Environment]::ProcessorCount)"
+        $limit = [Environment]::ProcessorCount
+        $cases = if ($DefaultCombinations) { [CaeJob.RadiossParallel]::Defaults($cores, $limit, $true) } else { '2x1, 2×2' }
+        foreach ($plan in [CaeJob.RadiossParallel]::Parse($cases, $limit)) {
+            if ($plan.Processes -eq 1 -and $plan.Threads -in 1,2) { continue }
+            $sample = $runner.MeasurePlan($plan, $step.TimePeriod, $step.StepFactor, $step.TargetStep, [Threading.CancellationToken]::None, 100)
+            $sample | Format-List
+            if ($sample.Processes -ne $plan.Processes -or $sample.Threads -ne $plan.Threads) { throw 'MPI mismatch' }
+            $samples.Insert(0, $sample)
+        }
+    }
+    $path = Join-Path $dir 'timing.json'
+    $timing = [PrePoMax.RadiossTiming]::new($runner.StableIncrement, $step.StepFactor, $step.TargetStep, $samples.ToArray())
+    $timing.Save($path)
+    $saved = [PrePoMax.RadiossTiming]::Load($path)
+    $editor.SetBenchmark($saved, 'Shear', [CaeJob.RadiossParallel]::new(1, 2))
+    $eta = $editor.EstimatedRuntime
+    if ($Mpi) {
+        $editor.SetBenchmark($saved, 'Shear', [CaeJob.RadiossParallel]::new(2, 1))
+        if ($editor.TimingSource -notlike '*MPI 2×1' -or $editor.EstimatedRuntime -notlike '≈ *') { throw 'MPI estimate' }
+        $editor.SetBenchmark($saved, 'Shear', [CaeJob.RadiossParallel]::new(1, 2))
+    }
+    if ($eta -notlike '≈ *' -or $editor.TimingSource -notlike 'Shear*2*') { throw 'Missing estimate' }
+    $editor.TimePeriod = 0.2
+    if ($editor.EstimatedRuntime -eq $eta) { throw 'Estimate unchanged' }
+    $scaledTime = $saved.Estimate($step, $samples[1])
+    $editor.MassScaling = $false
+    if ($saved.Estimate($step, $samples[1]) -le $scaledTime) { throw 'Automatic increment not applied' }
+    $editor.OutputIntervals = 300
+    if ([FileInOut.Output.RadiossFileWriter]::BenchmarkKey($model, $job.Radioss) -ne $key) { throw 'Step edit discarded benchmark' }
+    $editor.SetBenchmark($saved, 'Shear', [CaeJob.RadiossParallel]::new(1, ([Environment]::ProcessorCount + 1)))
+    if ($editor.EstimatedRuntime -like '≈ *') { throw 'Unmeasured thread count' }
+    Write-Output "Benchmark cache and step estimates passed: $eta"
 }
 
 $bad = $job.PrepareRadiossRun($step.TimePeriod)
