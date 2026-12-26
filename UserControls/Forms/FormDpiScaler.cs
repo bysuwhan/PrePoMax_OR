@@ -21,6 +21,8 @@ namespace UserControls
         private static readonly ConditionalWeakTable<Form, object> _attachedForms = new ConditionalWeakTable<Form, object>();
         private static readonly ConditionalWeakTable<Control, object> _containerBounds =
             new ConditionalWeakTable<Control, object>();
+        private static readonly ConditionalWeakTable<ButtonBase, Tuple<Image, Image>> _buttonImages =
+            new ConditionalWeakTable<ButtonBase, Tuple<Image, Image>>();
 
 
         // Methods                                                                                                                  
@@ -41,6 +43,56 @@ namespace UserControls
         private static void Form_Load(object sender, EventArgs e)
         {
             SetContainerBounds((Form)sender);
+            ScaleButtonImages((Form)sender);
+        }
+        public static void ScaleButtonImages(Control control)
+        {
+            float factor = control.DeviceDpi / 96F;
+            List<Control> controls = new List<Control>();
+            AddControls(control, controls);
+            //
+            foreach (Control child in controls)
+            {
+                if (child is ButtonBase button && button.Image != null)
+                {
+                    Image image = button.Image;
+                    if (_buttonImages.TryGetValue(button, out Tuple<Image, Image> images))
+                    {
+                        if (image == images.Item2) image = images.Item1;
+                    }
+                    else if (factor == 1 && !SvgIcons.HasDrawing(image)) continue;
+                    //
+                    SetButtonImage(button, image, factor);
+                }
+            }
+        }
+        public static void SetButtonImage(ButtonBase button, Image image)
+        {
+            float factor = button.DeviceDpi / 96F;
+            bool unchanged = factor == 1 && !_buttonImages.TryGetValue(button, out _) && !SvgIcons.HasDrawing(image);
+            if (unchanged) button.Image = image;
+            else SetButtonImage(button, image, factor);
+        }
+        private static void SetButtonImage(ButtonBase button, Image image, float factor)
+        {
+            Image scaledImage = image;
+            int width = image == null ? 0 : (int)Math.Round(image.Width * factor);
+            int height = image == null ? 0 : (int)Math.Round(image.Height * factor);
+            if (SvgIcons.HasDrawing(image)) scaledImage = SvgIcons.GetImage(image, new Size(width, height));
+            else if (factor != 1 && image != null)
+            {
+                Bitmap bitmap = new Bitmap(width, height);
+                using (Graphics graphics = Graphics.FromImage(bitmap))
+                {
+                    graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    graphics.DrawImage(image, 0, 0, width, height);
+                }
+                scaledImage = bitmap;
+            }
+            _buttonImages.Remove(button);
+            _buttonImages.Add(button, new Tuple<Image, Image>(image, scaledImage));
+            button.Image = scaledImage;
         }
         // A container in a form, as a property grid, can come to the change with bounds that are already changed, so its
         // size and the distances it keeps to its parent are taken while the form is at rest: the left and top distance
@@ -149,6 +201,9 @@ namespace UserControls
                     form.MinimumSize = Size.Empty;
                     form.MaximumSize = Size.Empty;
                     SizeF factor = new SizeF(newDimensions.Width / oldDimensions.Width, newDimensions.Height / oldDimensions.Height);
+                    if (form is DpiScaledForm)
+                        factor.Width = DpiScaledForm.GetWidthFactor(newDimensions.Width, e.DeviceDpiNew) /
+                                       DpiScaledForm.GetWidthFactor(oldDimensions.Width, e.DeviceDpiOld);
                     form.Scale(factor);
                     //
                     foreach (Control container in containers)
@@ -186,6 +241,7 @@ namespace UserControls
             }
             form.Location = e.SuggestedRectangle.Location;
             for (int i = controls.Count - 1; i >= 0; i--) controls[i].PerformLayout();
+            ScaleButtonImages(form);
             // A container scales its parts once more when it is told of the change, and lays them out on a resize
             if (form.IsHandleCreated && scaleBounds) form.BeginInvoke(new Action(() => LayoutContainers(form, containers)));
         }

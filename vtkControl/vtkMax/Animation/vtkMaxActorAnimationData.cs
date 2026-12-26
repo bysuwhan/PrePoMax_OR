@@ -8,6 +8,7 @@
 // Contributors:
 
 using System;
+using System.Numerics;
 using CaeGlobals;
 
 namespace vtkControl
@@ -23,6 +24,7 @@ namespace vtkControl
         private vtkMaxExtreemeNode _maxNode;
         private ResultFieldExchangeData _resultField;
         private ResultFieldExchangeData _blendedResultField;
+        private bool _fieldLoaded;
 
 
         // Properties
@@ -48,6 +50,13 @@ namespace vtkControl
         }
         private vtkMaxActorAnimationData()
         {
+        }
+        //
+        internal void LoadField(AnimationFrameSource source, int frame)
+        {
+            if (_fieldLoaded || source?.ResultFieldProvider == null) return;
+            _resultField = source.ResultFieldProvider(frame);
+            _fieldLoaded = true;
         }
 
 
@@ -108,7 +117,17 @@ namespace vtkControl
                 return blended;
             }
             float firstWeight = 1 - weight;
-            for (int i = 0; i < blended.Length; i++) blended[i] = firstWeight * first[i] + weight * second[i];
+            int i = 0;
+            if (Vector.IsHardwareAccelerated)
+            {
+                for (; i <= blended.Length - Vector<float>.Count; i += Vector<float>.Count)
+                {
+                    Vector<float> a = new Vector<float>(first, i);
+                    Vector<float> b = new Vector<float>(second, i);
+                    (firstWeight * a + weight * b).CopyTo(blended, i);
+                }
+            }
+            for (; i < blended.Length; i++) blended[i] = firstWeight * first[i] + weight * second[i];
             return blended;
         }
         private static ResultFieldExchangeData Blend(ResultFieldExchangeData first, ResultFieldExchangeData second,

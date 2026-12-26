@@ -13,6 +13,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
+using CaeGlobals;
 using CaeModel;
 using ZedGraph;
 
@@ -21,7 +22,7 @@ namespace UserControls
     // The stress against the stretch of the material in the uniaxial, equibiaxial and pure shear test, in which the free
     // directions contract until their stress vanishes. The part of a curve past a stability limit, where the stress no
     // longer grows with the stretch, is dashed
-    public partial class FrmHyperelasticPlot : Form
+    public partial class FrmHyperelasticPlot : DpiScaledForm
     {
         // Variables
         private const int _pointCount = 400;
@@ -100,13 +101,12 @@ namespace UserControls
         {
             if (Owner == null) return;
             //
+            Rectangle area = Screen.FromControl(Owner).WorkingArea;
+            bool placeRight = Owner.Left + Owner.Width / 2 < area.Left + area.Width / 2;
+            int freeWidth = placeRight ? area.Right - Owner.Right + 12 : Owner.Left + 12 - area.Left;
             Height = Math.Max(Owner.Height, MinimumSize.Height);
-            Width = (int)(Height * 4.0 / 3.0);
-            Screen screen = Screen.FromControl(Owner);
-            Point location = Owner.Location;
-            if (Owner.Left + Owner.Width / 2 < screen.Bounds.Width / 2) location.X += Owner.Width - 12;
-            else location.X -= Width - 12;
-            Location = location;
+            Width = Math.Min((int)(Height * 4.0 / 3.0), Math.Max(freeWidth, MinimumSize.Width));
+            this.SetLocationInsideWorkingArea(new Point(placeRight ? Owner.Right - 12 : Owner.Left - Width + 12, Owner.Top));
         }
         private void PlotCurves()
         {

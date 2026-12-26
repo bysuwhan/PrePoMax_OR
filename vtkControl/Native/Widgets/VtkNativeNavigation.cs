@@ -26,6 +26,8 @@ namespace vtkControl.Native
         SetBoxZoom = 11,
         SetAnimating = 12,
         SetOwnerBoxZoom = 13,
-        SetShiftZoom = 14
+        Wheel = 14,
+        WheelWithCtrl = 15,
+        SetShiftZoom = 10001
     }
 }

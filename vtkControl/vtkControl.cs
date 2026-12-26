@@ -114,6 +114,7 @@ namespace vtkControl
         private int _currentAnimationFrameNumber;
         private int _currentAnimationNextFrameNumber;
         private float _currentAnimationFrameWeight;
+        private NodesExchangeData _sectionBuffer;
         private Color _primaryHighlightColor;
         private Color _secondaryHighlightColor;
         private bool _selectionGlow;
@@ -333,10 +334,12 @@ namespace vtkControl
         public Action<double, bool> Controller_AnimationFrameChanged;
         public Func<string, int, NodesExchangeData> Controller_GetAnimationLocatorNodes;
         public Func<string, int, PartExchangeData> Controller_GetVolumeGridData;
+        public Func<string, int, int, float, NodesExchangeData, PartExchangeData> Controller_GetScaledSectionData;
         public Func<string, int, int[], NodesExchangeData> Controller_GetAnimationNodes;
         public Func<int[], vtkMaxActorData> Controller_GetNodeActorData;
         public Func<int[], int[], vtkMaxActorData> Controller_GetCellActorData;
         public Func<int, int[], vtkMaxActorData> Controller_GetCellFaceActorData;
+        public Func<int, int[], int> Controller_GetHoverFaceId;
         public Func<int, int[], vtkMaxActorData> Controller_GetEdgeActorData;
         public GetSurfaceEdgesActorDataFromElementIdDelegate Controller_GetSurfaceEdgesActorDataFromElementId;
         public GetSurfaceEdgesActorDataFromNodeAndElementIdsDelegate Controller_GetSurfaceEdgesActorDataFromNodeAndElementIds;
@@ -524,12 +527,12 @@ namespace vtkControl
         public bool PreFilterMessage(ref Message m)
         {
             if (m.Msg != WM_MOUSEWHEEL && m.Msg != WM_MOUSEHWHEEL) return false;
-            if (_trackpadNavigation == null || !_trackpadNavigation.Enabled) return false;
+            if (_trackpadNavigation == null || !_trackpadNavigation.Enabled) return HandleMouseWheel(ref m);
             // While the contacts drive the camera the synthesised scrolling, its inertia included, is dropped
             if (_gestureRecognizer.Active || _trackpadGestureEndTimer.Enabled) return true;
             // With a touchpad present the contacts are the only source of gestures, which leaves
             // the mouse wheel free to keep zooming the way it always has
-            if (_precisionTouchpad.Found || !_trackpadNavigation.UseWheelFallback) return false;
+            if (_precisionTouchpad.Found || !_trackpadNavigation.UseWheelFallback) return HandleMouseWheel(ref m);
             //
             return HandleTrackpadWheel(ref m);
         }
@@ -634,6 +637,25 @@ namespace vtkControl
             _trackpadGestureActive = true;
             //
             MirrorTrackpadGesture(dragX, dragY, zoom);
+        }
+        // The VTK interactor zooms by a whole notch for every message, however small its wheel delta is
+        private bool HandleMouseWheel(ref Message m)
+        {
+            if (m.Msg != WM_MOUSEWHEEL || _nativeMirror == null || _nativeHost == null) return false;
+            if (m.HWnd == IntPtr.Zero || m.HWnd != _nativeHost.ViewWindow) return false;
+            //
+            int wParam = unchecked((int)m.WParam.ToInt64());
+            double wheelDelta = (short)((wParam >> 16) & 0xFFFF);
+            long lParam = m.LParam.ToInt64();
+            System.Drawing.Point screenPos = new System.Drawing.Point((short)(lParam & 0xFFFF),
+                                                                      (short)((lParam >> 16) & 0xFFFF));
+            System.Drawing.Point clientPos = _nativeHost.PointToClient(screenPos);
+            int y = _nativeHost.ClientSize.Height - 1 - clientPos.Y;
+            bool control = (wParam & MK_CONTROL) != 0;
+            //
+            _nativeMirror.Navigate(control ? VtkNativeNavigation.WheelWithCtrl : VtkNativeNavigation.Wheel,
+                                   wheelDelta / TrackpadNavigation.WheelDeltaPerNotch, clientPos.X, y);
+            return true;
         }
         private bool HandleTrackpadWheel(ref Message m)
         {
@@ -889,13 +911,28 @@ namespace vtkControl
                 return d;
             }
         }
-        private static bool TryAddWholePart(vtkMaxActor actor, HashSet<int> globalPointIds, HashSet<int> globalCellIds)
+        // A single grid already contains unique IDs. Merge only when another grid contributes labels.
+        private static void MergeGridIds(int[] values, ref int[] first, ref HashSet<int> merged)
         {
-            // A part completely inside the frustum contributes all its nodes and elements without a grid
-            if (actor.PartNodeIds == null || actor.PartElementIds == null) return false;
-            globalPointIds.UnionWith(actor.PartNodeIds);
-            globalCellIds.UnionWith(actor.PartElementIds);
-            return true;
+            if (values.Length == 0) return;
+            if (first == null)
+            {
+                first = values;
+                return;
+            }
+            if (merged == null)
+            {
+                merged = new HashSet<int>(first.Length + values.Length);
+                merged.UnionWith(first);
+            }
+            merged.UnionWith(values);
+        }
+        private static int[] CopyGridIds(int[] first, HashSet<int> merged)
+        {
+            if (merged == null) return first == null ? Array.Empty<int>() : (int[])first.Clone();
+            int[] ids = new int[merged.Count];
+            merged.CopyTo(ids);
+            return ids;
         }
         /// <summary>
         /// The distance from the point to the closest cell of each named actor and the normal of that cell, whether
@@ -927,7 +964,12 @@ namespace vtkControl
         // Item selection - Frustum                                                                                                 
         public void GetPointAndCellIdsInsideFrustum(double[][] planeParameters, out int[] pointIds, out int[] cellIds)
         {
-            NativeGetPointAndCellIdsInsideFrustum(planeParameters, out pointIds, out cellIds);
+            GetPointAndCellIdsInsideFrustum(planeParameters, out pointIds, out cellIds, false);
+        }
+        public void GetPointAndCellIdsInsideFrustum(double[][] planeParameters, out int[] pointIds, out int[] cellIds,
+                                                    bool nodesOnly)
+        {
+            NativeGetPointAndCellIdsInsideFrustum(planeParameters, out pointIds, out cellIds, nodesOnly);
         }
         #endregion #################################################################################################################
 
@@ -1516,6 +1558,7 @@ namespace vtkControl
             string[] tmp;
             string[] splitter = new string[] { "_animation-frame-", "_undeformed" };
             HashSet<string> actorNamesHash = new HashSet<string>(actorNames);
+            bool addOverlays = false;
             foreach (var entry in _actors)
             {
                 // Check for animated actors
@@ -1534,7 +1577,10 @@ namespace vtkControl
                 {
                     if (actorNamesHash.Contains(entry.Key) ||
                         (entry.Value.ParentName != null && actorNamesHash.Contains(entry.Value.ParentName)))
+                    {
                         HideShowActor(entry.Value, visible);
+                        if (visible && entry.Value.PendingOverlay != null) addOverlays = true;
+                    }
                 }
             }
             // Overlay actors
@@ -1544,7 +1590,16 @@ namespace vtkControl
                 if (_overlayActors.TryGetValue(name, out actor)) actor.VtkMaxActorVisible = true;
             }
             //
-            RunNative("HideShowActors", () => _nativeMirror.HideShowActors(actorNames, visible));
+            if (addOverlays) SuspendCameraAdjustment();
+            try
+            {
+                if (addOverlays) AddPendingOverlays(actorNamesHash);
+                RunNative("HideShowActors", () => _nativeMirror.HideShowActors(actorNames, visible));
+            }
+            finally
+            {
+                if (addOverlays) ResumeCameraAdjustment();
+            }
             if (updateColorContours) UpdateScalarFormatting();
             //
             RenderScene();
@@ -1582,12 +1637,13 @@ namespace vtkControl
 
         #region Section view  ######################################################################################################
         public void CreateSectionView(double[] point, double[] normal, bool lightenColors, Color sectionColor,
-                                      bool elementWise, bool hatch)
+                                      bool elementWise, bool hatch, bool reuseVolumes = false)
         {
-            CreateSectionView(point, normal, lightenColors, sectionColor, elementWise, hatch, GetDefaultHatchSpacing());
+            CreateSectionView(point, normal, lightenColors, sectionColor, elementWise, hatch, GetDefaultHatchSpacing(),
+                              reuseVolumes);
         }
         private void CreateSectionView(double[] point, double[] normal, bool lightenColors, Color sectionColor,
-                                       bool elementWise, bool hatch, double hatchSpacing)
+                                       bool elementWise, bool hatch, double hatchSpacing, bool reuseVolumes)
         {
             lock (myLock)
             {
@@ -1601,7 +1657,7 @@ namespace vtkControl
                     _sectionViewData.ElementWise = elementWise;
                     _sectionViewData.Hatch = hatch;
                     _sectionViewData.HatchSpacing = hatchSpacing;
-                    CreateNativeSectionView(point, normal);
+                    CreateNativeSectionView(point, normal, reuseVolumes);
                     //
                     UpdateScalarFormatting();
                     //
@@ -1639,6 +1695,7 @@ namespace vtkControl
                     foreach (var entry in _actors) entry.Value.GeometryHiddenBySectionView = false;
                     //
                     _sectionViewData.Reset();
+                    _sectionBuffer = null;
                     RunNative("RemoveSectionView", () => _nativeMirror.RemoveSectionView());
                     //
                     UpdateScalarFormatting();
@@ -1939,6 +1996,7 @@ namespace vtkControl
         }
         public void ApplyTransforms()
         {
+            AddPendingOverlays(null);
             _nativeTransformIndex = 0;
             foreach (var transform in _transforms)
             {
@@ -1978,6 +2036,7 @@ namespace vtkControl
             actor.Copies.Clear();
             //
             _actors.Remove(actor.Name);
+            ForgetVolumeGrid(actor.Name);
             _nativeActors.Remove(actor);
         }
         public void HideTransformedActors()
@@ -2005,17 +2064,20 @@ namespace vtkControl
             RenderScene();
         }
         //
-        private void TransformAllMaxActors(double[] transform, int numOfItems)
+        private void TransformAllMaxActors(double[] transform, int numOfItems, List<vtkMaxActor> overlays = null)
         {
             vtkMaxActor baseActor;
             vtkMaxActor transformedActor;
-            foreach (var actor in _actors.Values.ToArray())
+            foreach (var actor in overlays != null ? overlays.ToArray() : _actors.Values.ToArray())
             {
                 baseActor = actor;
+                if (_animationActors.ContainsKey(actor.Name)) actor.PrepareAnimationTransformation();
                 //
                 for (int i = 0; i < numOfItems - 1; i++)
                 {
                     transformedActor = new vtkMaxActor(baseActor);
+                    // A transformed actor owns only its new descendants, even with multiple patterns.
+                    transformedActor.Copies.Clear();
                     transformedActor.Name = GetTransformedActorName(transformedActor.Name);
                     NameNativeCopy(transformedActor, actor, i + 1);
                     //
@@ -2024,6 +2086,11 @@ namespace vtkControl
                     TransformMaxActor(transformedActor, transform);
                     //
                     AddActorGeometry(transformedActor, vtkRendererLayer.Base);
+                    if (overlays != null)
+                    {
+                        overlays.Add(transformedActor);
+                        _nativeActors.Add(transformedActor);
+                    }
                     //
                     baseActor = transformedActor;
                 }
@@ -2343,11 +2410,89 @@ namespace vtkControl
 
         #region Scalar fields ######################################################################################################
         private const int _numPointsPerLineArrow = 5;
+        private const int MaxBufferedPlotPoints = 300000;
+        private float[] _plotPoints;
+        private float[] _plotScalars;
+        private double[] _plotOrigins;
+        private double[] _plotDirections;
+        private float[] _plotValues;
+        private (bool Tensor, double Maximum, double Length, double Size) _plotScale;
+        private bool _plotPrepared;
+        private int _plotArrowCount;
+        private int _plotNodeCount;
+        //
+        private bool TryAddPreparedPlot(vtkMaxActorData data, bool tensor, double maximum, double length, double size)
+        {
+            // Only reuse geometry. The actor, visibility, color range and extreme nodes always come from this draw.
+            if (!_plotPrepared || _plotScale != (tensor, maximum, length, size) ||
+                data.PlotCoordinates == null || data.PlotVectors == null ||
+                !SamePlotInput(data.Geometry.Nodes.Values, _plotValues) ||
+                !SamePlotInput(data.PlotCoordinates, _plotOrigins) ||
+                !SamePlotInput(data.PlotVectors, _plotDirections)) return false;
+            AddPlotActor(data, _plotPoints, _plotScalars, _plotArrowCount, _plotNodeCount);
+            return true;
+        }
+        private static bool SamePlotInput<T>(T[] source, T[] snapshot) where T : unmanaged
+        {
+            return MemoryMarshal.AsBytes(source.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(snapshot.AsSpan()));
+        }
+        private void RememberPlot(vtkMaxActorData data, float[] values, int arrows, int nodes, bool tensor,
+                                  double maximum, double length, double size)
+        {
+            if (!ReferenceEquals(values, _plotScalars) || data.PlotCoordinates == null || data.PlotVectors == null ||
+                data.Geometry.Nodes.Values.Length > 100000 ||
+                data.PlotCoordinates.Length != 3 * data.Geometry.Nodes.Values.Length ||
+                data.PlotVectors.Length != data.PlotCoordinates.Length) return;
+            int count = data.Geometry.Nodes.Values.Length;
+            if (_plotOrigins == null || _plotOrigins.Length != 3 * count)
+            {
+                _plotOrigins = new double[3 * count];
+                _plotDirections = new double[3 * count];
+                _plotValues = new float[count];
+            }
+            data.PlotCoordinates.CopyTo(_plotOrigins, 0);
+            data.PlotVectors.CopyTo(_plotDirections, 0);
+            _plotScale = (tensor, maximum, length, size);
+            _plotArrowCount = arrows;
+            _plotNodeCount = nodes;
+            data.Geometry.Nodes.Values.CopyTo(_plotValues, 0);
+            _plotPrepared = true;
+        }
+        //
+        private void GetPlotBuffers(int count, out float[] coordinates, out float[] values)
+        {
+            _plotPrepared = false;
+            // Evict the previous plot before streaming an oversized replacement.
+            if (count > MaxBufferedPlotPoints)
+            {
+                _plotPoints = null;
+                _plotScalars = null;
+                _plotOrigins = null;
+                _plotDirections = null;
+                _plotValues = null;
+            }
+            // The synchronous native upload copies both arrays. Actors keep only the point count.
+            if (_plotScalars != null && _plotScalars.Length == count)
+            {
+                coordinates = _plotPoints;
+                values = _plotScalars;
+                return;
+            }
+            coordinates = GC.AllocateUninitializedArray<float>(checked(3 * count));
+            values = GC.AllocateUninitializedArray<float>(count);
+            if (count <= MaxBufferedPlotPoints)
+            {
+                _plotPoints = coordinates;
+                _plotScalars = values;
+            }
+        }
 
         public void AddVectorFieldActor(vtkMaxActorData data, double maxMagnitude, double maxArrowLength, double arrowSize)
         {
-            if (data?.Geometry?.Nodes?.Coor == null || data.Geometry.Nodes.Normals == null ||
+            if (data?.Geometry?.Nodes == null || (data.PlotCoordinates == null && data.Geometry.Nodes.Coor == null) ||
+                (data.PlotVectors == null && data.Geometry.Nodes.Normals == null) ||
                 data.Geometry.Nodes.Values == null) return;
+            if (TryAddPreparedPlot(data, false, maxMagnitude, maxArrowLength, arrowSize)) return;
             bool drawArrows = maxMagnitude > 0 && maxArrowLength > 0 && arrowSize > 0;
             //
             double tolerance = drawArrows ? maxMagnitude * 1E-10 : 0;
@@ -2356,11 +2501,11 @@ namespace vtkControl
             for (int i = 0; i < data.Geometry.Nodes.Values.Length; i++)
             {
                 float scalarValue = data.Geometry.Nodes.Values[i];
-                double[] vector = data.Geometry.Nodes.Normals[i];
+                ReadOnlySpan<double> vector = data.PlotVectors != null ? data.PlotVectors.AsSpan(3 * i, 3)
+                                                                    : data.Geometry.Nodes.Normals[i];
                 bool validScalar = !float.IsNaN(scalarValue) && !float.IsInfinity(scalarValue);
                 if (validScalar) numNodalPoints++;
-                if (drawArrows && validScalar &&
-                    vector != null && vector.Length == 3)
+                if (drawArrows && validScalar && vector.Length == 3)
                 {
                     double vectorLength = Math.Sqrt(vector[0] * vector[0] +
                                                     vector[1] * vector[1] +
@@ -2377,8 +2522,7 @@ namespace vtkControl
             //
             int numArrowPoints = _numPointsPerLineArrow * numArrows;
             int numPoints = numArrowPoints + numNodalPoints;
-            float[] coordinates = new float[3 * numPoints];
-            float[] values = new float[numPoints];
+            GetPlotBuffers(numPoints, out float[] coordinates, out float[] values);
             //
             double headLength = 0.25 * arrowSize;
             double headHalfWidth = 0.06 * arrowSize;
@@ -2386,9 +2530,10 @@ namespace vtkControl
             for (int i = 0; i < data.Geometry.Nodes.Values.Length; i++)
             {
                 float scalarValue = data.Geometry.Nodes.Values[i];
-                double[] vector = data.Geometry.Nodes.Normals[i];
+                ReadOnlySpan<double> vector = data.PlotVectors != null ? data.PlotVectors.AsSpan(3 * i, 3)
+                                                                    : data.Geometry.Nodes.Normals[i];
                 if (!drawArrows || float.IsNaN(scalarValue) || float.IsInfinity(scalarValue) ||
-                    vector == null || vector.Length != 3) continue;
+                    vector.Length != 3) continue;
                 //
                 double vectorLength = Math.Sqrt(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
                 if (vectorLength <= tolerance || double.IsNaN(vectorLength) || double.IsInfinity(vectorLength)) continue;
@@ -2397,7 +2542,8 @@ namespace vtkControl
                 double uy = vector[1] / vectorLength;
                 double uz = vector[2] / vectorLength;
                 double shaftLength = maxArrowLength * vectorLength / maxMagnitude;
-                double[] origin = data.Geometry.Nodes.Coor[i];
+                ReadOnlySpan<double> origin = data.PlotCoordinates != null ? data.PlotCoordinates.AsSpan(3 * i, 3)
+                                                                        : data.Geometry.Nodes.Coor[i];
                 AddLineArrow(coordinates, values, arrowId, scalarValue,
                              origin[0], origin[1], origin[2],
                              origin[0] + shaftLength * ux,
@@ -2408,12 +2554,14 @@ namespace vtkControl
             }
             // Draw a scalar-colored point at every retained nodal position, including zero vectors
             AddNodalPoints(data, coordinates, values, numArrowPoints);
+            RememberPlot(data, values, numArrows, numNodalPoints, false, maxMagnitude, maxArrowLength, arrowSize);
             AddPlotActor(data, coordinates, values, numArrows, numNodalPoints);
         }
         public void AddTensorFieldActor(vtkMaxActorData data, double maxAbsValue, double maxGlyphLength, double arrowSize)
         {
-            if (data?.Geometry?.Nodes?.Coor == null || data.Geometry.Nodes.Normals == null ||
-                data.Geometry.Nodes.Values == null) return;
+            if (data?.Geometry?.Nodes == null || (data.PlotCoordinates == null && data.Geometry.Nodes.Coor == null) ||
+                (data.PlotVectors == null && data.Geometry.Nodes.Normals == null) || data.Geometry.Nodes.Values == null) return;
+            if (TryAddPreparedPlot(data, true, maxAbsValue, maxGlyphLength, arrowSize)) return;
             bool drawArrows = maxAbsValue > 0 && maxGlyphLength > 0 && arrowSize > 0;
             //
             double tolerance = drawArrows ? maxAbsValue * 1E-10 : 0;
@@ -2422,11 +2570,12 @@ namespace vtkControl
             for (int i = 0; i < data.Geometry.Nodes.Values.Length; i++)
             {
                 float scalarValue = data.Geometry.Nodes.Values[i];
-                double[] direction = data.Geometry.Nodes.Normals[i];
+                ReadOnlySpan<double> direction = data.PlotVectors != null ? data.PlotVectors.AsSpan(3 * i, 3)
+                                                                       : data.Geometry.Nodes.Normals[i];
                 bool validScalar = !float.IsNaN(scalarValue) && !float.IsInfinity(scalarValue);
                 if (validScalar) numNodalPoints++;
                 if (drawArrows && validScalar &&
-                    Math.Abs(scalarValue) > tolerance && direction != null && direction.Length == 3)
+                    Math.Abs(scalarValue) > tolerance && direction.Length == 3)
                 {
                     double directionLength = Math.Sqrt(direction[0] * direction[0] +
                                                        direction[1] * direction[1] +
@@ -2445,8 +2594,7 @@ namespace vtkControl
             int numArrows = numArrowsPerGlyph * numGlyphs;
             int numArrowPoints = _numPointsPerLineArrow * numArrows;
             int numPoints = numArrowPoints + numNodalPoints;
-            float[] coordinates = new float[3 * numPoints];
-            float[] values = new float[numPoints];
+            GetPlotBuffers(numPoints, out float[] coordinates, out float[] values);
             //
             double headLength = 0.125 * arrowSize;
             double headHalfWidth = 0.03 * arrowSize;
@@ -2454,9 +2602,10 @@ namespace vtkControl
             for (int i = 0; i < data.Geometry.Nodes.Values.Length; i++)
             {
                 float scalarValue = data.Geometry.Nodes.Values[i];
-                double[] direction = data.Geometry.Nodes.Normals[i];
+                ReadOnlySpan<double> direction = data.PlotVectors != null ? data.PlotVectors.AsSpan(3 * i, 3)
+                                                                       : data.Geometry.Nodes.Normals[i];
                 if (!drawArrows || float.IsNaN(scalarValue) || float.IsInfinity(scalarValue) ||
-                    Math.Abs(scalarValue) <= tolerance || direction == null || direction.Length != 3) continue;
+                    Math.Abs(scalarValue) <= tolerance || direction.Length != 3) continue;
                 //
                 double directionLength = Math.Sqrt(direction[0] * direction[0] +
                                                    direction[1] * direction[1] +
@@ -2468,7 +2617,8 @@ namespace vtkControl
                 double uy = direction[1] / directionLength;
                 double uz = direction[2] / directionLength;
                 double halfShaftLength = 0.5 * maxGlyphLength * Math.Abs(scalarValue) / maxAbsValue;
-                double[] origin = data.Geometry.Nodes.Coor[i];
+                ReadOnlySpan<double> origin = data.PlotCoordinates != null ? data.PlotCoordinates.AsSpan(3 * i, 3)
+                                                                        : data.Geometry.Nodes.Coor[i];
                 //
                 if (scalarValue > 0)
                 {
@@ -2508,6 +2658,7 @@ namespace vtkControl
             }
             // Draw a scalar-colored point at every retained nodal position, including zero values
             AddNodalPoints(data, coordinates, values, numArrowPoints);
+            RememberPlot(data, values, numArrows, numNodalPoints, true, maxAbsValue, maxGlyphLength, arrowSize);
             AddPlotActor(data, coordinates, values, numArrows, numNodalPoints);
         }
         private static void AddNodalPoints(vtkMaxActorData data, float[] coordinates, float[] values, int firstPointId)
@@ -2517,7 +2668,8 @@ namespace vtkControl
             {
                 float scalarValue = data.Geometry.Nodes.Values[i];
                 if (float.IsNaN(scalarValue) || float.IsInfinity(scalarValue)) continue;
-                double[] origin = data.Geometry.Nodes.Coor[i];
+                ReadOnlySpan<double> origin = data.PlotCoordinates != null ? data.PlotCoordinates.AsSpan(3 * i, 3)
+                                                                        : data.Geometry.Nodes.Coor[i];
                 int coordinateId = 3 * nodalPointId;
                 coordinates[coordinateId] = (float)origin[0];
                 coordinates[coordinateId + 1] = (float)origin[1];
@@ -2537,7 +2689,7 @@ namespace vtkControl
                 actor.MaxNode = new vtkMaxExtreemeNode(extremes.Ids[1], extremes.Coor[1], extremes.Values[1]);
             }
             AddActorGeometry(actor, data.Layer);
-            AddNativeGlyphActor(actor, data, coordinates, values, numArrows, _numPointsPerLineArrow, numNodalPoints);
+            AddNativeGlyphActor(actor, data, coordinates, values, numArrows, numNodalPoints);
         }
         public bool AddAnimatedVectorFieldActor(vtkMaxActorData data, double maxMagnitude, double maxArrowLength, double arrowSize)
         {
@@ -2572,7 +2724,7 @@ namespace vtkControl
             //
             vtkMaxActor actor = new vtkMaxActor(data, glyphFrames[0].Coor.Length);
             AddNativeGlyphActor(actor, data, GetFloatCoordinates(glyphFrames[0]), glyphFrames[0].Values,
-                                numArrowsPerNode * numSourceNodes, _numPointsPerLineArrow, numSourceNodes);
+                                numArrowsPerNode * numSourceNodes, numSourceNodes);
             //
             return InitializeAndAddAnimatedActor(actor, data, false);
         }
@@ -2858,8 +3010,6 @@ namespace vtkControl
         {
             UpdateNativeScalarFormatting();
             vtkMaxActor actor;
-            // Legend
-            SetScalarBarWidgetVisibility(false);
             //
             vtkMaxTextWithArrowWidget minValueWidget;
             vtkMaxTextWithArrowWidget maxValueWidget;
@@ -2868,9 +3018,6 @@ namespace vtkControl
             //
             if (minValueWidget != null && minValueWidget.GetVisibility() == 0) minValueWidget = null;
             if (maxValueWidget != null && maxValueWidget.GetVisibility() == 0) maxValueWidget = null;
-            //
-            if (minValueWidget != null) minValueWidget.VisibilityOff();
-            if (maxValueWidget != null) maxValueWidget.VisibilityOff();
             //
             vtkMaxExtreemeNode minNode = null;
             vtkMaxExtreemeNode maxNode = null;
@@ -2909,11 +3056,12 @@ namespace vtkControl
             bool showMinMaxWidgets = minNode != null && maxNode != null;
             if (!showMinMaxWidgets)
             {
-                if (!_keepScalarBarVisible)
-                    return;
-                else if (fallbackMinNode == null || fallbackMaxNode == null)
+                if (minValueWidget != null) minValueWidget.VisibilityOff();
+                if (maxValueWidget != null) maxValueWidget.VisibilityOff();
+                //
+                if (!_keepScalarBarVisible || fallbackMinNode == null || fallbackMaxNode == null)
                 {
-                    SetScalarBarWidgetVisibility(true);
+                    SetScalarBarWidgetVisibility(_keepScalarBarVisible);
                     return;
                 }
                 //
@@ -3196,6 +3344,16 @@ namespace vtkControl
             }
             nextFrameNumber = weight > 0 ? frameNumber + 1 : frameNumber;
         }
+        private void RefreshAnimationCopies(vtkMaxActor actor)
+        {
+            foreach (vtkMaxActor copy in actor.Copies)
+            {
+                copy.RefreshAnimationCopy(actor);
+                if (copy.HasTransformedResultField && _nativeActors.Contains(copy))
+                    RunNative("UpdateAnimationCopy", () => SetNativeCopyResultValues(copy));
+                RefreshAnimationCopies(copy);
+            }
+        }
         public void SetAnimationFrame(double framePosition, bool scalarRangeFromAllFrames)
         {
             GetAnimationFrames(framePosition, out int frameNumber, out int nextFrameNumber, out float weight);
@@ -3217,31 +3375,33 @@ namespace vtkControl
                 _statusBlockWidget.AnimationType = _animationFrameData.AnimationType;
             }
             //
-            bool applySectionView = false;
-            SectionViewData sectionViewData = null;
-            if (_sectionViewData.Active)
-            {
-                sectionViewData = _sectionViewData.DeepCopy();
-                applySectionView = true;
-                RemoveSectionView();
-            }
-            //
-            bool applyTransforms = _transforms.Count > 0;
-            if (applyTransforms) RemoveTransformedActors();
-            //
+            // Keep the transforms and clipping plane. The section cut is refreshed after updating frame data.
             foreach (vtkMaxActor actor in _animationActors.Values)
                 actor.SetAnimationFrame(frameNumber, nextFrameNumber, weight);
-            RunNative("SetAnimationFrame", () => _nativeMirror.SetAnimationFrame(frameNumber, nextFrameNumber, weight));
-            _currentAnimationFrameNumber = frameNumber;
-            _currentAnimationNextFrameNumber = nextFrameNumber;
-            _currentAnimationFrameWeight = weight;
-            //
-            if (applyTransforms) ApplyTransforms();
-            //
-            if (applySectionView) CreateSectionView(sectionViewData.Point, sectionViewData.Normal,
-                                                   sectionViewData.LightenColors, sectionViewData.SectionColor,
-                                                   sectionViewData.ElementWise, sectionViewData.Hatch,
-                                                   sectionViewData.HatchSpacing);
+            bool section = _sectionViewData.Active;
+            if (section) SuspendCameraAdjustment();
+            try
+            {
+                RunNative("SetAnimationFrame", () =>
+                {
+                    foreach (vtkMaxActor actor in _animationActors.Values)
+                        actor.PrepareNativeFrames(_nativeMirror, frameNumber, nextFrameNumber, weight);
+                    _nativeMirror.SetAnimationFrame(frameNumber, nextFrameNumber, weight);
+                });
+                _currentAnimationFrameNumber = frameNumber;
+                _currentAnimationNextFrameNumber = nextFrameNumber;
+                _currentAnimationFrameWeight = weight;
+                //
+                if (_transforms.Count > 0)
+                {
+                    foreach (vtkMaxActor actor in _animationActors.Values) RefreshAnimationCopies(actor);
+                }
+                if (section) CreateNativeSectionView(_sectionViewData.Point, _sectionViewData.Normal);
+            }
+            finally
+            {
+                if (section) ResumeCameraAdjustment();
+            }
             //
             UpdateScalarFormatting();
             //
@@ -3326,16 +3486,36 @@ namespace vtkControl
         #region Clear ##############################################################################################################
         public void Clear()
         {
+            _plotPoints = null;
+            _plotScalars = null;
+            _plotPrepared = false;
+            _plotOrigins = null;
+            _plotDirections = null;
+            _plotValues = null;
+            ClearScene(false);
+        }
+        private void ClearScene(bool keepResultParts)
+        {
             if (_sectionViewData.Active) RemoveSectionView();
             _transforms.Clear();
             //
-            _actors.Clear();
-            if (_nativeMirror != null)
+            if (keepResultParts)
             {
-                _nativeMirror.ClearActors();
-                _nativeMirrorNames.Clear();
+                foreach (string name in _actors.Keys.ToArray())
+                    if (!_actors[name].IsAPart) _actors.Remove(name);
+            }
+            else
+            {
+                _actors.Clear();
+                _nativeVolumeGrids = null;
+                if (_nativeMirror != null)
+                {
+                    _nativeMirror.ClearActors();
+                    _nativeMirrorNames.Clear();
+                }
             }
             _animationActors.Clear();
+            _sectionBuffer = null;
             _animationNodeActors.Clear();
             _currentAnimationFrameNumber = -1;
             _currentAnimationNextFrameNumber = -1;
@@ -3351,10 +3531,22 @@ namespace vtkControl
             // Widgets
             HideAllArrowWidgets();
             //
-            ClearSelection();
-            ClearOverlay();
-            RemoveSectionView();
-            ClearNative(VtkNativeClear.All);
+            if (keepResultParts)
+            {
+                // The native result clear already clears both transient layers and restores part colors.
+                ClearCurrentMouseSelection(false);
+                _selectedActors.Clear();
+                ShowActorsHiddenUnderHighlight();
+                ClearOverlayData();
+                ClearNative(VtkNativeClear.ButKeepResultParts);
+            }
+            else
+            {
+                ClearSelection();
+                ClearOverlay();
+                RemoveSectionView();
+                ClearNative(VtkNativeClear.All);
+            }
         }
         public void ClearButKeepParts()
         {
@@ -3457,12 +3649,16 @@ namespace vtkControl
             if (_probeWidget != null && _probeWidget.GetVisibility() == 1) _probeWidget.VisibilityOff();
             if (render) RenderScene();
         }
-        public void ClearOverlay()
+        private void ClearOverlayData()
         {
             _maxSymbolSize = 0;
             _overlayActors.Clear();
             _measurementArrowPointCounts.Clear();
             _measurementArrowSymbolSizes.Clear();
+        }
+        public void ClearOverlay()
+        {
+            ClearOverlayData();
             ClearNative(VtkNativeClear.Overlay);
             //
             RenderScene();
@@ -4460,6 +4656,11 @@ namespace vtkControl
         // section view a part selection resolves the cut to its part, a node or element selection to the cut cells
         private string NativeMirrorPickPoint(int x, int y, out double[] point, out double[] direction)
         {
+            return NativeMirrorPickPoint(x, y, out point, out direction, out _);
+        }
+        private string NativeMirrorPickPoint(int x, int y, out double[] point, out double[] direction, out int cellId,
+                                             int[] face = null)
+        {
             string[] selectable = _selectableActorsFilter == null ? null : _selectableActorsFilter.ToArray();
             string partName;
             bool partSelection = _selectBy == vtkSelectBy.Default || _selectBy == vtkSelectBy.Part ||
@@ -4467,28 +4668,21 @@ namespace vtkControl
             _nativeMirror.SetSectionViewPickMode(partSelection, _selectBy == vtkSelectBy.Node ||
                                                                 _selectBy == vtkSelectBy.Element);
             _nativeMirror.PickPoint(x, y, _selectionDistance, _renderingOn && _userPick, selectable, out point,
-                                    out direction, out partName, out _);
+                                    out direction, out partName, out cellId, face);
             return partName;
         }
         // The parts an area pick reports: the picked parts that have a volume grid, each once
         private string[] NativeMirrorPickArea(int x1, int y1, int x2, int y2, out double[][] planeParameters)
         {
             string[] pickedNames = _nativeMirror.PickArea(x1, y1, x2, y2, out planeParameters);
-            List<string> selectedActorNames = new List<string>();
-            HashSet<int> selectedPointGlobalIds = new HashSet<int>();
-            HashSet<int> selectedCellGlobalIds = new HashSet<int>();
+            List<string> selectedActorNames = new List<string>(pickedNames.Length);
             foreach (string pickedName in pickedNames)
             {
-                vtkMaxActor maxActor;
-                if (!_actors.TryGetValue(pickedName, out maxActor) || !maxActor.VolumeGridAvailable ||
+                if (!_actors.TryGetValue(pickedName, out vtkMaxActor actor) || !actor.VolumeGridAvailable ||
                     selectedActorNames.Contains(pickedName)) continue;
-                if (new CaeMesh.BoundingBox(_nativeMirror.GetPartBounds(pickedName))
-                    .TestBoundsAgainstFrustum(planeParameters) == FrustumBoxResultEnum.Inside &&
-                    TryAddWholePart(maxActor, selectedPointGlobalIds, selectedCellGlobalIds))
-                {
+                // The caller only needs names here. Never collect every node or element just to discard the sets.
+                if ((actor.PartNodeIds != null && actor.PartElementIds != null) || SendNativeVolumeGrid(pickedName, actor) != null)
                     selectedActorNames.Add(pickedName);
-                }
-                else if (SendNativeVolumeGrid(pickedName, maxActor) != null) selectedActorNames.Add(pickedName);
             }
             return selectedActorNames.ToArray();
         }
@@ -4640,6 +4834,12 @@ namespace vtkControl
         }
 
         // Render
+        // Paints at once instead of when the message loop is idle, so a view just shown is not seen before it is drawn
+        public void PaintView()
+        {
+            _nativeHost.Invalidate();
+            _nativeHost.Update();
+        }
         private void RenderScene()
         {
             if (_renderingOn)

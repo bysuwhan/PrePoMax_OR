@@ -9,12 +9,17 @@
 
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
 #include <vtkCellType.h>
 #include <vtkDataSetMapper.h>
 #include <vtkExtractEdges.h>
 #include <vtkIdList.h>
 #include <vtkNew.h>
 #include <vtkPlaneCollection.h>
+#include <vtkPointData.h>
+#include <vtkIdTypeArray.h>
+#include <vtkIntArray.h>
+#include <vtkFieldData.h>
 #include <vtkPointSet.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
@@ -24,6 +29,7 @@
 #include <vtkUnstructuredGridGeometryFilter.h>
 
 #include <algorithm>
+#include <cstring>
 #include <vector>
 
 namespace vtkn
@@ -290,9 +296,199 @@ namespace vtkn
         Highlights.push_back({ joints, MouseHighlightHaloRenderer.GetPointer(), true });
     }
 
+    // A different query may have run since the pick. Validate the entire ordered label list before reuse.
+    static const int* PreviewIndices(vtkUnstructuredGrid* grid, const char* key, const vtkIdType* labels,
+                                     const int32_t* ids, int count)
+    {
+        auto indices = vtkIntArray::SafeDownCast(grid->GetFieldData()->GetArray(key));
+        if (!indices || indices->GetNumberOfValues() != count) return nullptr;
+        const int* local = indices->GetPointer(0);
+        for (int i = 0; i < count; ++i)
+            if (labels[local[i]] != ids[i]) return nullptr;
+        return local;
+    }
+
+    // A partial element box previews only cells with every node inside. The two label lists are in
+    // volume grid order. Compact points in first-use order just as GetSetNodesAndCells does.
+    bool View::HighlightGridElements(const std::string& name, const int32_t* nodes, int nodeCount, const int32_t* cells,
+                                     int cellCount, const vtkn_highlight_style& style)
+    {
+        auto found = VolumeGrids.find(name);
+        if (found == VolumeGrids.end()) return false;
+        vtkUnstructuredGrid* source = found->second;
+        if (nodeCount == 0 || cellCount == 0) return true;
+        auto labels = vtkIdTypeArray::SafeDownCast(source->GetPointData()->GetGlobalIds())->GetPointer(0);
+        auto elements = vtkIdTypeArray::SafeDownCast(source->GetCellData()->GetGlobalIds())->GetPointer(0);
+        // Grid indices arrive in increasing order. Allocate compact slots only for touched pages.
+        const vtkIdType pageSize = 64;
+        vtkIdType total = source->GetNumberOfPoints();
+        bool sparse = nodeCount < total / 8;
+        std::vector<int> pages(sparse ? (total + pageSize - 1) / pageSize : 0, -1);
+        std::vector<int> local(sparse ? 0 : total, -1);
+        auto slot = [&](vtkIdType index)
+        {
+            if (!sparse) return index;
+            int start = pages[index / pageSize];
+            return start < 0 ? vtkIdType(-1) : start + index % pageSize;
+        };
+        int next = 0;
+        auto selectedNodes = PreviewIndices(source, "PreviewNodes", labels, nodes, nodeCount);
+        for (vtkIdType i = 0; i < source->GetNumberOfPoints() && next < nodeCount; ++i)
+        {
+            if (selectedNodes) i = selectedNodes[next];
+            if (labels[i] != nodes[next]) continue;
+            if (sparse && pages[i / pageSize] < 0)
+            {
+                pages[i / pageSize] = static_cast<int>(local.size());
+                local.resize(local.size() + pageSize, -1);
+            }
+            local[slot(i)] = -2;
+            ++next;
+        }
+        if (next != nodeCount) return false;
+        vtkNew<vtkPoints> points;
+        points->Allocate(nodeCount);
+        vtkNew<vtkUnstructuredGrid> grid;
+        grid->Allocate(cellCount);
+        grid->SetPoints(points);
+        bool volume = false;
+        next = 0;
+        auto selectedCells = PreviewIndices(source, "PreviewCells", elements, cells, cellCount);
+        for (vtkIdType i = 0; i < source->GetNumberOfCells() && next < cellCount; ++i)
+        {
+            if (selectedCells) i = selectedCells[next];
+            if (elements[i] != cells[next]) continue;
+            ++next;
+            vtkIdType count;
+            const vtkIdType* indices;
+            source->GetCellPoints(i, count, indices);
+            vtkIdType compact[27];
+            if (count > 27) return false;
+            vtkIdType j = 0;
+            while (j < count)
+            {
+                vtkIdType position = slot(indices[j]);
+                if (position < 0 || local[position] == -1) break;
+                ++j;
+            }
+            if (j != count) continue;
+            for (j = 0; j < count; ++j)
+            {
+                int& index = local[slot(indices[j])];
+                if (index == -2) index = static_cast<int>(points->InsertNextPoint(source->GetPoint(indices[j])));
+                compact[j] = index;
+            }
+            int type = source->GetCellType(i);
+            volume |= IsVolumeCell(type);
+            grid->InsertNextCell(type, count, compact);
+        }
+        if (next != cellCount) return false;
+        if (grid->GetNumberOfCells() == 0) return true;
+        if (volume)
+        {
+            vtkNew<vtkUnstructuredGridGeometryFilter> filter;
+            filter->SetInputData(grid);
+            filter->Update();
+            AddHighlightActor(CreateActor(filter->GetOutput()), style);
+        }
+        else AddHighlightActor(CreateActor(grid), style);
+        UpdateMouseHighlightLayersDraw();
+        return true;
+    }
+
+    bool View::HighlightGridNodes(const std::string& name, const int32_t* ids, int count, const vtkn_highlight_style& style)
+    {
+        auto found = VolumeGrids.find(name);
+        if (found == VolumeGrids.end()) return false;
+        vtkUnstructuredGrid* source = found->second;
+        if (count > source->GetNumberOfPoints()) return false;
+        auto labels = vtkIdTypeArray::SafeDownCast(source->GetPointData()->GetGlobalIds())->GetPointer(0);
+        bool reusable = style.current && style.points && !style.on_geometry && count <= 16384;
+        bool reuse = reusable && HoverPoint && HoverPoint->GetNumberOfPoints() == count &&
+                     !HoverPointActors.empty() && !MouseHighlightRenderer->HasViewProp(HoverPointActors.front().Actor) &&
+                     std::memcmp(&HoverPointStyle, &style, sizeof(style)) == 0;
+        vtkSmartPointer<vtkPoints> points = reuse ? HoverPoint : vtkSmartPointer<vtkPoints>::New();
+        points->SetNumberOfPoints(count);
+        vtkIdType next = 0;
+        auto selectedNodes = PreviewIndices(source, "PreviewNodes", labels, ids, count);
+        for (vtkIdType i = 0; i < source->GetNumberOfPoints() && next < count; ++i)
+        {
+            if (selectedNodes) i = selectedNodes[next];
+            if (labels[i] == ids[next]) points->SetPoint(next++, source->GetPoint(i));
+        }
+        if (next != count) return false;
+        if (reuse)
+        {
+            points->Modified();
+            for (const auto& entry : HoverPointActors)
+            {
+                entry.Renderer->AddActor(entry.Actor);
+                Highlights.push_back(entry);
+            }
+            UpdateMouseHighlightLayersDraw();
+            return true;
+        }
+        vtkNew<vtkUnstructuredGrid> grid;
+        grid->SetPoints(points);
+        grid->Allocate(count);
+        for (vtkIdType i = 0; i < count; ++i) grid->InsertNextCell(VTK_VERTEX, 1, &i);
+        size_t first = Highlights.size();
+        AddHighlightActor(CreateActor(grid), style);
+        if (reusable)
+        {
+            HoverPoint = points;
+            HoverPointStyle = style;
+            HoverPointActors.assign(Highlights.begin() + first, Highlights.end());
+        }
+        UpdateMouseHighlightLayersDraw();
+        return true;
+    }
+
     void View::AddHighlight(const vtkn_mesh& mesh, const vtkn_highlight_style& style)
     {
         CheckMesh(mesh, "highlight");
+        // Retain one element or outline. Its topology and style must match and its actors must be idle.
+        bool single = style.current && !style.points && !style.element_edges && !style.on_geometry &&
+                      mesh.cell_count == 1 && mesh.point_count <= 8 && IsVolumeCell(mesh.cell_types[0]) &&
+                      mesh.cells_length == mesh.point_count + 1;
+        bool outline = style.current && !style.points && !style.element_edges && !style.on_geometry &&
+                       mesh.cell_count > 0 && mesh.cell_count <= 4096 && mesh.point_count <= 8192 &&
+                       (mesh.cell_types[0] == VTK_LINE || mesh.cell_types[0] == VTK_QUADRATIC_EDGE) &&
+                       std::all_of(mesh.cell_types, mesh.cell_types + mesh.cell_count,
+                                   [&](int type) { return type == mesh.cell_types[0]; });
+        if ((single || outline) && HoverCellPoints && HoverCellPoints->GetNumberOfPoints() == mesh.point_count &&
+            HoverCellType == mesh.cell_types[0] &&
+            HoverConnectivity.size() == static_cast<size_t>(mesh.cells_length + mesh.point_count) &&
+            std::equal(mesh.cells, mesh.cells + mesh.cells_length, HoverConnectivity.begin()) &&
+            std::memcmp(&HoverCellStyle, &style, sizeof(style)) == 0 &&
+            !HoverCellActors.empty() && !HoverCellActors.front().Renderer->HasViewProp(HoverCellActors.front().Actor))
+        {
+            for (int i = 0; i < mesh.point_count; ++i)
+                HoverCellPoints->SetPoint(i, mesh.coordinates + 3 * HoverConnectivity[mesh.cells_length + i]);
+            HoverCellPoints->Modified();
+            for (const auto& entry : HoverCellActors)
+            {
+                entry.Renderer->AddActor(entry.Actor);
+                Highlights.push_back(entry);
+            }
+            UpdateMouseHighlightLayersDraw();
+            return;
+        }
+        bool marker = style.current && style.points && !style.on_geometry && mesh.point_count == 1;
+        if (marker && HoverPoint && HoverPoint->GetNumberOfPoints() == 1 && !HoverPointActors.empty() &&
+            !MouseHighlightRenderer->HasViewProp(HoverPointActors.front().Actor) &&
+            std::memcmp(&HoverPointStyle, &style, sizeof(style)) == 0)
+        {
+            HoverPoint->SetPoint(0, mesh.coordinates);
+            HoverPoint->Modified();
+            for (const auto& entry : HoverPointActors)
+            {
+                entry.Renderer->AddActor(entry.Actor);
+                Highlights.push_back(entry);
+            }
+            UpdateMouseHighlightLayersDraw();
+            return;
+        }
         vtkNew<vtkPoints> points;
         points->SetNumberOfPoints(mesh.point_count);
         for (int i = 0; i < mesh.point_count; i++) points->SetPoint(i, mesh.coordinates + 3 * i);
@@ -324,11 +520,45 @@ namespace vtkn
         {
             vtkNew<vtkUnstructuredGridGeometryFilter> filter;
             filter->SetInputData(grid);
+            if (single)
+            {
+                filter->PassThroughPointIdsOn();
+            }
             filter->Update();
             surface = filter->GetOutput();
         }
         vtkSmartPointer<vtkActor> actor = CreateActor(surface);
+        size_t first = Highlights.size();
         AddHighlightActor(actor, style);
+        if (outline)
+        {
+            HoverConnectivity.assign(mesh.cells, mesh.cells + mesh.cells_length);
+            for (int i = 0; i < mesh.point_count; ++i) HoverConnectivity.push_back(i);
+            HoverCellPoints = points;
+            HoverCellType = mesh.cell_types[0];
+            HoverCellStyle = style;
+            HoverCellActors.assign(Highlights.begin() + first, Highlights.end());
+        }
+        else if (single && surface->GetNumberOfPoints() == mesh.point_count)
+        {
+            auto original = surface->GetPointData()->GetArray("vtkOriginalPointIds");
+            if (original && original->GetNumberOfTuples() == mesh.point_count)
+            {
+                HoverConnectivity.assign(mesh.cells, mesh.cells + mesh.cells_length);
+                for (int i = 0; i < mesh.point_count; ++i)
+                    HoverConnectivity.push_back(static_cast<int>(original->GetTuple1(i)));
+                HoverCellPoints = vtkPointSet::SafeDownCast(surface)->GetPoints();
+                HoverCellType = mesh.cell_types[0];
+                HoverCellStyle = style;
+                HoverCellActors.assign(Highlights.begin() + first, Highlights.end());
+            }
+        }
+        if (marker)
+        {
+            HoverPoint = points;
+            HoverPointStyle = style;
+            HoverPointActors.assign(Highlights.begin() + first, Highlights.end());
+        }
         // The element edges keep the look of the part's element edges and are drawn on the same layer
         if (style.element_edges && !style.points)
         {

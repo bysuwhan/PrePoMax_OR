@@ -24,6 +24,8 @@ namespace CaeGlobals
         private static readonly object _lock = new object();
         private static readonly List<UnitSystemInForce> _openScopes = new List<UnitSystemInForce>();
         private static UnitSystem _defaultUnitSystem;
+        private static UnitSystem _appliedSystem;
+        private static UnitSystemType _appliedType;
         private readonly Func<UnitSystem> _getUnitSystem;
 
 
@@ -51,16 +53,16 @@ namespace CaeGlobals
         }
         private static void WriteUnitsInForce()
         {
-            for (int i = _openScopes.Count - 1; i >= 0; i--)
-            {
-                UnitSystem unitSystem = _openScopes[i]._getUnitSystem();
-                if (unitSystem != null)
-                {
-                    unitSystem.WriteConverterUnits();
-                    return;
-                }
-            }
-            if (_defaultUnitSystem != null) _defaultUnitSystem.WriteConverterUnits();
+            UnitSystem current = null;
+            for (int i = _openScopes.Count - 1; i >= 0 && current == null; i--) current = _openScopes[i]._getUnitSystem();
+            if (current == null) current = _defaultUnitSystem;
+            if (current == null) return;
+            // Resolve every scope again, even on a hit. Deserialization can change the type on the same instance.
+            if (current.UnitSystemType == _appliedType && current.HasSameConverterUnits(_appliedSystem)) return;
+            _appliedSystem = null;
+            current.WriteConverterUnits();
+            _appliedType = current.UnitSystemType;
+            _appliedSystem = current;
         }
 
 
@@ -69,7 +71,10 @@ namespace CaeGlobals
         {
             lock (_lock)
             {
-                if (_openScopes.Remove(this)) WriteUnitsInForce();
+                int last = _openScopes.Count - 1;
+                if (last >= 0 && ReferenceEquals(_openScopes[last], this)) _openScopes.RemoveAt(last);
+                else if (!_openScopes.Remove(this)) return;
+                WriteUnitsInForce();
             }
         }
     }

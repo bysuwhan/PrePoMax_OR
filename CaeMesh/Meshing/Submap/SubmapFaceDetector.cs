@@ -36,6 +36,12 @@ namespace CaeMesh
     /// alternatives, which are judged by their grids. An edge assigned a turn turns in its middle, one assigned two
     /// turns at a quarter and three quarters of its length (SubmapFace). A face classified this way needs no corner and
     /// no six edges: a rounded rectangle, a five-sided house and a slot-shaped plate are submapped.
+    /// The fewest steps take a profile with a rounded bend, an L with a fillet on both sides of its bend, for a straight
+    /// strip, whose shorter wall then carries as many elements as the longer one. Every edge turning to the multiple of 90°
+    /// nearest its own turn (GetNearestEdgeTurns) turns the lattice at both fillets instead, and that face is taken when
+    /// the corners of its grid are better in the mean by MinTurnedQualityGain: a strip bent about one centre stays one, and
+    /// so does one whose fillet inside the bend is longer than MaxTurnedBendLength of its thickness, which on the few
+    /// elements across it leaves the corner no room.
     /// A face that is a height field over the plane of its boundary loop is judged by the grid SubmapMapping lays over
     /// it in that plane, with counts in proportion to the lengths of its edges, and is left free when that grid folds
     /// or is poor; the meshers judge the grid of the counts they give it again. The corner of the one quad at every
@@ -105,12 +111,18 @@ namespace CaeMesh
         // Grids of qualities within this of each other are taken as equally good, and the first is kept: the same
         // shape elsewhere differs in the last digits
         private const double QualityTieTolerance = 1E-6;
+        // How much better the corners of the grid that turns at every rounded corner must be in the mean than those of the
+        // grid that turns the least
+        private const double MinTurnedQualityGain = 0.02;
+        // The longest fillet inside a bend the grid turns at, in thicknesses of the profile there; a strip bent about one
+        // centre with an inner radius of its own thickness has pi / 2
+        private const double MaxTurnedBendLength = 1.5;
         private const int MaxNumOfAlternatives = 6;
         private const int MaxDeficit = 4;
         private const int NumOfOutlineDivisions = 64;
         private const int NumOfOutlineRefinements = 3;
         /// <summary>
-        /// The most cells the lattice of a face with holes is refined to when its holes find no place.
+        /// The trial grid budget for a single loop or a face with holes. Final mesh counts are independent.
         /// </summary>
         private const long MaxNumOfTrialCells = 1000;
         // A plate with several holes needs enough intervals to separate the windows and their surrounding
@@ -132,6 +144,11 @@ namespace CaeMesh
         /// its smallest elements there.
         /// </summary>
         public const double MaxSearchedSizeRatio = 2;
+        /// <summary>
+        /// The same for a face laid with two rows along an arc its lattice turns on (SubmapFace.GetArcStrips): the trial
+        /// grid turns on the arc itself and has its smallest elements there, which the rows even out.
+        /// </summary>
+        public const double MaxStripSizeRatio = 2.5;
         /// <summary>
         /// The mean scaled Jacobian of the quad corners of the grid of a face whose turns are found by search.
         /// </summary>
@@ -220,6 +237,30 @@ namespace CaeMesh
                 SubmapFace submapFace = DetectFaceByTurnSearch(mesh, vis, faceId, edgeIdVertexIds,
                                                                MinSearchedGridQuality);
                 if (submapFace != null) submapFaces.Add(submapFace);
+            }
+            return submapFaces.ToArray();
+        }
+        /// <summary>
+        /// Of the given faces of the part, which neither a grid nor patches were found for, those the angles tell a grid
+        /// for that turns on an arc two rows follow (SubmapFace.GetArcStrips) and whose sizes are within
+        /// MaxStripSizeRatio, which DetectFace left out by MaxSearchedSizeRatio.
+        /// </summary>
+        public static SubmapFace[] DetectByArcStrips(FeMesh mesh, BasePart part, IEnumerable<int> faceIds,
+                                                     double transfiniteAngleDeg)
+        {
+            VisualizationData vis = part.Visualization;
+            if (vis == null || vis.FaceCount == 0 || vis.FaceEdgeIds == null || vis.CellIdsByFace == null)
+                return new SubmapFace[0];
+            //
+            Dictionary<int, int[]> edgeIdVertexIds = new Dictionary<int, int[]>();
+            List<SubmapFace> submapFaces = new List<SubmapFace>();
+            foreach (var faceId in faceIds)
+            {
+                SubmapFace submapFace = DetectFaceByAngles(mesh, vis, faceId, transfiniteAngleDeg, edgeIdVertexIds, true);
+                if (submapFace == null || submapFace.GetArcStrips().Count == 0) continue;
+                if (!IsGridEven(mesh, vis, submapFace, MaxStripSizeRatio)) continue;
+                submapFace.NeedsArcStrips = true;
+                submapFaces.Add(submapFace);
             }
             return submapFaces.ToArray();
         }
@@ -336,16 +377,17 @@ namespace CaeMesh
         }
         /// <summary>
         /// Whether the trial grid of the face is as even as one with the turns found by search must be: its corners
-        /// of MinSearchedMeanQuality in the mean and its largest elements no more than MaxSearchedSizeRatio times as
-        /// long as its smallest. A face whose grid is not judged is.
+        /// of MinSearchedMeanQuality in the mean and its largest elements no more than maxSizeRatio times as long as
+        /// its smallest. A face whose grid is not judged is.
         /// </summary>
-        private static bool IsGridEven(FeMesh mesh, VisualizationData vis, SubmapFace face)
+        private static bool IsGridEven(FeMesh mesh, VisualizationData vis, SubmapFace face,
+                                       double maxSizeRatio = MaxSearchedSizeRatio)
         {
             double sizeRatio;
             double meanQuality;
             double quality = GetGridQuality(mesh, vis, face, out sizeRatio, out meanQuality);
             if (double.IsNaN(quality)) return true;
-            return meanQuality >= MinSearchedMeanQuality && sizeRatio <= MaxSearchedSizeRatio * MaxSearchedSizeRatio;
+            return meanQuality >= MinSearchedMeanQuality && sizeRatio <= maxSizeRatio * maxSizeRatio;
         }
         private static SubmapFace DetectFaceByAngles(FeMesh mesh, VisualizationData vis, int faceId,
                                                      double transfiniteAngleDeg, Dictionary<int, int[]> edgeIdVertexIds,
@@ -548,7 +590,18 @@ namespace CaeMesh
             double[] edgeTurnsDeg = GetEdgeTurnsDeg(mesh, vis, faceId, loopVertexIds, loopEdgeIds);
             if (edgeTurnsDeg == null) return null;
             List<int[]> alternatives = GetChangedAssignments(anglesDeg, edgeTurnsDeg, vertexTurns, deficit);
-            if (alternatives == null) return null;
+            SubmapFace turned = null;
+            double turnedMeanQuality = 0;
+            int[] nearestEdgeTurns = GetNearestEdgeTurns(mesh, vis, loopVertexIds, loopEdgeIds, edgeTurnsDeg, vertexTurns);
+            if (nearestEdgeTurns != null && (alternatives == null || !alternatives.Any(changed =>
+                Enumerable.Range(0, n).All(k => changed[2 * k] == vertexTurns[k] && changed[2 * k + 1] == nearestEdgeTurns[k]))))
+            {
+                double turnedQuality;
+                turned = GetBestStartFace(mesh, vis, faceId, loopVertexIds, loopEdgeIds, anglesDeg, vertexTurns,
+                                          nearestEdgeTurns, anyLoopStart, out turnedQuality);
+                if (turnedQuality >= MinScaledJacobian) GetGridQuality(mesh, vis, turned, out _, out turnedMeanQuality);
+            }
+            if (alternatives == null) return turnedMeanQuality >= MinSearchedMeanQuality ? turned : null;
             //
             SubmapFace best = null;
             double bestQuality = double.NegativeInfinity;
@@ -578,8 +631,49 @@ namespace CaeMesh
                     bestQuality = quality;
                 }
             }
-            if (best != null && bestQuality >= MinScaledJacobian) return best;
-            return firstNotJudged;
+            if (best != null && bestQuality >= MinScaledJacobian)
+            {
+                double meanQuality;
+                GetGridQuality(mesh, vis, best, out _, out meanQuality);
+                return turnedMeanQuality > meanQuality + MinTurnedQualityGain ? turned : best;
+            }
+            return firstNotJudged ?? (turnedMeanQuality >= MinSearchedMeanQuality ? turned : null);
+        }
+        /// <summary>
+        /// The turns of the edges of an outer loop each to the multiple of 90° nearest its own turn, for vertices that turn
+        /// as their angles tell; null when no edge turns so, the turns do not add up to 4 or a bend is too long for its
+        /// thickness (MaxTurnedBendLength). The fewest steps (GetChangedAssignments) take a profile with a rounded bend
+        /// for a straight strip, whose shorter side has to carry as many elements as the longer one; here the bend turns
+        /// at the fillets of both its sides.
+        /// </summary>
+        private static int[] GetNearestEdgeTurns(FeMesh mesh, VisualizationData vis, int[] loopVertexIds,
+                                                 int[] loopEdgeIds, double[] edgeTurnsDeg, int[] vertexTurns)
+        {
+            int[] edgeTurns = Array.ConvertAll(edgeTurnsDeg, turnDeg => (int)Math.Round(turnDeg / 90));
+            if (edgeTurns.All(turn => turn == 0) || edgeTurns.Any(turn => Math.Abs(turn) > 2) ||
+                edgeTurns.Sum() + vertexTurns.Sum() != 4) return null;
+            int n = edgeTurns.Length;
+            List<double[]>[] polylines = new List<double[]>[n];
+            for (int k = 0; k < n; k++)
+            {
+                polylines[k] = TransfiniteFaceDetector.GetEdgePoints(mesh, vis, loopEdgeIds[k], loopVertexIds[k]);
+                if (polylines[k] == null) return null;
+            }
+            for (int k = 0; k < n; k++)
+            {
+                if (edgeTurns[k] >= 0) continue;
+                double[][] middle = TransfiniteFaceDetector.Resample(polylines[k], 2, out double length);
+                if (middle == null) return null;
+                double thickness = double.PositiveInfinity;
+                for (int j = k + 2; j < k + n - 1; j++)
+                {
+                    List<double[]> other = polylines[j % n];
+                    for (int i = 1; i < other.Count; i++)
+                        thickness = Math.Min(thickness, Geometry.PointToSegmentDistance(middle[1], other[i - 1], other[i]));
+                }
+                if (length > MaxTurnedBendLength * thickness) return null;
+            }
+            return edgeTurns;
         }
         /// <summary>
         /// The assignments of the vertices and the edges of a loop, feature 2k vertex k and feature 2k + 1 edge k, that
@@ -777,7 +871,7 @@ namespace CaeMesh
                 {
                     double[][] loopFrame = GetLoopFrame(polylines[o]);
                     round[o] = loopFrame != null && IsRoundLoop(anglesDeg[l], polylines[o], loopFrame,
-                                                                transfiniteAngleDeg, out unequalRound[o]);
+                                                                transfiniteAngleDeg, out unequalRound[o], true);
                     roundInOwnPlane[o] = round[o];
                 }
                 if (o == 0 && unequalRound[o]) round[o] = false;
@@ -794,8 +888,9 @@ namespace CaeMesh
             // A hole round in its own plane but not in the plane of the outer loop that leaves the face no grid is
             // classified by its turns as any other hole: its square, laid between the middles of its edges, is smaller
             // than the one around its length
-            SubmapFace GetBestFace()
+            SubmapFace GetBestFace(out double bestMeanQuality)
             {
+                bestMeanQuality = 0;
                 SubmapFace best = null;
                 double bestQuality = double.NegativeInfinity;
                 int[] choice = new int[numOfLoops];
@@ -836,11 +931,13 @@ namespace CaeMesh
                     {
                         SubmapFace face = new SubmapFace(faceId, loopsVertexIds[outer], loopsEdgeIds[outer], outerAssignment[0],
                                                          anglesDeg[outer], outerAssignment[1], holes);
-                        double quality = GetGridQuality(mesh, vis, face, polylines, frame);
+                        double meanQuality;
+                        double quality = GetGridQuality(mesh, vis, face, polylines, frame, out meanQuality);
                         if (quality > bestQuality)
                         {
                             best = face;
                             bestQuality = quality;
+                            bestMeanQuality = meanQuality;
                         }
                     }
                     // The next combination of the alternatives of the loops
@@ -855,7 +952,22 @@ namespace CaeMesh
                 }
                 return best != null && bestQuality >= MinScaledJacobian ? best : null;
             }
-            SubmapFace roundFace = GetBestFace();
+            double roundMeanQuality;
+            SubmapFace roundFace = GetBestFace(out roundMeanQuality);
+            int[][] turnedAssignment = GetTurnedAssignment(mesh, vis, loopsVertexIds[outer], loopsEdgeIds[outer],
+                                                           anglesDeg[outer], edgeTurnsDeg[outer], transfiniteAngleDeg);
+            if (turnedAssignment != null &&
+                !assignments[0].Any(assignment => assignment[1] != null && assignment[0].SequenceEqual(turnedAssignment[0]) &&
+                                                  assignment[1].SequenceEqual(turnedAssignment[1])))
+            {
+                List<int[][]> outerAssignments = assignments[0];
+                assignments[0] = new List<int[][]> { turnedAssignment };
+                double turnedMeanQuality;
+                SubmapFace turnedFace = GetBestFace(out turnedMeanQuality);
+                assignments[0] = outerAssignments;
+                if (turnedFace != null && turnedMeanQuality > (roundFace != null ? roundMeanQuality + MinTurnedQualityGain :
+                                                                                  MinSearchedMeanQuality)) return turnedFace;
+            }
             if (roundFace != null) return roundFace;
             bool classified = false;
             for (int o = 1; o < numOfLoops; o++)
@@ -867,7 +979,19 @@ namespace CaeMesh
                 if (assignments[o].Count == 0) return null;
                 classified = true;
             }
-            return classified ? GetBestFace() : null;
+            return classified ? GetBestFace(out _) : null;
+        }
+        /// <summary>
+        /// The classification of the outer loop whose edges each turn to the nearest multiple of 90°
+        /// (GetNearestEdgeTurns), as GetLoopAssignments gives its own; null for none.
+        /// </summary>
+        private static int[][] GetTurnedAssignment(FeMesh mesh, VisualizationData vis, int[] loopVertexIds,
+                                                   int[] loopEdgeIds, double[] anglesDeg, double[] edgeTurnsDeg,
+                                                   double transfiniteAngleDeg)
+        {
+            int[] vertexTurns = Array.ConvertAll(anglesDeg, angleDeg => GetTurn(angleDeg, transfiniteAngleDeg) ?? 0);
+            int[] edgeTurns = GetNearestEdgeTurns(mesh, vis, loopVertexIds, loopEdgeIds, edgeTurnsDeg, vertexTurns);
+            return edgeTurns == null ? null : new int[][] { GetDirections(vertexTurns, edgeTurns), edgeTurns };
         }
         /// <summary>
         /// The classifications of one loop of a face whose turns must add up to the target, +4 for the outer loop and
@@ -875,7 +999,7 @@ namespace CaeMesh
         /// the one by the angles of its vertices when they add up, otherwise those by the turns of its vertices and of
         /// its edges. Empty when a vertex is no end, side or corner, or no assignment adds up within the limits.
         /// </summary>
-        private static List<int[][]> GetLoopAssignments(double[] anglesDeg, double[] edgeTurnsDeg, int target,
+        internal static List<int[][]> GetLoopAssignments(double[] anglesDeg, double[] edgeTurnsDeg, int target,
                                                         double transfiniteAngleDeg)
         {
             List<int[][]> assignments = new List<int[][]>();
@@ -920,8 +1044,8 @@ namespace CaeMesh
         /// they are spread. hasUnequalEdges tells a circle whose edges differ in length by more than
         /// MaxRoundLengthDeviation, as one a vertex of a neighbouring solid splits off its quarters.
         /// </summary>
-        private static bool IsRoundLoop(double[] anglesDeg, List<double[]>[] polylines, double[][] frame,
-                                        double transfiniteAngleDeg, out bool hasUnequalEdges)
+        internal static bool IsRoundLoop(double[] anglesDeg, List<double[]>[] polylines, double[][] frame,
+                                        double transfiniteAngleDeg, out bool hasUnequalEdges, bool ownFrame = false)
         {
             hasUnequalEdges = false;
             for (int k = 0; k < anglesDeg.Length; k++)
@@ -976,11 +1100,28 @@ namespace CaeMesh
             double radiusSquared = 0.25 * (d * d + e * e) - f;
             if (!(radiusSquared > 0)) return false;
             double radius = Math.Sqrt(radiusSquared);
+            double tolerance = MaxRoundRadiusDeviation * radius;
+            if (ownFrame)
+            {
+                // A circular drill intersecting a curved shell can look slightly oval in the plane
+                // of its rim. Limit extra radial deviation by the measured relief of that rim.
+                double relief = 0;
+                foreach (var line in polylines)
+                {
+                    foreach (var p in line)
+                    {
+                        double height = 0;
+                        for (int j = 0; j < 3; j++) height += (p[j] - frame[0][j]) * frame[1][j];
+                        relief = Math.Max(relief, Math.Abs(height));
+                    }
+                }
+                tolerance = Math.Max(tolerance, Math.Min(relief, 2 * tolerance));
+            }
             foreach (var point in points)
             {
                 double distance = Math.Sqrt((point[0] - centre[0]) * (point[0] - centre[0]) +
                                             (point[1] - centre[1]) * (point[1] - centre[1]));
-                if (Math.Abs(distance - radius) > MaxRoundRadiusDeviation * radius) return false;
+                if (Math.Abs(distance - radius) > tolerance) return false;
             }
             return true;
         }
@@ -1134,7 +1275,7 @@ namespace CaeMesh
         /// The angle of the logical frame of a loop in the plane: the length-weighted circular mean, over its logical
         /// edges, of the angle of the chord of an edge less 90° times its direction. NaN when the chords have no length.
         /// </summary>
-        private static double GetFrameAngle(List<double[]>[] polylines, int[] directions, int[] edgeTurns, double[][] frame)
+        internal static double GetFrameAngle(List<double[]>[] polylines, int[] directions, int[] edgeTurns, double[][] frame)
         {
             double sumSin = 0;
             double sumCos = 0;
@@ -1162,7 +1303,7 @@ namespace CaeMesh
             if (sumSin == 0 && sumCos == 0) return double.NaN;
             return Math.Atan2(sumSin, sumCos);
         }
-        private static void AddChordAngle(double[] start, double[] end, int direction, ref double sumSin, ref double sumCos)
+        internal static void AddChordAngle(double[] start, double[] end, int direction, ref double sumSin, ref double sumCos)
         {
             double dx = end[0] - start[0];
             double dy = end[1] - start[1];
@@ -1374,7 +1515,9 @@ namespace CaeMesh
                 if (!(lengths[k] > 0)) return -1;
             }
             int[] counts = GetProportionalCounts(directions, lengths);
-            if (counts == null) return -1;
+            // Short trims can drive the snapped outline to 512 divisions. Solving and untangling that
+            // lattice for every start and turn assignment costs more than meshing the face itself.
+            if (counts == null || CountTrialCells(directions, counts) > MaxNumOfTrialCells) return -1;
             //
             double[][][] edgeXyz = new double[n][][];
             double length;
@@ -1425,6 +1568,25 @@ namespace CaeMesh
                                                   r[0] * axis2[0] + r[1] * axis2[1] + r[2] * axis2[2] };
                 }
             }
+            string key = SubmapKnownGrids.GetKey(new[] { SubmapKnownGrids.ToNumbers(directions),
+                                                         SubmapKnownGrids.ToNumbers(convexMiddleEdges) }
+                .Concat(edgeUv.Select(points => points.SelectMany(point => point)))
+                .Concat(edgeXyz.Select(points => points.SelectMany(point => point))));
+            var quality = SubmapKnownGrids.GetQuality(key, () =>
+            {
+                double min = JudgeGrid(directions, counts, edgeUv, edgeXyz, convexMiddleEdges, out double ratio, out double mean);
+                return (min, mean, ratio);
+            });
+            sizeRatio = quality.SizeRatio;
+            meanQuality = quality.Mean;
+            return quality.Min;
+        }
+        private static double JudgeGrid(int[] directions, int[] counts, double[][][] edgeUv, double[][][] edgeXyz,
+                                        List<int> convexMiddleEdges, out double sizeRatio, out double meanQuality)
+        {
+            sizeRatio = double.PositiveInfinity;
+            meanQuality = 0;
+            int n = directions.Length;
             SubmapGrid grid;
             try
             {
@@ -1485,8 +1647,9 @@ namespace CaeMesh
         /// (GetRoundLoopNodes). -1 when the grid folds or cannot be made.
         /// </summary>
         private static double GetGridQuality(FeMesh mesh, VisualizationData vis, SubmapFace face,
-                                             List<double[]>[][] loopPolylines, double[][] frame)
+                                             List<double[]>[][] loopPolylines, double[][] frame, out double meanQuality)
         {
+            meanQuality = 0;
             SubmapFace[] loops = face.Loops;
             int numOfLoops = loops.Length;
             List<double[]>[][] logicalPolylines = new List<double[]>[numOfLoops][];
@@ -1534,6 +1697,26 @@ namespace CaeMesh
             //
             bool perforated = numOfLoops > 2 && roundLoops.Contains(true) && vis.FaceTypes != null &&
                               face.FaceId < vis.FaceTypes.Length && vis.FaceTypes[face.FaceId] == GeomFaceType.Plane;
+            string key = SubmapKnownGrids.GetKey(new[] { new double[] { perforated ? 1 : 0 },
+                                                         SubmapKnownGrids.ToNumbers(roundLoops.Select(round => round ? 1 : 0)),
+                                                         SubmapKnownGrids.ToNumbers(convexMiddleEdges) }
+                .Concat(directions.Select(SubmapKnownGrids.ToNumbers)).Concat(frame)
+                .Concat(logicalPolylines.SelectMany(loop => loop).Select(points => points.SelectMany(point => point))));
+            var known = SubmapKnownGrids.GetQuality(key, () =>
+            {
+                double min = JudgeGridWithHoles(directions, lengths, logicalPolylines, roundLoops, frame, perforated,
+                                                convexMiddleEdges, out double mean);
+                return (min, mean, 0);
+            });
+            meanQuality = known.Mean;
+            return known.Min;
+        }
+        private static double JudgeGridWithHoles(int[][] directions, double[][] lengths, List<double[]>[][] logicalPolylines,
+                                                 bool[] roundLoops, double[][] frame, bool perforated,
+                                                 List<int> convexMiddleEdges, out double meanQuality)
+        {
+            meanQuality = 0;
+            int numOfLoops = directions.Length;
             long budget = perforated ? MaxPerforatedTrialCells : MaxNumOfTrialCells;
             int limit = NumOfOutlineDivisions << NumOfOutlineRefinements;
             for (int divisions = NumOfOutlineDivisions; divisions <= limit;
@@ -1553,7 +1736,7 @@ namespace CaeMesh
                 for (int l = 0; l < numOfLoops && divisible; l++)
                 {
                     int n = counts[l].Length;
-                    if (loops[l].IsRound)
+                    if (roundLoops[l])
                     {
                         roundXyz[l] = GetRoundLoopNodes(logicalPolylines[l], counts[l].Sum());
                         divisible = roundXyz[l] != null;
@@ -1588,7 +1771,8 @@ namespace CaeMesh
                 SubmapGrid grid;
                 try
                 {
-                    grid = SubmapMapping.Map(directions, edgeUv, edgeXyz, holeOffsets, null);
+                    grid = SubmapMapping.Map(directions, edgeUv, edgeXyz, holeOffsets, null, false, false, null,
+                                             onlyUnfolded: true);
                 }
                 catch (CaeException)
                 {
@@ -1601,7 +1785,6 @@ namespace CaeMesh
                     if (perforated && divisions < limit / 2) continue;
                     return -1;
                 }
-                if (convexMiddleEdges.Count == 0) return grid.MinScaledJacobian;
                 // The grid again in the plane, without the corners at the middles of the convex turn edges
                 int numOfBoundaryNodes = grid.NumberOfBoundaryNodes;
                 double[][] gridPoints = new double[numOfBoundaryNodes + grid.NumberOfInnerNodes][];
@@ -1622,12 +1805,12 @@ namespace CaeMesh
                 {
                     for (int c = 0; c < 4; c++)
                     {
-                        if (leftOutNodeIds.Contains(quad[c])) continue;
-                        minScaledJacobian = Math.Min(minScaledJacobian,
-                                                     QuadSmoothing.GetScaledJacobian(gridPoints, quad, c, orientation));
+                        double quality = QuadSmoothing.GetScaledJacobian(gridPoints, quad, c, orientation);
+                        meanQuality += quality / (4 * grid.Quads.Length);
+                        if (!leftOutNodeIds.Contains(quad[c])) minScaledJacobian = Math.Min(minScaledJacobian, quality);
                     }
                 }
-                return minScaledJacobian;
+                return convexMiddleEdges.Count == 0 ? grid.MinScaledJacobian : minScaledJacobian;
             }
             return -1;
         }
@@ -1647,22 +1830,22 @@ namespace CaeMesh
             return numOfColumns * numOfRows;
         }
         /// <summary>
-        /// The nodes of a round hole for the grid of GetGridQuality, edgeCount elements on each of its four logical edges:
-        /// spread evenly over the polylines of its edges, as many on each, in boundary order.
+        /// Sample the complete circumference for the trial lattice. Its four logical sides are
+        /// independent of the number and length of CAD arcs. The final mesh keeps every CAD vertex.
         /// </summary>
         private static double[][] GetRoundLoopNodes(List<double[]>[] polylines, int numOfNodes)
         {
-            if (numOfNodes % polylines.Length != 0) return null;
-            int numOfEdgeElements = numOfNodes / polylines.Length;
-            List<double[]> ringXyz = new List<double[]>();
-            double length;
+            List<double[]> loop = new List<double[]>();
             foreach (var polyline in polylines)
             {
-                double[][] samples = TransfiniteFaceDetector.Resample(polyline, numOfEdgeElements, out length);
-                if (samples == null) return null;
-                for (int i = 0; i < numOfEdgeElements; i++) ringXyz.Add(samples[i]);
+                for (int i = 0; i < polyline.Count - 1; i++) loop.Add(polyline[i]);
             }
-            return ringXyz.ToArray();
+            if (loop.Count == 0) return null;
+            loop.Add(loop[0]);
+            double[][] samples = TransfiniteFaceDetector.Resample(loop, numOfNodes, out _);
+            if (samples == null) return null;
+            Array.Resize(ref samples, numOfNodes);
+            return samples;
         }
         /// <summary>
         /// Where the polyline of an edge with the given turn is split into its logical edges, as fractions of its length:
@@ -1817,6 +2000,19 @@ namespace CaeMesh
             string reason;
             if (!SubmapMapping.AreCountsValid(loopDirections, counts, null, out reason)) return null;
             return counts;
+        }
+        // The snapped loop is closed and simple. Sum x dy along its vertical sides to count only
+        // cells inside the loop. A narrow U can occupy a small fraction of its bounding rectangle.
+        private static long CountTrialCells(int[] directions, int[] counts)
+        {
+            long x = 0;
+            long area = 0;
+            for (int k = 0; k < directions.Length; k++)
+            {
+                x += DirectionI[directions[k]] * counts[k];
+                area += x * DirectionJ[directions[k]] * counts[k];
+            }
+            return Math.Abs(area);
         }
         private static double GetAngleDeg(double[] a, double[] b)
         {

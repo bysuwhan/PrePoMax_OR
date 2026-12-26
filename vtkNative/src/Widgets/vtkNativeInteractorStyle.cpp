@@ -33,8 +33,10 @@ namespace vtkn
         const int SmoothZoomIntervalMilliseconds = 15;
         const double SmoothZoomApproachRatio = 0.4;
         const double SmoothZoomMinLogFactor = 0.005;
-        const double SmoothZoomMaxFrameMilliseconds = 30;
-        const int SelectionTimerMilliseconds = 200;
+        const double SmoothZoomMaxApproachRatio = 0.6;
+        // Between these frame times the largest step grows to the whole zoom, so that a very slow view does not lag
+        const double SmoothZoomSlowFrameMilliseconds = 100;
+        const double SmoothZoomStillFrameMilliseconds = 300;
         // vtkMaxWidgetHighlight: RoyalBlue, LightSkyBlue and the opacities of the box selection
         const double BorderColor[3] = { 65 / 255.0, 105 / 255.0, 225 / 255.0 };
         const double FillColor[3] = { 135 / 255.0, 206 / 255.0, 250 / 255.0 };
@@ -337,26 +339,25 @@ namespace vtkn
 
     void InteractorStyle::OnMouseWheelForward()
     {
-        InteractionHappened();
-        if (Animating) return;
-        if (State != VTKIS_NONE) return;
         int* clickPos = GetInteractor()->GetEventPosition();
-        ZoomAtDisplayPointSmooth(GetMouseWheelZoomFactor(), clickPos[0], clickPos[1]);
+        ZoomByWheel(1, clickPos[0], clickPos[1], GetInteractor()->GetControlKey() != 0);
     }
 
     void InteractorStyle::OnMouseWheelBackward()
     {
+        int* clickPos = GetInteractor()->GetEventPosition();
+        ZoomByWheel(-1, clickPos[0], clickPos[1], GetInteractor()->GetControlKey() != 0);
+    }
+
+    // A fine wheel and a touchpad scroll by parts of a notch
+    void InteractorStyle::ZoomByWheel(double notches, int x, int y, bool ctrl)
+    {
         InteractionHappened();
         if (Animating) return;
         if (State != VTKIS_NONE) return;
-        int* clickPos = GetInteractor()->GetEventPosition();
-        ZoomAtDisplayPointSmooth(1 / GetMouseWheelZoomFactor(), clickPos[0], clickPos[1]);
-    }
-
-    double InteractorStyle::GetMouseWheelZoomFactor()
-    {
-        double ctrlKeyFactor = GetInteractor()->GetControlKey() == 0 ? 1 : 0.2;
-        return std::pow(1.1, MotionFactorValue * ctrlKeyFactor * 0.2 * GetMouseWheelMotionFactor());
+        double ctrlKeyFactor = ctrl ? 0.2 : 1;
+        double exponent = notches * MotionFactorValue * ctrlKeyFactor * 0.2 * GetMouseWheelMotionFactor();
+        ZoomAtDisplayPointSmooth(std::pow(1.1, exponent), x, y);
     }
 
     // The arrow keys turn the camera by 5 degrees, escape cancels the box selection, z holds a box zoom
@@ -408,7 +409,11 @@ namespace vtkn
         StopSelectionTimer();
         SelectionTimerPending = true;
         vtkRenderWindowInteractor* rwi = GetInteractor();
-        if (rwi != nullptr && rwi->GetInitialized()) SelectionTimerId = rwi->CreateOneShotTimer(SelectionTimerMilliseconds);
+        if (rwi != nullptr && rwi->GetInitialized())
+        {
+            int delay = BoxSelection ? std::max(70, SelectionDelay) : SelectionDelay;
+            SelectionTimerId = rwi->CreateOneShotTimer(delay);
+        }
     }
 
     void InteractorStyle::StopSelectionTimer()
@@ -443,7 +448,12 @@ namespace vtkn
         }
         double values[5] = { static_cast<double>(X), static_cast<double>(Y), BoxSelection ? 1.0 : 0.0,
                              static_cast<double>(clickPos[0]), static_cast<double>(clickPos[1]) };
+        // The callback includes picking and rendering. Back off on expensive scenes and recover after a cheap pick.
+        auto start = std::chrono::steady_clock::now();
         Owner->RaiseEvent(VTKN_EVENT_POINT_PICKED_ON_MOUSE_MOVE, values, 5);
+        auto elapsed = std::chrono::steady_clock::now() - start;
+        double milliseconds = std::chrono::duration<double, std::milli>(elapsed).count();
+        SelectionDelay = static_cast<int>(std::clamp(2.0 * milliseconds, 35.0, 160.0));
     }
 
     void InteractorStyle::StartSmoothZoomTimer()
@@ -568,7 +578,7 @@ namespace vtkn
         SmoothZoomX = x;
         SmoothZoomY = y;
         SmoothZoomRemainingFactor *= parallelScaleFactor;
-        if (!SmoothZoom || SmoothZoomFrameMilliseconds > SmoothZoomMaxFrameMilliseconds)
+        if (!SmoothZoom)
         {
             FinishSmoothZoom();
             return;
@@ -589,8 +599,7 @@ namespace vtkn
         SmoothZoomStepping = true;
         double logRemainingFactor = std::log(SmoothZoomRemainingFactor);
         bool remaining = true;
-        if (std::abs(logRemainingFactor) < SmoothZoomMinLogFactor ||
-            SmoothZoomFrameMilliseconds > SmoothZoomMaxFrameMilliseconds)
+        if (std::abs(logRemainingFactor) < SmoothZoomMinLogFactor)
         {
             StopSmoothZoomTimer();
             ApplyRemainingSmoothZoom();
@@ -600,12 +609,24 @@ namespace vtkn
         else
         {
             // A constant ratio per frame reads as a uniform speed under a parallel projection
-            double stepFactor = std::exp(logRemainingFactor * SmoothZoomApproachRatio);
+            double stepFactor = std::exp(logRemainingFactor * GetSmoothZoomApproachRatio());
             SmoothZoomRemainingFactor /= stepFactor;
             ZoomAtDisplayPointTimed(stepFactor, SmoothZoomX, SmoothZoomY);
         }
         SmoothZoomStepping = false;
         return remaining;
+    }
+
+    // Slow frames take larger steps. The shorter of the last two frames counts, so one slow frame changes nothing
+    double InteractorStyle::GetSmoothZoomApproachRatio() const
+    {
+        double milliseconds = std::min(SmoothZoomFrameMilliseconds, SmoothZoomPreviousFrameMilliseconds);
+        double intervals = std::max(1.0, milliseconds / SmoothZoomIntervalMilliseconds);
+        double ratio = 1 - std::pow(1 - SmoothZoomApproachRatio, intervals);
+        double slowness = (milliseconds - SmoothZoomSlowFrameMilliseconds) /
+                          (SmoothZoomStillFrameMilliseconds - SmoothZoomSlowFrameMilliseconds);
+        slowness = std::min(1.0, std::max(0.0, slowness));
+        return std::min(ratio, SmoothZoomMaxApproachRatio + slowness * (1 - SmoothZoomMaxApproachRatio));
     }
 
     void InteractorStyle::ApplyRemainingSmoothZoom()
@@ -620,6 +641,7 @@ namespace vtkn
     {
         auto start = std::chrono::steady_clock::now();
         ZoomAtDisplayPoint(parallelScaleFactor, x, y, true);
+        SmoothZoomPreviousFrameMilliseconds = SmoothZoomFrameMilliseconds;
         SmoothZoomFrameMilliseconds =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     }

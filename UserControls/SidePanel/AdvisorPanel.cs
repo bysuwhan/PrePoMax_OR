@@ -43,6 +43,8 @@ namespace UserControls
             //
             InitializeComponent();
             //
+            ClientSizeChanged += AdvisorPanel_Resize;
+            //
             _currentPageNode = null;
             _pages = new LinkedList<PanelPage>();
             //
@@ -61,7 +63,7 @@ namespace UserControls
         {
             try
             {
-                this.btnClose.Image = global::UserControls.Properties.Resources.Close_White;
+                FormDpiScaler.SetButtonImage(btnClose, global::UserControls.Properties.Resources.Close_White);
             }
             catch
             { }
@@ -70,7 +72,7 @@ namespace UserControls
         {
             try
             {
-                this.btnClose.Image = global::UserControls.Properties.Resources.Close;
+                FormDpiScaler.SetButtonImage(btnClose, global::UserControls.Properties.Resources.Close);
             }
             catch
             { }
@@ -274,8 +276,25 @@ namespace UserControls
             //
             UpdateCurrentPageControlPositionsOnce();
         }
+        private void UpdateBackgroundWidth()
+        {
+            int margin = label3.Left;
+            int backgroundWidth = VScroll ? Width - SystemInformation.VerticalScrollBarWidth : Width;
+            int width = backgroundWidth - 2 * margin;
+            //
+            panBackground.Width = backgroundWidth;
+            label3.Width = width;
+            panContents.Width = width;
+            labTitle.Width = width;
+            panPage.Width = width;
+            panLine.Width = width;
+            btnClose.Left = backgroundWidth - margin - btnClose.Width;
+            lnklabNext.Left = backgroundWidth - lnklabPrevious.Left - 2 - lnklabNext.Width;
+        }
         private void UpdateCurrentPageControlPositionsOnce()
         {
+            UpdateBackgroundWidth();
+            //
             if (_currentPageNode != null)
             {
                 _currentPageNode.Value.UpdateControlPositions(panPage);

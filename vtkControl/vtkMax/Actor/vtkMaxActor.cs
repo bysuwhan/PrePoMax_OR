@@ -33,6 +33,13 @@ namespace vtkControl
         protected double[] _explodedOffset;
         protected Dictionary<int, int> _nodeIdToPointId;
         protected float[] _values;
+        private float[] _scaledValues;
+        private bool _refreshScaledValues;
+        private int[] _nativeFrames;
+        private int _nextNativeSlot;
+        private float[] _frameCoordinates;
+        private float[] _edgeCoordinates;
+        private float[] _frameValues;
         protected PartExchangeData _modelEdgesToDraw;
         protected string _drawnModelEdgesKey;
         // The whole part mesh comes from the provider - section view, box selection, anchors
@@ -88,6 +95,7 @@ namespace vtkControl
         public vtkMaxExtreemeNode MaxNode { get { return _maxNode; } set { _maxNode = value; } }
         // What the actor was built from and whether it is the points of its geometry
         public vtkMaxActorData Data { get { return _data; } }
+        internal Func<vtkMaxActorData> PendingOverlay { get; set; }
         public bool Nodal { get { return _nodal; } }
         public int PointCount { get { return _pointCount; } set { _pointCount = value; } }
         // A transformed copy is known in the native view by a name of its own
@@ -97,7 +105,20 @@ namespace vtkControl
             get { return _explodedOffset ?? new double[3]; }
             set { _explodedOffset = value; }
         }
-        public float[] Values { get { return _values; } }
+        public float[] Values
+        {
+            get
+            {
+                if (_refreshScaledValues)
+                {
+                    _scaledValues = _data.FrameSource.GetBlendedValues(_animationFrameNumber, _animationNextFrameNumber,
+                                                                      _animationFrameWeight, _scaledValues);
+                    _values = _scaledValues;
+                    _refreshScaledValues = false;
+                }
+                return _values;
+            }
+        }
         // A sub part of a compound part draws only the model edges no other sub part draws
         public PartExchangeData ModelEdgesToDraw { get { return _modelEdgesToDraw; } }
         //
@@ -224,7 +245,7 @@ namespace vtkControl
             //
             PartExchangeData geometry = data.Geometry;
             _nodal = createNodalActor || (geometry.Cells.CellNodeIds == null && geometry.Nodes.Coor != null);
-            _pointCount = GetPointCount(geometry.Nodes);
+            _pointCount = data.UndeformedIds?.Length ?? GetPointCount(geometry.Nodes);
             _pickable = data.Pickable && !_nodal && geometry.Cells.Ids != null;
             if (!_nodal && geometry.Nodes.Values != null)
             {
@@ -269,7 +290,10 @@ namespace vtkControl
             _pointCount = sourceActor._pointCount;
             _transform = sourceActor._transform == null ? null : (double[])sourceActor._transform.Clone();
             _nodeIdToPointId = sourceActor._nodeIdToPointId;
-            _values = sourceActor._values;
+            // A scaled buffer belongs to its actor and changes when that actor advances.
+            _refreshScaledValues = sourceActor._refreshScaledValues ||
+                                   (sourceActor._scaledValues != null && sourceActor._values == sourceActor._scaledValues);
+            _values = _refreshScaledValues ? null : sourceActor._values;
             _animationData = sourceActor._animationData;
             _animationFrameNumber = sourceActor._animationFrameNumber;
             _animationNextFrameNumber = sourceActor._animationNextFrameNumber;
@@ -443,8 +467,18 @@ namespace vtkControl
             _maxNode = new vtkMaxExtreemeNode(extremeNodes.Ids[1], extremeNodes.Coor[1], extremeNodes.Values[1]);
         }
         // The values drawn at the points and their extremes, as a new scalar field gives them
+        internal void SetResultData(PartExchangeData data)
+        {
+            PartExchangeData geometry = _data.Geometry;
+            geometry.Nodes.Values = data?.Nodes.Values;
+            geometry.Nodes.ResultField = data?.Nodes.ResultField;
+            geometry.ExtremeNodes = data?.ExtremeNodes;
+            _geometryResultField = GetCompatibleResultField(geometry.Nodes.ResultField, _pointCount);
+            SetValues(geometry.Nodes.Values, geometry.ExtremeNodes);
+        }
         public void SetValues(float[] values, NodesExchangeData extremeNodes)
         {
+            _refreshScaledValues = false;
             _values = values;
             if (values == null || extremeNodes == null)
             {
@@ -495,12 +529,21 @@ namespace vtkControl
         public double[] GetPoint(int pointId)
         {
             double[] point = null;
+            if (_animationFrameNumber >= 0 && _data?.FrameSource != null)
+            {
+                point = _data.FrameSource.GetPoint(pointId, _animationFrameNumber, _animationNextFrameNumber, _animationFrameWeight);
+                return point == null ? null : TransformPoint(_transform, point);
+            }
             vtkMaxActorAnimationData frame = GetCurrentFrame();
             if (frame != null && frame.Coordinates != null && 3 * pointId + 2 < frame.Coordinates.Length)
             {
                 float[] coordinates = frame.Coordinates;
                 point = new double[] { coordinates[3 * pointId], coordinates[3 * pointId + 1], coordinates[3 * pointId + 2] };
             }
+            else if (_data?.PlotCoordinates != null && pointId < _data.PlotCoordinates.Length / 3)
+                point = _data.PlotCoordinates.AsSpan(3 * pointId, 3).ToArray();
+            else if (_data?.UndeformedIds != null && pointId < _pointCount)
+                point = _data.GetUndeformedNode(pointId).Coor;
             else if (_data != null)
             {
                 NodesExchangeData nodes = _data.Geometry.Nodes;
@@ -594,6 +637,7 @@ namespace vtkControl
         {
             float[] values = _geometryResultField.GetTransformedValues(_resultFieldTransformation);
             if (values == null || values.Length != _pointCount) return;
+            _refreshScaledValues = false;
             _values = values;
             UpdateResultExtremes(values);
         }
@@ -658,6 +702,38 @@ namespace vtkControl
 
 
         // Animation
+        internal bool InitializeNativeFrames(VtkNativeView view)
+        {
+            if (_data.FrameSource == null || _data.Geometry.NodesAnimation.Length == 0 ||
+                (_data.ModelEdges?.NodesAnimation != null && _data.EdgeFrameSource == null)) return false;
+            _nativeFrames = new int[] { -1, -1, -1, -1 };
+            _nextNativeSlot = 0;
+            CacheNativeFrame(view, 0, -1);
+            return true;
+        }
+        internal void PrepareNativeFrames(VtkNativeView view, int first, int second, float weight)
+        {
+            if (_nativeFrames == null) return;
+            CacheNativeFrame(view, first, second);
+            if (second != first && weight > 0) CacheNativeFrame(view, second, first);
+        }
+        private void CacheNativeFrame(VtkNativeView view, int frame, int keep)
+        {
+            if (Array.IndexOf(_nativeFrames, frame) >= 0) return;
+            // Scrubbing can request any pair. Never evict the other endpoint of the interpolation.
+            int slot = _nextNativeSlot;
+            if (keep >= 0 && _nativeFrames[slot] == keep) slot = (slot + 1) % _nativeFrames.Length;
+            _frameCoordinates = _data.FrameSource.GetCoordinates(frame, _frameCoordinates);
+            if (_data.EdgeFrameSource != null)
+                _edgeCoordinates = _data.EdgeFrameSource.GetCoordinates(frame, _edgeCoordinates);
+            float[] values = _animationData == null ? _data.Geometry.NodesAnimation[frame].Values : _animationData[frame].Values;
+            _frameValues = _data.FrameSource.GetValues(frame, values, _frameValues);
+            NodesExchangeData nodes = _data.Geometry.ExtremeNodesAnimation?[frame];
+            VtkNativeExtremeNodes? extremes = nodes?.Ids == null ? null : VtkNativeExtremeNodes.FromNodesExchangeData(nodes);
+            view.CacheAnimationFrame(Name, _frameCoordinates, _frameValues, extremes, _edgeCoordinates, slot, frame);
+            _nativeFrames[slot] = frame;
+            _nextNativeSlot = (slot + 1) % _nativeFrames.Length;
+        }
         public double InitializeAnimation(vtkMaxActorData data)
         {
             _animationFrameNumber = -1;
@@ -695,6 +771,17 @@ namespace vtkControl
             if (data.ModelEdges != null && data.ModelEdges.NodesAnimation != null)
                 data.ModelEdges.NodesAnimation[frameNumber] = null;
         }
+        internal void PrepareAnimationTransformation()
+        {
+            if (_animationFrameNumber < 0 || _data?.FrameSource?.ResultFieldProvider == null) return;
+            LoadAnimationFields(_animationFrameNumber, _animationNextFrameNumber);
+            SetAnimationFrame(_animationFrameNumber, _animationNextFrameNumber, _animationFrameWeight);
+        }
+        private void LoadAnimationFields(int first, int second)
+        {
+            _animationData[first].LoadField(_data.FrameSource, first);
+            if (second != first) _animationData[second].LoadField(_data.FrameSource, second);
+        }
         public void SetAnimationFrame(int frameNumber)
         {
             if (_animationData == null || frameNumber < 0 || frameNumber >= _animationData.Length)
@@ -703,6 +790,7 @@ namespace vtkControl
             _animationFrameNumber = frameNumber;
             _animationNextFrameNumber = frameNumber;
             _animationFrameWeight = 0;
+            if (_copies.Count > 0) LoadAnimationFields(frameNumber, frameNumber);
             ApplyAnimationFrameData(_animationData[frameNumber]);
         }
         public void SetAnimationFrame(int frameNumber, int nextFrameNumber, float weight)
@@ -721,6 +809,7 @@ namespace vtkControl
                 nextFrameNumber < 0 || nextFrameNumber >= _animationData.Length)
                 throw new Exception("The animation frame cannot be set.");
             //
+            if (_copies.Count > 0) LoadAnimationFields(frameNumber, nextFrameNumber);
             _blendedAnimationData = vtkMaxActorAnimationData.Blend(_animationData[frameNumber],
                                                                    _animationData[nextFrameNumber], weight,
                                                                    _blendedAnimationData);
@@ -729,10 +818,24 @@ namespace vtkControl
             _animationFrameWeight = weight;
             ApplyAnimationFrameData(_blendedAnimationData);
         }
+        internal void RefreshAnimationCopy(vtkMaxActor source)
+        {
+            _animationFrameNumber = source._animationFrameNumber;
+            _animationNextFrameNumber = source._animationNextFrameNumber;
+            _animationFrameWeight = source._animationFrameWeight;
+            _blendedAnimationData = source._blendedAnimationData;
+            _geometryResultField = source._geometryResultField;
+            _minNode = source._minNode == null ? null : new vtkMaxExtreemeNode(source._minNode);
+            _maxNode = source._maxNode == null ? null : new vtkMaxExtreemeNode(source._maxNode);
+            _refreshScaledValues = source._refreshScaledValues;
+            _values = source._values;
+            if (_geometryResultField != null) SetTransformedValues();
+        }
         private void ApplyAnimationFrameData(vtkMaxActorAnimationData animationData)
         {
             _geometryResultField = animationData.ResultField;
             _resultFieldTransformation = ResultFieldExchangeData.IdentityTransformation();
+            _refreshScaledValues = _data?.FrameSource?.ScalesValues == true;
             if (animationData.Values != null) _values = animationData.Values;
             if (animationData.MinNode != null) _minNode = animationData.MinNode;
             if (animationData.MaxNode != null) _maxNode = animationData.MaxNode;
@@ -764,6 +867,11 @@ namespace vtkControl
             coordinates = null;
             if (_animationData == null || frameNumber < 0 || frameNumber >= _animationData.Length) return false;
             //
+            if (_data?.FrameSource != null && TryGetPointId(nodeId, out int index))
+            {
+                coordinates = _data.FrameSource.GetPoint(index, frameNumber, frameNumber, 0);
+                return coordinates != null;
+            }
             float[] frameCoordinates = _animationData[frameNumber].Coordinates;
             if (frameCoordinates != null && TryGetPointId(nodeId, out int pointId))
             {
@@ -783,7 +891,8 @@ namespace vtkControl
             if (TryGetPointId(nodeId, out int pointId))
             {
                 coordinates = GetPoint(pointId);
-                if (_values != null && pointId < _values.Length) value = _values[pointId];
+                float[] values = Values;
+                if (values != null && pointId < values.Length) value = values[pointId];
                 return coordinates != null;
             }
             // An interior node - only its point is read at the displayed frame
@@ -858,6 +967,10 @@ namespace vtkControl
             double sizeKb = 0;
             if (_data != null)
             {
+                if (_data.FrameSource != null) sizeKb += _data.FrameSource.BufferBytes / 1024.0;
+                if (_data.EdgeFrameSource != null) sizeKb += _data.EdgeFrameSource.BufferBytes / 1024.0;
+                if (_data.PlotCoordinates != null) sizeKb += _data.PlotCoordinates.Length * sizeof(double) / 1024.0;
+                if (_data.PlotVectors != null) sizeKb += _data.PlotVectors.Length * sizeof(double) / 1024.0;
                 sizeKb += GetMemorySizeKb(_data.Geometry);
                 sizeKb += GetMemorySizeKb(_data.ModelEdges);
                 sizeKb += GetMemorySizeKb(_data.ElementEdges);

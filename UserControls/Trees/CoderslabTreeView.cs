@@ -70,6 +70,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 
 namespace UserControls
 {
@@ -207,7 +208,9 @@ namespace UserControls
                     //
                     base.WndProc(ref m);
                     //
-                    // The drop indicator is painted over the tree, so it is restored after every repaint.
+                    // The dotted lines are painted into the buffer of the tree at the end of its own repaint and the
+                    // drop indicator over the tree after every repaint.
+                    if (m.Msg == WM_REFLECT_NOTIFY && ShowLines && ShowRootLines) DrawDottedLinesOnCustomDraw(ref m);
                     if (m.Msg == WM_PAINT && _dropInsertionLineNode != null) DrawDropInsertionLine();
                     if (m.Msg == 277 || m.Msg == 276) OnAfterScroll();
                     if (m.Msg == WM_REFLECT_NOTIFY || TreeViewLabelEditHooks.Pending) TreeViewLabelEditHooks.Update(this);
@@ -230,9 +233,110 @@ namespace UserControls
                 GetScrollPos((int)this.Handle, ScrollBarHorizontal),
                 GetScrollPos((int)this.Handle, ScrollBarVertical));
         }
+        // Dotted lines
+        private string _dottedLineImageKey;
+        private string _dottedLineToChildrenImageKey;
+        /// <summary>
+        /// Sets the image keys of the nodes without an icon. The tree continues its dotted line over the empty image
+        /// of such a node and, for the second key, down to the children of an expanded node.
+        /// </summary>
+        public void SetDottedLineImageKeys(string dottedLineImageKey, string dottedLineToChildrenImageKey)
+        {
+            _dottedLineImageKey = dottedLineImageKey;
+            _dottedLineToChildrenImageKey = dottedLineToChildrenImageKey;
+            Invalidate();
+        }
+        public static Bitmap GetEmptyImage(Size size)
+        {
+            return new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        }
+        private void DrawDottedLinesOnCustomDraw(ref Message m)
+        {
+            if (Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) != NM_CUSTOMDRAW) return;
+            //
+            int drawStage = Marshal.ReadInt32(m.LParam, 3 * IntPtr.Size);
+            if (drawStage == CDDS_PREPAINT) m.Result = (IntPtr)(m.Result.ToInt64() | CDRF_NOTIFYPOSTPAINT);
+            else if (drawStage == CDDS_POSTPAINT) DrawDottedLines(Marshal.ReadIntPtr(m.LParam, 4 * IntPtr.Size));
+        }
+        private void DrawDottedLines(IntPtr hdc)
+        {
+            int imageSize = ImageList == null ? 0 : ImageList.ImageSize.Width;
+            int imageGap = ImageList == null ? 0 : 3;
+            int indent = Indent;
+            int column = ImageList == null ? indent / 2 : indent - indent / 2 - 2;
+            int clientHeight = ClientSize.Height;
+            List<Rectangle> lines = new List<Rectangle>();
+            List<Rectangle> dots = new List<Rectangle>();
+            //
+            using (Graphics graphics = hdc == IntPtr.Zero ? CreateGraphics() : Graphics.FromHdc(hdc))
+            using (SolidBrush backBrush = new SolidBrush(BackColor))
+            using (SolidBrush brush = new SolidBrush(SystemColors.GrayText))
+            {
+                // The tree starts its dots at the edge of the button, which breaks their pattern when half of the button
+                // is an odd number of pixels, as at 125 %. All lines are therefore drawn again in one pattern.
+                int buttonGap = GetButtonSize(graphics) / 2 + 1;
+                TreeNode node = TopNode;
+                while (node != null)
+                {
+                    Rectangle bounds = node.Bounds;
+                    if (bounds.Height <= 0 || bounds.Top >= clientHeight) break;
+                    //
+                    string imageKey = node.IsSelected ? node.SelectedImageKey : node.ImageKey;
+                    bool toChildren = ImageList != null && imageKey == _dottedLineToChildrenImageKey;
+                    bool overImage = toChildren || ImageList != null && imageKey == _dottedLineImageKey;
+                    int gap = node.Nodes.Count > 0 && ShowPlusMinus ? buttonGap : 0;
+                    int imageLeft = bounds.Left - imageGap - imageSize;
+                    int lineX = imageLeft + column - indent;
+                    int lineY = bounds.Top + (bounds.Height / 2 + 1) / 2 * 2;
+                    //
+                    AddHorizontalLine(lines, dots, lineX, lineX + gap, overImage ? imageLeft + imageSize : imageLeft, lineY);
+                    if (node.Parent != null || node.PrevNode != null)
+                        AddVerticalLine(lines, dots, lineX, bounds.Top, bounds.Top, lineY - gap);
+                    if (node.NextNode != null)
+                        AddVerticalLine(lines, dots, lineX, bounds.Top, lineY + gap + 1, bounds.Bottom);
+                    if (toChildren)
+                        AddVerticalLine(lines, dots, lineX + indent, bounds.Top, lineY + 1, bounds.Bottom);
+                    //
+                    TreeNode parent = node.Parent;
+                    for (int x = lineX - indent; parent != null; x -= indent)
+                    {
+                        if (parent.NextNode != null) AddVerticalLine(lines, dots, x, bounds.Top, bounds.Top, bounds.Bottom);
+                        parent = parent.Parent;
+                    }
+                    node = node.NextVisibleNode;
+                }
+                if (lines.Count > 0) graphics.FillRectangles(backBrush, lines.ToArray());
+                if (dots.Count > 0) graphics.FillRectangles(brush, dots.ToArray());
+            }
+        }
+        private static int GetButtonSize(Graphics graphics)
+        {
+            VisualStyleElement button = VisualStyleElement.TreeView.Glyph.Closed;
+            if (!Application.RenderWithVisualStyles || !VisualStyleRenderer.IsElementDefined(button)) return 9;
+            return new VisualStyleRenderer(button).GetPartSize(graphics, ThemeSizeType.Draw).Width;
+        }
+        private static void AddHorizontalLine(List<Rectangle> lines, List<Rectangle> dots, int lineX, int left, int right, int y)
+        {
+            if (left > lineX) left++;
+            if (right <= left) return;
+            //
+            lines.Add(new Rectangle(left, y, right - left, 1));
+            for (int x = left + (left - lineX) % 2; x < right; x += 2) dots.Add(new Rectangle(x, y, 1, 1));
+        }
+        private static void AddVerticalLine(List<Rectangle> lines, List<Rectangle> dots, int x, int rowTop, int top, int bottom)
+        {
+            if (bottom <= top) return;
+            //
+            lines.Add(new Rectangle(x, top, 1, bottom - top));
+            for (int y = top + (top - rowTop) % 2; y < bottom; y += 2) dots.Add(new Rectangle(x, y, 1, 1));
+        }
         // Drag and drop indicator
         private const int WM_PAINT = 0x000F;
         private const int WM_REFLECT_NOTIFY = 0x204E;
+        private const int NM_CUSTOMDRAW = -12;
+        private const int CDDS_PREPAINT = 0x1;
+        private const int CDDS_POSTPAINT = 0x2;
+        private const int CDRF_NOTIFYPOSTPAINT = 0x10;
         private const int _dropInsertionLineHalfHeight = 6;
         private TreeNode _dragOverNode;
         private Color _dragOverNodeBackColor;
@@ -1441,7 +1545,7 @@ namespace UserControls
             Point offset = ScrollPosition();
             int intNodeLevel = GetNodeLevel(tn);
 			bool blnPlusMinusClicked = false;
-			if (e.X + offset.X < LogicalToDeviceUnits(20) + (intNodeLevel * LogicalToDeviceUnits(20)))
+			if (e.X + offset.X < (intNodeLevel + 1) * Indent)
             {
 				blnPlusMinusClicked = true;
 				blnNodeProcessedOnMouseDown = true;

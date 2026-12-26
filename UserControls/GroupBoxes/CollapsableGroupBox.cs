@@ -57,6 +57,9 @@ namespace UserControls
                 if (value != _isCollapsed)
                 {
                     _isCollapsed = value;
+                    // At a scaled DPI a control anchored to the bottom cannot grow past its form, which grows in the event
+                    AnchorStyles anchor = Anchor;
+                    Anchor &= ~AnchorStyles.Bottom;
                     if (!_isCollapsed) Height = ActualHeight;
                     else Height = CollapseHeight;
                     //
@@ -65,6 +68,7 @@ namespace UserControls
                     Invalidate();
                     //
                     if (OnCollapsedChanged != null) OnCollapsedChanged(this);
+                    Anchor = anchor;
                 }
             }
         }
@@ -117,7 +121,9 @@ namespace UserControls
             g.FillRectangle(SystemBrushes.Control, background);
             //g.DrawRectangle(SystemPens.ActiveBorder, background);
             //
-            if (IsCollapsed) g.DrawImage(Properties.Resources.Expand, _buttonRectangle);
+            Image image = SvgIcons.GetImage(IsCollapsed ? "Expand" : "Collapse", _buttonRectangle.Size);
+            if (image != null) g.DrawImage(image, _buttonRectangle);
+            else if (IsCollapsed) g.DrawImage(Properties.Resources.Expand, _buttonRectangle);
             else g.DrawImage(Properties.Resources.Collapse, _buttonRectangle);
         }
         protected override void OnMouseUp(MouseEventArgs e)
@@ -137,6 +143,12 @@ namespace UserControls
             UpdatebuttonPosition();
             //
             base.OnResize(e);
+        }
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+        {
+            if ((specified & BoundsSpecified.Height) != 0) ActualHeight = (int)Math.Round(ActualHeight * factor.Height);
+            //
+            base.ScaleControl(factor, specified);
         }
         protected override void OnLayout(LayoutEventArgs levent)
         {

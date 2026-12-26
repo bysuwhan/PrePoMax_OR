@@ -40,12 +40,14 @@ namespace vtkn
     public:
         PartActor(const vtkn_part_style& style, const vtkn_mesh& geometry, const vtkn_mesh* modelEdges,
                   const vtkn_mesh* modelEdgesToDraw);
+        PartActor(const vtkn_part_style& style, PartActor& source, const double* coordinates, int pointCount,
+                  const int32_t* quads = nullptr, int quadCount = 0);
         // An actor drawing a poly data or the output of a pipeline, as vtkMaxActor(data, mapper)
         PartActor(const vtkn_part_style& style, vtkPolyData* polyData);
         PartActor(const vtkn_part_style& style, vtkAlgorithmOutput* output);
         // A transformed copy, as vtkMaxActor(actor) followed by TransformMaxActor: its own transformed data, the
         // properties of the source, not picked
-        PartActor(const PartActor& source, vtkTransform* transform);
+        PartActor(PartActor& source, vtkTransform* transform);
         // A section actor: its faces, element edges and outline, and the result extremes of the part it cuts
         PartActor(const vtkn_part_style& style, vtkPolyData* faces, vtkPolyData* elementEdges,
                   vtkPolyData* modelEdges, const PartActor& part);
@@ -95,6 +97,9 @@ namespace vtkn
         // Results (G3): the point values and extreme nodes, the cell values with their color table, the coloring by
         // the lookup table of the results
         void SetPointScalars(const float* values, int count, const vtkn_extreme_nodes* extremes);
+        void MarkGlyph(bool standard) { Glyph = true; StandardGlyph = standard; }
+        bool IsStandardGlyph() const { return StandardGlyph; }
+        bool IsGlyph() const { return Glyph; }
         bool HasExtremes() const { return HasExtremeNodes; }
         const vtkn_extreme_nodes& GetExtremes() const { return Extremes; }
         bool HasPointScalars() const { return PointScalars != nullptr; }
@@ -109,7 +114,9 @@ namespace vtkn
         void RemoveAllClippingPlanes();
         void SetSectionViewData(vtkUnstructuredGrid* volumeGrid, const double* sectionColor, int hatchIndex,
                                 bool hasVolumeCells);
-        vtkUnstructuredGrid* GetVolumeGrid() { return VolumeGrid; }
+        vtkUnstructuredGrid* GetVolumeGrid();
+        vtkUnstructuredGrid* GetSourceVolume() { return SourceVolume ? SourceVolume : VolumeGrid; }
+        vtkTransform* GetVolumeTransform() { return SourceVolume ? CopyTransform.GetPointer() : nullptr; }
         const double* GetSectionColor() const { return SectionColor; }
         int GetHatchIndex() const { return HatchIndex; }
         bool GetHasVolumeCells() const { return HasVolumeCells; }
@@ -117,8 +124,9 @@ namespace vtkn
         // Animation (G5): the frames of InitializeAnimation and the frame shown
         void AddAnimationFrame(const float* coordinates, int pointCount, const float* values, int valueCount,
                                const vtkn_extreme_nodes* extremes, const float* modelEdgeCoordinates,
-                               int modelEdgePointCount);
+                               int modelEdgePointCount, int slot = -1, int number = -1);
         bool IsAnimated() const { return !AnimationFrames.empty(); }
+        void RefreshAnimatedCopy(PartActor& source);
         void SetAnimationFrame(int frameNumber);
         // A frame between two frames, weighted toward the next one
         void SetAnimationFrame(int frameNumber, int nextFrameNumber, double weight);
@@ -131,7 +139,8 @@ namespace vtkn
         void SetIsPartHighlight(bool isPartHighlight) { PartHighlight = isPartHighlight; }
         bool IsPartHighlight() const { return PartHighlight; }
         // UpdateMeasurementActor: the points move and the cells stay; normals (or null) move with a symbol
-        void SetPartPoints(const double* coordinates, int count, const double* edgeCoordinates, int edgeCount);
+        void SetPartPoints(const double* coordinates, int count, const double* edgeCoordinates, int edgeCount,
+                           bool deform = false);
         void SetPoints(const double* coordinates, int count, const double* normals);
         bool GetGeometryHiddenBySectionView() const { return GeometryHiddenBySectionView; }
         void SetGeometryHiddenBySectionView(bool hidden) { GeometryHiddenBySectionView = hidden; }
@@ -163,6 +172,7 @@ namespace vtkn
         }
 
     private:
+        void CreateSurface(vtkPolyData* polyActor);
         void CreateFromMesh(const vtkn_mesh& geometry, const vtkn_mesh* modelEdges, const vtkn_mesh* modelEdgesToDraw);
         void CreateNodal(const vtkn_mesh& geometry);
         void CreateFromMapper(vtkMapper* mapper);
@@ -182,6 +192,8 @@ namespace vtkn
         static constexpr const char* PointNormalsName = "Normals";
 
         vtkn_part_style Style;
+        bool Glyph = false;
+        bool StandardGlyph = false;
         std::string ParentName;
         std::vector<int> SourceCells;
         vtkSmartPointer<vtkFloatArray> PointScalars;
@@ -190,6 +202,7 @@ namespace vtkn
         vtkn_extreme_nodes Extremes = {};
         bool HasExtremeNodes = false;
         vtkSmartPointer<vtkUnstructuredGrid> VolumeGrid;
+        vtkSmartPointer<vtkUnstructuredGrid> SourceVolume;
         // The point size and line width before the selection formatting, which is applied again with new colors
         float UnformattedPointSize = -1;
         float UnformattedLineWidth = -1;
@@ -202,6 +215,7 @@ namespace vtkn
         vtkSmartPointer<vtkPolyData> SymbolInput;
         struct AnimationFrame
         {
+            int Number = -1;
             vtkSmartPointer<vtkPoints> Points;
             vtkSmartPointer<vtkDataArray> PointNormals;
             vtkSmartPointer<vtkPoints> ModelEdgesPoints;
@@ -209,9 +223,19 @@ namespace vtkn
             bool HasExtremes = false;
             vtkn_extreme_nodes Extremes = {};
         };
+        // Connectivity stays fixed when only the points of an animation change.
+        vtkSmartPointer<vtkCellArray> AnimationPolys;
+        vtkMTimeType AnimationPolysTime = 0;
+        bool AnimationOriented = false;
+        std::vector<std::array<int, 3>> AnimationTriangles;
+        bool AnimationSmooth = false;
         std::vector<AnimationFrame> AnimationFrames;
         AnimationFrame BlendedAnimationFrame;
         void ApplyAnimationFrame(const AnimationFrame& frame);
+        void PrepareNormals(AnimationFrame& frame, vtkPolyData* polyData);
+        void EnsureNormals(AnimationFrame& frame, int keep);
+        AnimationFrame& FindFrame(int number);
+        std::array<int, 4> NormalCache = { -1, -1, -1, -1 };
         bool GeometryHiddenBySectionView = false;
         bool ElementEdgesDrawnByParts = false;
         bool NodesVisible = false;

@@ -63,6 +63,8 @@ namespace GmshCommon
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void gmshModelAdd(byte[] name, out int ierr);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void gmshModelRemove(out int ierr);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void gmshModelGetCurrent(out IntPtr name, out int ierr);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void gmshModelSetCurrent(byte[] name, out int ierr);
@@ -109,6 +111,10 @@ namespace GmshCommon
         public static extern void gmshModelGetValue(int dim, int tag, double[] parametricCoord,
                                                     IntPtr parametricCoord_n, out IntPtr coord, out IntPtr coord_n,
                                                     out int ierr);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void gmshModelGetDerivative(int dim, int tag, double[] parametricCoord,
+                                                         IntPtr parametricCoord_n, out IntPtr derivatives,
+                                                         out IntPtr derivatives_n, out int ierr);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void gmshModelGetNormal(int tag, double[] parametricCoord, IntPtr parametricCoord_n,
                                                      out IntPtr normals, out IntPtr normals_n, out int ierr);

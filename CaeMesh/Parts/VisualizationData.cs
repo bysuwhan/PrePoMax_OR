@@ -45,6 +45,8 @@ namespace CaeMesh
         [PmxKey(12)] protected int[] _faceKernelIds;
         [PmxKey(13)] protected int[] _edgeKernelIds;
         [PmxKey(14)] protected int[] _vertexNodeIds;
+        [NonSerialized] private volatile DisplayTopology _displayTopology;
+        [NonSerialized] private volatile VisualizationCellIndex _cellIndex;
 
 
         // Properties                                                                                                               
@@ -398,10 +400,59 @@ namespace CaeMesh
             for (int i = 0; i < rows.Length; i++) copy[i] = (int[])rows[i]?.Clone();
             return copy;
         }
+        internal DisplayTopology GetDisplayTopology()
+        {
+            DisplayTopology topology = _displayTopology;
+            if (topology == null || !topology.Matches(this))
+            {
+                topology = new DisplayTopology(this);
+                _displayTopology = topology;
+            }
+            return topology;
+        }
+        internal void GetSelectedCellIndices(HashSet<int> elementIds, List<int> indices)
+        {
+            VisualizationCellIndex index = _cellIndex;
+            if (index == null || !index.Matches(_cellIds))
+            {
+                index = new VisualizationCellIndex(_cellIds);
+                _cellIndex = index;
+            }
+            index.Find(elementIds, indices);
+        }
         public void ExtractVisualizationCellsFromElements3D(Dictionary<int, FeElement> elements, int[] elementIds)
         {
+            // All linear solids have triangle or quadrilateral faces. Mixed orders need the full eight-node key.
+            foreach (int id in elementIds)
+            {
+                if (elements[id].NodeIds.Length > 8)
+                {
+                    ExtractSolidFaces(elements, elementIds, static nodes => new SortedIntKey(nodes));
+                    return;
+                }
+            }
+            ExtractSolidFaces(elements, elementIds, GetLinearFaceKey);
+        }
+        private static (int, int, int, int) GetLinearFaceKey(int[] nodes)
+        {
+            int a = nodes[0];
+            int b = nodes[1];
+            int c = nodes[2];
+            int d = nodes.Length == 4 ? nodes[3] : a;
+            if (a > b) (a, b) = (b, a);
+            if (c > d) (c, d) = (d, c);
+            if (a > c) (a, c) = (c, a);
+            if (b > d) (b, d) = (d, b);
+            if (b > c) (b, c) = (c, b);
+            // Match SortedIntKey's set semantics for collapsed faces by padding with the smallest id.
+            if (b == c) b = a;
+            if (c == d) (b, c) = (a, b);
+            return (a, b, c, d);
+        }
+        private void ExtractSolidFaces<TKey>(Dictionary<int, FeElement> elements, int[] elementIds, Func<int[], TKey> getKey)
+        {
             Dictionary<Type, int[][]> localFaces = new Dictionary<Type, int[][]>();
-            Dictionary<SortedIntKey, (int ElementId, int FaceIndex)> faces = new Dictionary<SortedIntKey, (int, int)>();
+            Dictionary<TKey, (int ElementId, int FaceIndex)> faces = new Dictionary<TKey, (int, int)>();
             int[][] buffers = new int[9][]; // Up to eight nodes per face
             int freeFaceCount = 0;
             foreach (int id in elementIds)
@@ -423,7 +474,7 @@ namespace CaeMesh
                     int[] face = indices[i];
                     int[] buffer = buffers[face.Length];
                     for (int j = 0; j < face.Length; j++) buffer[j] = element.NodeIds[face[j]];
-                    SortedIntKey key = new SortedIntKey(buffer);
+                    TKey key = getKey(buffer);
                     ref var owner = ref CollectionsMarshal.GetValueRefOrAddDefault(faces, key, out bool exists);
                     if (!exists)
                     {
@@ -827,18 +878,19 @@ namespace CaeMesh
         public HashSet<int> GetNodeIdsForAllEdges()
         {
             HashSet<int> edgeNodeIds = new HashSet<int>();
-            //
-            if (_edgeCellIdsByEdge != null)
+            AddNodeIdsForAllEdges(edgeNodeIds);
+            return edgeNodeIds;
+        }
+        internal void AddNodeIdsForAllEdges(HashSet<int> edgeNodeIds)
+        {
+            if (_edgeCellIdsByEdge == null) return;
+            foreach (int[] edge in _edgeCellIdsByEdge)
             {
-                for (int i = 0; i < _edgeCellIdsByEdge.Length; i++)
+                foreach (int cellId in edge)
                 {
-                    for (int j = 0; j < _edgeCellIdsByEdge[i].Length; j++)
-                    {
-                        edgeNodeIds.UnionWith(_edgeCells[_edgeCellIdsByEdge[i][j]]);
-                    }
+                    foreach (int nodeId in _edgeCells[cellId]) edgeNodeIds.Add(nodeId);
                 }
             }
-            return edgeNodeIds;
         }
         public int[] GetOrderedNodeIdsForEdgeId(int edgeId)
         {

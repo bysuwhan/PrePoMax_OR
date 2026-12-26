@@ -573,8 +573,8 @@ extern "C"
             InteractorStyle* style = View::FromHandle(view)->GetInteractorStyle();
             switch (navigation)
             {
-                case VTKN_NAVIGATE_ROTATE_BY_DISPLAY_DELTA: style->RotateByDisplayDelta(a, b, true); break;
-                case VTKN_NAVIGATE_PAN_BY_DISPLAY_DELTA: style->PanByDisplayDelta(a, b, true); break;
+                case VTKN_NAVIGATE_ROTATE_BY_DISPLAY_DELTA: style->RotateByDisplayDelta(a, b, c == 0); break;
+                case VTKN_NAVIGATE_PAN_BY_DISPLAY_DELTA: style->PanByDisplayDelta(a, b, c == 0); break;
                 case VTKN_NAVIGATE_ZOOM_AT_POINT:
                     style->ZoomAtDisplayPoint(a, static_cast<int>(b), static_cast<int>(c), true);
                     break;
@@ -597,6 +597,11 @@ extern "C"
                 case VTKN_NAVIGATE_SET_ANIMATING: style->SetAnimating(a != 0); break;
                 case VTKN_NAVIGATE_SET_SHIFT_ZOOM: style->SetShiftZoom(a != 0); break;
                 case VTKN_NAVIGATE_SET_OWNER_BOX_ZOOM: style->SetOwnerBoxZoom(a != 0); break;
+                case VTKN_NAVIGATE_WHEEL:
+                case VTKN_NAVIGATE_WHEEL_WITH_CTRL:
+                    style->ZoomByWheel(a, static_cast<int>(b), static_cast<int>(c),
+                                       navigation == VTKN_NAVIGATE_WHEEL_WITH_CTRL);
+                    break;
                 default: throw Error(VTKN_ERROR_INVALID_ARGUMENT, "The navigation is not one of vtkn_navigation.");
             }
             return VTKN_OK;

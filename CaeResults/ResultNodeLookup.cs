@@ -9,6 +9,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
 
 namespace CaeResults
 {
@@ -17,15 +19,23 @@ namespace CaeResults
         // Variables                                                                                                                
         private Dictionary<int, int> _sparse;
         private int _first;
+        private int _linearCount;
         private int[] _indices;
         private int[] _labels;
 
 
         // Properties                                                                                                               
-        public int Count { get { return _sparse?.Count ?? _labels?.Length ?? _indices.Length; } }
+        internal bool IsCompact { get { return _sparse == null; } }
+        public int Count { get { return _sparse?.Count ?? _labels?.Length ?? _indices?.Length ?? _linearCount; } }
 
 
         // Constructor                                                                                                              
+        private ResultNodeLookup(int first, int[] indices)
+        {
+            _first = first;
+            _indices = indices;
+            CompactLinearIndices();
+        }
         public ResultNodeLookup(Dictionary<int, int> indices, bool compact)
         {
             _sparse = indices;
@@ -59,20 +69,54 @@ namespace CaeResults
                 indices.Keys.CopyTo(_labels, 0);
             }
             _sparse = null;
+            if (consecutive) CompactLinearIndices();
         }
 
 
         // Methods                                                                                                                  
+        private void CompactLinearIndices()
+        {
+            // Ordered result files commonly map each consecutive label to its zero-based row.
+            for (int i = 0; i < _indices.Length; i++)
+                if (_indices[i] != i) return;
+            _linearCount = _indices.Length;
+            _indices = null;
+        }
+        public static ResultNodeLookup Read(BinaryReader reader)
+        {
+            int count = reader.ReadInt32();
+            CaeGlobals.ReadWrite.CheckRemainingBytes(reader, 8L * count);
+            // Inspect the labels in place before allocating. Unordered and sparse data keep the dictionary path.
+            if (count > 0 && BitConverter.IsLittleEndian && reader.BaseStream is MemoryStream stream &&
+                stream.TryGetBuffer(out ArraySegment<byte> buffer))
+            {
+                ReadOnlySpan<int> pairs = MemoryMarshal.Cast<byte, int>(buffer.AsSpan((int)stream.Position, checked(count * 8)));
+                int first = pairs[0];
+                int i = 1;
+                while (i < count && pairs[2 * i] == (long)first + i) i++;
+                if (i == count)
+                {
+                    int[] indices = new int[count];
+                    for (int j = 0; j < count; j++) indices[j] = pairs[2 * j + 1];
+                    stream.Position += count * 8;
+                    return new ResultNodeLookup(first, indices);
+                }
+            }
+            Dictionary<int, int> sparse = new Dictionary<int, int>(count);
+            for (int i = 0; i < count; i++) sparse.Add(reader.ReadInt32(), reader.ReadInt32());
+            return new ResultNodeLookup(sparse, true);
+        }
         public bool TryGetResultNodeId(int id, out int index)
         {
-            if (_indices == null) return _sparse.TryGetValue(id, out index) && index >= 0;
+            if (_sparse != null) return _sparse.TryGetValue(id, out index) && index >= 0;
             int offset = unchecked(id - _first);
-            index = (uint)offset < (uint)_indices.Length ? _indices[offset] : -1;
+            if (_indices == null) index = (uint)offset < (uint)_linearCount ? offset : -1;
+            else index = (uint)offset < (uint)_indices.Length ? _indices[offset] : -1;
             return index >= 0;
         }
         public IEnumerator<KeyValuePair<int, int>> GetEnumerator()
         {
-            if (_indices == null)
+            if (_sparse != null)
             {
                 foreach (var entry in _sparse) yield return entry;
             }
@@ -82,7 +126,7 @@ namespace CaeResults
                 for (int i = 0; i < count; i++)
                 {
                     int id = _labels == null ? _first + i : _labels[i];
-                    yield return new KeyValuePair<int, int>(id, _indices[id - _first]);
+                    yield return new KeyValuePair<int, int>(id, _indices == null ? i : _indices[id - _first]);
                 }
             }
         }

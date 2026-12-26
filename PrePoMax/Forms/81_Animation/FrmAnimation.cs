@@ -73,10 +73,9 @@ namespace PrePoMax.Forms
         {
             InitializeComponent();
             //
-            groupBox4.Text = "Animation pipeline";
-            cbGraphicsRam.Text = "Use persistent VTK frame buffers";
-            cbGraphicsRam.Checked = true;
-            cbGraphicsRam.Enabled = false;
+            int missingWidth = cbUniformTime.Right - LogicalToDeviceUnits(2) + LogicalToDeviceUnits(5) +
+                               lNumberOfTimeFrames.Width - numNumberOfTimeFrames.Left;
+            if (missingWidth > 0) Width += missingWidth;
             //
             _updateAnimation = false;
             _expandedSize = Size;            
@@ -84,6 +83,9 @@ namespace PrePoMax.Forms
             _uniformTimeAvailable = true;
             //
             btnMoreLess_Click(null, null);
+            //
+            groupBox1.Layout += groupBox1_Layout;
+            groupBox1.PerformLayout();
         }
 
 
@@ -92,6 +94,19 @@ namespace PrePoMax.Forms
         {
             if (_form == null || _controller == null)
                 throw new Exception("The controler or the form of the FrmAnimation form are not set.");
+        }
+        private void groupBox1_Layout(object sender, LayoutEventArgs e)
+        {
+            AlignLabelToControl(lNumberOfFrames, numNumberOfFrames, rbScaleFactor);
+            AlignLabelToControl(lIncrementStep, numIncrementStep, rbTimeIncrements);
+            AlignLabelToControl(lNumberOfAngles, numNumberOfAngles, rbHarmonic);
+            AlignLabelToControl(lNumberOfTimeFrames, numNumberOfTimeFrames, cbUniformTime);
+        }
+        private void AlignLabelToControl(Label label, Control control, Control leftControl)
+        {
+            int left = Math.Max(leftControl.Right - LogicalToDeviceUnits(2),
+                                control.Left - LogicalToDeviceUnits(5) - label.Width);
+            label.Left = Math.Min(left, control.Left - label.Width);
         }
         private void btnPlayBackward_Click(object sender, EventArgs e)
         {
@@ -119,8 +134,8 @@ namespace PrePoMax.Forms
             {
                 _expanded = false;
                 btnMoreLess.Text = CaeGlobals.UiText.Get("More");
-                size = new Size((int)Math.Round(320 * CurrentAutoScaleDimensions.Width / 7F),
-                                (int)Math.Round(118 * CurrentAutoScaleDimensions.Height / 15F));
+                size = new Size(_expandedSize.Width,
+                                Height - ClientSize.Height + (int)Math.Round(79 * CurrentAutoScaleDimensions.Height / 15F));
             }
 
             this.MaximumSize = size;
@@ -267,14 +282,6 @@ namespace PrePoMax.Forms
             if (rbLimitsCurrentFrame.Checked) _colorSpectrumLimitsType = ColorSpectrumLimitsType.CurrentFrame;
             else _colorSpectrumLimitsType = ColorSpectrumLimitsType.AllFrames;
             UpdateAnimation();
-        }
-        // Acceleration
-        private void cbGraphicsRam_CheckedChanged(object sender, EventArgs e)
-        {
-            if (_form == null) return;
-            _form.SetAnimationAcceleration(cbGraphicsRam.Checked);
-            Stop();
-            _updateAnimation = true;
         }
         // Movie options
         private void cbEncoderOptions_CheckedChanged(object sender, EventArgs e)
@@ -513,8 +520,6 @@ namespace PrePoMax.Forms
             AnimationTypeChanged(false);
             rbAnimationStyle_CheckedChanged(null, null);
             numFramesPerSecond_ValueChanged(null, null);
-
-            cbGraphicsRam_CheckedChanged(null, null);
 
             rbLimitChanged_CheckedChanged(null, null);  // this calls UpdateFrame
 

@@ -152,13 +152,58 @@ namespace CaeMesh
             }
         }
         /// <summary>
+        /// The nodes inside the edge by their shares of its length, from its first parameter on.
+        /// </summary>
+        public static double[] GetNodeShares(int edgeId)
+        {
+            Gmsh.Model.Mesh.GetCurveNodes(edgeId, out _, out _, out double[] parameters);
+            if (parameters.Length == 0 || !GetLengths(edgeId, out double[] sampleParameters, out double[] sampleLengths))
+                return new double[0];
+            double length = sampleLengths[NumOfLengthSamples];
+            return parameters.OrderBy(parameter => parameter)
+                             .Select(parameter => GetLength(sampleParameters, sampleLengths, parameter) / length).ToArray();
+        }
+        /// <summary>
+        /// Moves the nodes inside the edge to the given shares of its length, as many as the edge has.
+        /// </summary>
+        public static void PlaceNodes(int edgeId, double[] shares)
+        {
+            Gmsh.Model.Mesh.GetCurveNodes(edgeId, out IntPtr[] tags, out _, out double[] parameters);
+            if (tags.Length != shares.Length || parameters.Length != tags.Length ||
+                !GetLengths(edgeId, out double[] sampleParameters, out double[] sampleLengths)) return;
+            double length = sampleLengths[NumOfLengthSamples];
+            int[] order = Enumerable.Range(0, tags.Length).OrderBy(i => parameters[i]).ToArray();
+            for (int i = 0; i < order.Length; i++)
+            {
+                double[] parameter = { GetParameter(sampleParameters, sampleLengths, shares[i] * length) };
+                Gmsh.Model.GetValue(1, edgeId, parameter, out double[] point);
+                if (point.Length == 3) Gmsh.Model.Mesh.SetNode(tags[order[i]], point, parameter);
+            }
+        }
+        private static bool GetLengths(int edgeId, out double[] sampleParameters, out double[] sampleLengths)
+        {
+            Gmsh.Model.GetParametrizationBounds(1, edgeId, out double[] min, out double[] max);
+            sampleParameters = Enumerable.Range(0, NumOfLengthSamples + 1)
+                                         .Select(i => min[0] + (max[0] - min[0]) * i / NumOfLengthSamples).ToArray();
+            sampleLengths = new double[NumOfLengthSamples + 1];
+            Gmsh.Model.GetValue(1, edgeId, sampleParameters, out double[] points);
+            if (points.Length != 3 * sampleParameters.Length) return false;
+            for (int i = 1; i <= NumOfLengthSamples; i++)
+                sampleLengths[i] = sampleLengths[i - 1] + GetDistance(new[] { points[3 * i], points[3 * i + 1], points[3 * i + 2] },
+                    new[] { points[3 * i - 3], points[3 * i - 2], points[3 * i - 1] });
+            return sampleLengths[NumOfLengthSamples] > 0;
+        }
+        /// <summary>
         /// Returns the surfaces whose elements are the mirror images of elements across the plane, and whose nodes
         /// are placed so.
         /// </summary>
         public static List<int> Place(GmshMirrorPlane plane)
         {
+            return Place(plane, out _);
+        }
+        public static List<int> Place(GmshMirrorPlane plane, out Dictionary<long, long> nodeImage)
+        {
             List<int> mirroredSurfaceIds = new List<int>();
-            Dictionary<long, long> nodeImage;
             Dictionary<long, double[]> nodeCoor;
             Dictionary<int, long[]> pieceIdTags;
             HashSet<int> mirroredEdgeIds;
@@ -246,6 +291,72 @@ namespace CaeMesh
                 }
             }
             return mirroredSurfaceIds;
+        }
+        /// <summary>
+        /// Gives a plane surface that is its own image across the plane the better of the two halves of its mesh on both
+        /// sides (GmshBoundaryRows.MakeSymmetric).
+        /// </summary>
+        public static void MakeSymmetric(GmshMirrorPlane plane, int surfaceId, bool quads)
+        {
+            if (plane.SurfaceIdImageId.TryGetValue(surfaceId, out int imageId) && imageId == surfaceId &&
+                GmshQuadSurface.IsPlane(surfaceId) &&
+                GetEdgeNodeImages(plane, out Dictionary<long, long> nodeImage, out _, out _, out _))
+                GmshBoundaryRows.MakeSymmetric(plane, surfaceId, nodeImage, quads);
+        }
+        /// <summary>
+        /// Gives the plane surfaces that are mirror images of each other but not meshed so the mesh of the best of them
+        /// (GmshBoundaryRows.GetLayoutRank): rows at the edges and layouts of a part of a face are found for each surface
+        /// alone. One that is its own image gets the better of its halves on both sides. Two that the user set differently
+        /// (haveSameSetting) stay as they are. Returns the surfaces that have the mesh of another one now, with that one.
+        /// </summary>
+        public static Dictionary<int, int> CopyMeshes(List<GmshMirrorPlane> planes, Func<int, int, bool> haveSameSetting,
+                                                      bool quads)
+        {
+            List<HashSet<int>> mirrored = planes.Select(plane => new HashSet<int>(Place(plane))).ToList();
+            for (int p = 0; p < planes.Count; p++)
+            {
+                foreach (int surfaceId in planes[p].SurfaceIdImageId.Keys.OrderBy(id => id))
+                {
+                    if (!mirrored[p].Contains(surfaceId)) MakeSymmetric(planes[p], surfaceId, quads);
+                }
+            }
+            HashSet<int> visited = new HashSet<int>();
+            Dictionary<int, int> copies = new Dictionary<int, int>();
+            foreach (int surfaceId in planes.SelectMany(plane => plane.SurfaceIdImageId.Keys).Distinct().OrderBy(id => id))
+            {
+                if (!visited.Add(surfaceId) || !GmshQuadSurface.IsPlane(surfaceId)) continue;
+                List<int> images = new List<int> { surfaceId };
+                bool copy = false;
+                for (int i = 0; i < images.Count; i++)
+                {
+                    for (int p = 0; p < planes.Count; p++)
+                    {
+                        if (!planes[p].SurfaceIdImageId.TryGetValue(images[i], out int imageId) || imageId == images[i] ||
+                            !haveSameSetting(images[i], imageId)) continue;
+                        copy |= !mirrored[p].Contains(images[i]);
+                        if (visited.Add(imageId)) images.Add(imageId);
+                    }
+                }
+                if (!copy) continue;
+                var ranks = images.Select(id => new { Id = id, Rank = GmshBoundaryRows.GetLayoutRank(id) }).ToList();
+                if (ranks.Any(entry => entry.Rank == null)) continue;
+                List<int> sources = new List<int> { ranks.OrderBy(entry => entry.Rank[0]).ThenBy(entry => entry.Rank[1])
+                                                         .ThenBy(entry => entry.Rank[2]).ThenBy(entry => entry.Rank[3])
+                                                         .ThenBy(entry => entry.Id).First().Id };
+                for (int i = 0; i < sources.Count; i++)
+                {
+                    foreach (GmshMirrorPlane plane in planes)
+                    {
+                        if (!plane.SurfaceIdImageId.TryGetValue(sources[i], out int imageId) || sources.Contains(imageId) ||
+                            !haveSameSetting(sources[i], imageId) ||
+                            !GetEdgeNodeImages(plane, out Dictionary<long, long> nodeImage, out _, out _, out _) ||
+                            !GmshBoundaryRows.CopyMirrored(plane, sources[i], imageId, nodeImage, quads)) continue;
+                        sources.Add(imageId);
+                        copies[imageId] = sources[0];
+                    }
+                }
+            }
+            return copies;
         }
         /// <summary>
         /// The image of every element among the elements, -1 for none, and the images of their nodes added to those
@@ -363,9 +474,9 @@ namespace CaeMesh
         /// parameter, and the edges all of whose pieces have images of as many nodes. An edge that is split has the
         /// node nearest each split as the end of its pieces there. False when a vertex has no node.
         /// </summary>
-        private static bool GetEdgeNodeImages(GmshMirrorPlane plane, out Dictionary<long, long> nodeImage,
-                                              out Dictionary<long, double[]> nodeCoor,
-                                              out Dictionary<int, long[]> pieceIdTags, out HashSet<int> mirroredEdgeIds)
+        internal static bool GetEdgeNodeImages(GmshMirrorPlane plane, out Dictionary<long, long> nodeImage,
+                                               out Dictionary<long, double[]> nodeCoor,
+                                               out Dictionary<int, long[]> pieceIdTags, out HashSet<int> mirroredEdgeIds)
         {
             nodeImage = new Dictionary<long, long>();
             nodeCoor = new Dictionary<long, double[]>();

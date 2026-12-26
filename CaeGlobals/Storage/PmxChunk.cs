@@ -53,34 +53,57 @@ namespace CaeGlobals
         // then the frames
         public static PmxChunk Create(string name, byte[] rawBytes, byte codec, int compressionLevel)
         {
-            byte[] stored;
-            if (codec == CodecZstd)
+            if (codec == CodecZstd) return Compress(name, rawBytes, compressionLevel);
+            if (codec != CodecNone) throw new ArgumentOutOfRangeException(nameof(codec));
+            PmxChunk chunk = new PmxChunk(name, codec, rawBytes.LongLength, PmxCrc32.Compute(rawBytes), rawBytes);
+            chunk._isIntact = true;
+            return chunk;
+        }
+        internal static PmxChunk Compress(string name, ReadOnlyMemory<byte> data, int compressionLevel)
+        {
+            int count = Math.Max(1, (int)(((long)data.Length + SegmentLength - 1) / SegmentLength));
+            byte[][] frames = new byte[count][];
+            int[] lengths = new int[count];
+            // Reuse a compressor and its scratch space across frames. Cap simultaneous large buffers per chunk.
+            int workers = Math.Min(count, Math.Min(Environment.ProcessorCount, 16));
+            int next = -1;
+            Parallel.For(0, workers, worker =>
             {
-                int count = Math.Max(1, (int)((rawBytes.LongLength + SegmentLength - 1) / SegmentLength));
-                byte[][] frames = new byte[count][];
-                Parallel.For(0, count, i =>
+                using (ZstdSharp.Compressor compressor = new ZstdSharp.Compressor(compressionLevel))
                 {
-                    int offset = i * SegmentLength;
-                    int length = Math.Min(SegmentLength, rawBytes.Length - offset);
-                    using (ZstdSharp.Compressor compressor = new ZstdSharp.Compressor(compressionLevel))
-                        frames[i] = compressor.Wrap(new ReadOnlySpan<byte>(rawBytes, offset, length)).ToArray();
-                });
-                long storedLength = 4 + 8L * count;
-                foreach (var frame in frames) storedLength += frame.Length;
-                stored = new byte[storedLength];
-                BitConverter.GetBytes(count).CopyTo(stored, 0);
-                int position = 4 + 8 * count;
-                for (int i = 0; i < count; i++)
-                {
-                    BitConverter.GetBytes(Math.Min(SegmentLength, rawBytes.Length - i * SegmentLength)).CopyTo(stored, 4 + 8 * i);
-                    BitConverter.GetBytes(frames[i].Length).CopyTo(stored, 8 + 8 * i);
-                    Buffer.BlockCopy(frames[i], 0, stored, position, frames[i].Length);
-                    position += frames[i].Length;
+                    byte[] buffer = null;
+                    int i;
+                    while ((i = System.Threading.Interlocked.Increment(ref next)) < count)
+                    {
+                        int offset = i * SegmentLength;
+                        int length = Math.Min(SegmentLength, data.Length - offset);
+                        if (buffer == null)
+                            buffer = GC.AllocateUninitializedArray<byte>(ZstdSharp.Compressor.GetCompressBound(length));
+                        int written = compressor.Wrap(data.Span.Slice(offset, length), buffer.AsSpan());
+                        lengths[i] = written;
+                        // Keep the last buffer or a nearly full frame directly, avoiding an extra large copy.
+                        if (i >= count - workers || written >= buffer.Length / 2)
+                        {
+                            frames[i] = buffer;
+                            buffer = null;
+                        }
+                        else frames[i] = buffer.AsSpan(0, written).ToArray();
+                    }
                 }
+            });
+            int position = 4 + 8 * count;
+            int storedLength = position;
+            foreach (int length in lengths) storedLength = checked(storedLength + length);
+            byte[] stored = GC.AllocateUninitializedArray<byte>(storedLength);
+            BitConverter.TryWriteBytes(stored, count);
+            for (int i = 0; i < count; i++)
+            {
+                BitConverter.TryWriteBytes(stored.AsSpan(4 + 8 * i), Math.Min(SegmentLength, data.Length - i * SegmentLength));
+                BitConverter.TryWriteBytes(stored.AsSpan(8 + 8 * i), lengths[i]);
+                Buffer.BlockCopy(frames[i], 0, stored, position, lengths[i]);
+                position += lengths[i];
             }
-            else if (codec == CodecNone) stored = rawBytes;
-            else throw new ArgumentOutOfRangeException(nameof(codec));
-            PmxChunk chunk = new PmxChunk(name, codec, rawBytes.LongLength, PmxCrc32.Compute(stored), stored);
+            PmxChunk chunk = new PmxChunk(name, CodecZstd, data.Length, PmxCrc32.Compute(stored), stored);
             chunk._isIntact = true;
             return chunk;
         }
@@ -96,8 +119,10 @@ namespace CaeGlobals
             if (_codec != CodecZstd)
                 throw new PmxStorageException("The part '" + _name + "' of the file uses the unknown codec " + _codec + ".");
             //
-            byte[] raw = new byte[_rawLength];
+            if (_storedBytes.Length < 4) throw new PmxStorageException("The part '" + _name + "' of the file is damaged.");
             int count = BitConverter.ToInt32(_storedBytes, 0);
+            if (count < 1 || 4 + 8L * count > _storedBytes.Length)
+                throw new PmxStorageException("The part '" + _name + "' of the file is damaged.");
             int[] rawOffsets = new int[count];
             int[] storedOffsets = new int[count];
             int rawOffset = 0;
@@ -106,11 +131,18 @@ namespace CaeGlobals
             {
                 rawOffsets[i] = rawOffset;
                 storedOffsets[i] = storedOffset;
-                rawOffset += BitConverter.ToInt32(_storedBytes, 4 + 8 * i);
-                storedOffset += BitConverter.ToInt32(_storedBytes, 8 + 8 * i);
+                int rawLength = BitConverter.ToInt32(_storedBytes, 4 + 8 * i);
+                int storedLength = BitConverter.ToInt32(_storedBytes, 8 + 8 * i);
+                if (rawLength < 0 || rawLength > int.MaxValue - rawOffset ||
+                    storedLength < 0 || storedLength > _storedBytes.Length - storedOffset)
+                    throw new PmxStorageException("The part '" + _name + "' of the file is damaged.");
+                rawOffset += rawLength;
+                storedOffset += storedLength;
             }
             if (rawOffset != _rawLength || storedOffset != _storedBytes.Length)
                 throw new PmxStorageException("The part '" + _name + "' of the file is damaged.");
+            // All output ranges are contiguous and validated before the frame decoders fill them.
+            byte[] raw = GC.AllocateUninitializedArray<byte>(rawOffset);
             bool isDamaged = false;
             Parallel.For(0, count, i =>
             {

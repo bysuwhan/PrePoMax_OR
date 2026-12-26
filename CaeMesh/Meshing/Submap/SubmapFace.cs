@@ -53,6 +53,12 @@ namespace CaeMesh
         [PmxKey(7)] private bool _isRound;
         [PmxKey(8)] private bool _hasUnequalRoundEdges;
         [PmxKey(9)] private bool _hasSearchedTurns;
+        // Only the first child of an optional, contiguous group carries its unsplit parent.
+        [PmxKey(10)] internal SubmapFace BeforeRefinement;
+        [PmxKey(11)] internal int RefinementCount;
+        // A region of a partial layout: the points of its vertices inside an edge of the face, by their negative ids
+        [PmxKey(12)] internal Dictionary<int, double[]> Stations;
+        [PmxKey(13)] private bool _needsArcStrips;
         [NonSerialized] private bool _withoutArcStrips;
         /// <summary>
         /// How far from a right angle a corner a strip of rows ends at may lie, and from a straight one a vertex along
@@ -109,6 +115,17 @@ namespace CaeMesh
             }
         }
         /// <summary>
+        /// Whether edges of the loop turn to both sides, as the fillets on the two sides of a rounded bend do.
+        /// </summary>
+        public bool TurnsBothWays
+        {
+            get
+            {
+                return _edgeTurns != null && Array.Exists(_edgeTurns, turn => turn > 0) &&
+                       Array.Exists(_edgeTurns, turn => turn < 0);
+            }
+        }
+        /// <summary>
         /// Whether the loop is a round hole, whose logical loop SubmapHolePlacement starts.
         /// </summary>
         public bool IsRound { get { return _isRound; } }
@@ -122,6 +139,12 @@ namespace CaeMesh
         /// Whether the loop is a round hole whose edges are of unequal length, each carrying its own number of elements.
         /// </summary>
         public bool HasUnequalRoundEdges { get { return _hasUnequalRoundEdges; } }
+        // Equal shares are compatible with every preferred eightfold rim count only for
+        // one, two, four or eight arcs. Otherwise distribute the remainder over the arcs.
+        internal bool UsesProportionalRoundCounts
+        {
+            get { return _isRound && (_hasUnequalRoundEdges || 8 % _edgeIds.Length != 0); }
+        }
         /// <summary>
         /// The ids of the edges that turn in their middle, in loop order.
         /// </summary>
@@ -269,6 +292,11 @@ namespace CaeMesh
         /// </summary>
         public bool WithoutArcStrips { get { return _withoutArcStrips; } set { _withoutArcStrips = value; } }
         /// <summary>
+        /// Whether the grid of the face is too uneven without the rows along its arcs (SubmapFaceDetector.DetectByArcStrips):
+        /// it is meshed freely when it cannot have them.
+        /// </summary>
+        public bool NeedsArcStrips { get { return _needsArcStrips; } set { _needsArcStrips = value; } }
+        /// <summary>
         /// Whether the counts of the face are balanced for the rows along an arc that turns once (GetArcStrips):
         /// such a strip takes two elements from the edge at either end of it, so its sides no longer balance as those
         /// of the face without it.
@@ -333,7 +361,7 @@ namespace CaeMesh
         {
             if (_isRound)
             {
-                if (_hasUnequalRoundEdges) return 1;
+                if (UsesProportionalRoundCounts) return 1;
                 int m = _edgeIds.Length;
                 return m % 4 == 0 ? 1 : m % 2 == 0 ? 2 : 4;
             }
@@ -445,6 +473,19 @@ namespace CaeMesh
                 if (GetEdgeTurn(k) > 0 && runEdgeIds.Contains(_edgeIds[k])) rounded.Add(_edgeIds[k]);
             return rounded.ToArray();
         }
+        /// <summary>
+        /// The edges at the ends of the strip that turns once (GetBalancedArcStrip), which its rows take two elements of
+        /// each; none without such a strip, and an edge that turns itself is left out.
+        /// </summary>
+        public int[] GetBalancedArcStripEndEdgeIds()
+        {
+            int[] strip = _withoutArcStrips ? null : GetBalancedArcStrip();
+            if (strip == null) return new int[0];
+            int[] logicalEdgeIds = LogicalEdgeIds;
+            int n = logicalEdgeIds.Length;
+            int[] endEdgeIds = new int[] { logicalEdgeIds[(strip[0] + n - 1) % n], logicalEdgeIds[(strip[1] + 1) % n] };
+            return endEdgeIds.Where(edgeId => GetEdgeTurn(Array.IndexOf(_edgeIds, edgeId)) == 0).ToArray();
+        }
         private static List<int> GetStripGroupDirections(int[] directions, int first, int last)
         {
             int n = directions.Length;
@@ -545,7 +586,7 @@ namespace CaeMesh
             if (strip != null) return new TransfiniteSidePair[] { GetStripSidePair(strip) };
             if (_isRound)
             {
-                if (_hasUnequalRoundEdges) return new TransfiniteSidePair[0];
+                if (UsesProportionalRoundCounts) return new TransfiniteSidePair[0];
                 TransfiniteSidePair[] roundPairs = new TransfiniteSidePair[_edgeIds.Length - 1];
                 for (int k = 0; k < roundPairs.Length; k++)
                     roundPairs[k] = new TransfiniteSidePair(_faceId, new int[] { _edgeIds[k] }, new int[] { _edgeIds[k + 1] });
@@ -755,6 +796,32 @@ namespace CaeMesh
             return counts.ToArray();
         }
         /// <summary>
+        /// Whether a straight edge and the edges of one line that face it from end to end lie between the same lines of the
+        /// lattice the counts give. Of edges of two loops only the counts are known to disagree.
+        /// </summary>
+        internal bool AreAcross(int edgeId, int[] facingEdgeIds, Dictionary<int, int> edgeIdCount)
+        {
+            if (edgeIdCount[edgeId] != facingEdgeIds.Sum(id => edgeIdCount[id]) + facingEdgeIds.Length - 1) return false;
+            SubmapFace loop = Loops.FirstOrDefault(face => face.EdgeIds.Contains(edgeId) &&
+                                                           facingEdgeIds.All(face.EdgeIds.Contains));
+            if (loop == null || loop.IsRound) return true;
+            int[] directions = loop.LogicalEdgeDirections;
+            int[] edgeIds = loop.LogicalEdgeIds;
+            int[] counts = loop.GetLogicalEdgeCounts(edgeIdCount);
+            int[] position = new int[2];
+            Dictionary<int, (int Axis, int From, int To)> spans = new Dictionary<int, (int Axis, int From, int To)>();
+            for (int k = 0; k < directions.Length; k++)
+            {
+                int axis = directions[k] % 2;
+                int steps = directions[k] < 2 ? counts[k] : -counts[k];
+                spans[edgeIds[k]] = (axis, position[axis] + Math.Min(0, steps), position[axis] + Math.Max(0, steps));
+                position[axis] += steps;
+            }
+            return facingEdgeIds.Any(id => spans[id].Axis != spans[edgeId].Axis) ||
+                   facingEdgeIds.Min(id => spans[id].From) == spans[edgeId].From &&
+                   facingEdgeIds.Max(id => spans[id].To) == spans[edgeId].To;
+        }
+        /// <summary>
         /// The numbers of elements of the logical edges of every loop, as GetLogicalEdgeCounts gives them.
         /// </summary>
         public int[][] GetLoopLogicalEdgeCounts(Dictionary<int, int> edgeIdCount)
@@ -799,7 +866,7 @@ namespace CaeMesh
                     for (int k = 0; k < loop._edgeIds.Length; k++)
                     {
                         int count = edgeIdCount[loop._edgeIds[k]];
-                        if (count != first && !loop._hasUnequalRoundEdges)
+                        if (count != first && !loop.UsesProportionalRoundCounts)
                             return "Edge " + loop._edgeIds[0] + " and Edge " + loop._edgeIds[k] + " of a round hole carry " +
                                    first + " and " + count + " elements, which must be equal";
                         total += count;

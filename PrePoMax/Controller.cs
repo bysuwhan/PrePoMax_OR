@@ -45,6 +45,8 @@ namespace PrePoMax
     public partial class Controller //: ISerializable
     {
         // Variables                                                                                                                
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ResultPart, PlotSample>
+            _plotSamples = new System.Runtime.CompilerServices.ConditionalWeakTable<ResultPart, PlotSample>();
         private const string _itemLabelsActorName = "Items";
         private const int _selectionDistanceInPixels = 7;   // the setting does not work as expected
         private const double _smallFeatureSizeFraction = 1E-3;
@@ -74,6 +76,7 @@ namespace PrePoMax
         [NonSerialized] protected bool _updatingAnimationAnnotations;
         [NonSerialized] protected bool _initializingAnimationAnnotationAnchors;
         [NonSerialized] protected Dictionary<string, int[]> _animationLocatorNodeIds;
+        [NonSerialized] private Dictionary<BasePart, CellsExchangeData> _animationLocatorCells;
         [NonSerialized] protected FieldData[] _animationLocatorFieldData;
         [NonSerialized] protected float _animationLocatorScale;
         [NonSerialized] protected float[] _animationLocatorRatios;
@@ -126,6 +129,7 @@ namespace PrePoMax
         [NonSerialized] protected GeometrySelectModeEnum _geometrySelectMode;
         [NonSerialized] protected double _selectAngle;
         [NonSerialized] protected Selection _selection;
+        [NonSerialized] private WeakReference<double[][]> _lastSelectionCoordinates;
         [NonSerialized] private Dictionary<BasePart, SurfaceAngleMap> _surfaceAngleMaps;
         [NonSerialized] protected SelectionCache _selectionCache;
         // Annotations
@@ -218,6 +222,14 @@ namespace PrePoMax
                 catch
                 { }
             }
+        }
+        internal void GetAnnotationStyle(out bool background, out bool border, out string format, out bool showMin, out bool showMax)
+        {
+            background = _settings.Annotations.BackgroundType == AnnotationBackgroundType.White;
+            border = _settings.Annotations.DrawBorder;
+            format = _settings.General.GetNumberFormat();
+            showMin = _settings.Post.ShowMinValueLocation;
+            showMax = _settings.Post.ShowMaxValueLocation;
         }
         // The Settings getter clones the whole container, which is too much for something the
         // automation server reads on every call. This is the live object, so a caller sees the
@@ -473,29 +485,32 @@ namespace PrePoMax
         public ViewResultsTypeEnum ViewResultsType
         {
             get { return _viewResultsType; }
-            set
+            set { SetViewResultsType(value, false); }
+        }
+        internal void SetViewResultsType(ViewResultsTypeEnum value, bool switchMode)
+        {
+            ViewResultsTypeEnum previousViewResultsType = _viewResultsType;
+            _viewResultsType = GetInternalViewResultsType(value);
+            bool resultRepresentationAvailable = _viewResultsType == ViewResultsTypeEnum.ColorContours ||
+                                                 _viewResultsType == ViewResultsTypeEnum.VectorPlot ||
+                                                 _viewResultsType == ViewResultsTypeEnum.TensorPlot;
+            // This is used by the model tree to show/hide the result representation context menu lines.
+            ResultPart.ResultRepresentationAvailable = resultRepresentationAvailable;
+            //
+            if (_allResults.CurrentResult != null && _allResults.CurrentResult.Mesh != null)
             {
-                ViewResultsTypeEnum previousViewResultsType = _viewResultsType;
-                _viewResultsType = GetInternalViewResultsType(value);
-                bool resultRepresentationAvailable = _viewResultsType == ViewResultsTypeEnum.ColorContours ||
-                                                     _viewResultsType == ViewResultsTypeEnum.VectorPlot ||
-                                                     _viewResultsType == ViewResultsTypeEnum.TensorPlot;
-                // This is used by the model tree to show/hide the result representation context menu lines.
-                ResultPart.ResultRepresentationAvailable = resultRepresentationAvailable;
-                //
-                if (_allResults.CurrentResult != null && _allResults.CurrentResult.Mesh != null)
+                if (previousViewResultsType != _viewResultsType)
                 {
-                    if (previousViewResultsType != _viewResultsType)
+                    foreach (var entry in _allResults.CurrentResult.Mesh.Parts)
                     {
-                        foreach (var entry in _allResults.CurrentResult.Mesh.Parts)
-                        {
-                            if (entry.Value is ResultPart resultPart)
-                                resultPart.ResultRepresentation = resultRepresentationAvailable;
-                        }
+                        if (entry.Value is ResultPart resultPart)
+                            resultPart.ResultRepresentation = resultRepresentationAvailable;
                     }
-                    //
-                    DrawResults(false);
                 }
+                //
+                if (switchMode && previousViewResultsType != _viewResultsType)
+                    DrawResults(false, previousViewResultsType);
+                else DrawResults(false);
             }
         }
         public FieldData CurrentFieldData
@@ -512,7 +527,7 @@ namespace PrePoMax
                     _viewResultsType = GetInternalViewResultsType(_viewResultsType);
             }
         }
-        private ViewResultsTypeEnum GetInternalViewResultsType(ViewResultsTypeEnum viewResultsType)
+        internal ViewResultsTypeEnum GetInternalViewResultsType(ViewResultsTypeEnum viewResultsType)
         {
             if (viewResultsType == ViewResultsTypeEnum.VectorPlot ||
                 viewResultsType == ViewResultsTypeEnum.TensorPlot)
@@ -1389,7 +1404,7 @@ namespace PrePoMax
                     }
                 }
                 if (!meshedByNetgen) continue;
-                if (GetUserMesherSetupItems(part.Name).Length > 0) continue;
+                if (GetUserMesherSetupItem(part.Name) != null) continue;
                 //
                 partNames.Add(part.Name);
             }
@@ -4432,7 +4447,8 @@ namespace PrePoMax
                 // The file keeps the mesh types, so a recognition left for its first reader is made before it is written
                 if (_meshTypesDetectionDeferred) DetectMeshTypes();
                 //
-                List<KeyValuePair<string, byte[]>> chunks = new List<KeyValuePair<string, byte[]>>();
+                PmxContainer container = new PmxContainer(Globals.ProgramName, new Version(Globals.ForkVersion));
+                int level = GetZstdLevel(compressionLevel);
                 ResultsCollection allResults = _allResults;
                 // When the document is written, the results should be empty if set in settings
                 if (!_settings.General.SaveResultsInPmx) _allResults = new ResultsCollection();
@@ -4444,24 +4460,23 @@ namespace PrePoMax
                     PmxDocument document = new PmxDocument(_model, _allResults, _commands, _annotations, _jobs, states,
                                                            sidePanelsState);
                     // The document holds the model without its mesh data and the results without their field data
-                    chunks.Add(new KeyValuePair<string, byte[]>(_pmxDocumentChunkName,
-                                                                new PmxObjectSerializer().SerializeToBytes(document)));
+                    PmxBufferWriter buffer = new PmxBufferWriter();
+                    new PmxObjectSerializer().WriteTo(buffer, document);
+                    container.Add(_pmxDocumentChunkName, buffer.Buffer.AsMemory(0, buffer.Length), level);
+                    // Reuse the same stream for the mesh and every result. Only the stored chunks need to survive.
                     using (MemoryStream stream = new MemoryStream())
                     using (BinaryWriter bw = new BinaryWriter(stream))
                     {
                         FeModel.WriteToBinaryWriter(_model, bw);
                         bw.Flush();
-                        chunks.Add(new KeyValuePair<string, byte[]>(_pmxMeshChunkName, stream.ToArray()));
-                    }
-                    // Each result in a chunk of its own, compressed by the container
-                    foreach (var resultName in _allResults.GetResultNames())
-                    {
-                        using (MemoryStream stream = new MemoryStream())
+                        container.Add(_pmxMeshChunkName, stream.GetBuffer().AsMemory(0, (int)stream.Length), level);
+                        foreach (var resultName in _allResults.GetResultNames())
                         {
+                            stream.SetLength(0);
                             FeResults.WriteToFileStream(_allResults.GetResult(resultName), stream,
                                                         CompressionLevel.NoCompression, false);
-                            chunks.Add(new KeyValuePair<string, byte[]>(_pmxResultChunkPrefix + resultName,
-                                                                    stream.ToArray()));
+                            container.Add(_pmxResultChunkPrefix + resultName, stream.GetBuffer().AsMemory(0, (int)stream.Length),
+                                          level);
                         }
                     }
                 }
@@ -4469,8 +4484,6 @@ namespace PrePoMax
                 {
                     _allResults = allResults;
                 }
-                PmxContainer container = new PmxContainer(Globals.ProgramName, new Version(Globals.ForkVersion));
-                foreach (var chunk in PmxContainer.CreateChunks(chunks, GetZstdLevel(compressionLevel))) container.Add(chunk);
                 using (FileStream fs = new FileStream(tmpFileName, FileMode.Create)) container.Write(fs);
                 //
                 ResumeExplodedViews(false);
@@ -7130,8 +7143,8 @@ namespace PrePoMax
             CheckCadResultImport(geometry, false, operation + ": the solid left of the compound part " +
                                                   compoundPart.Name + " could not be imported as one part");
             Dictionary<MeshSetupItem, string[]> coveredSubPartNames;
-            Dictionary<MeshSetupItem, int[]> meshSetupItems = GetMeshSetupItemsCoveringCompound(compoundPart,
-                                                                  out coveredSubPartNames);
+            Dictionary<MeshSetupItem, int[]> meshSetupItems = GetMeshSetupItemsCoveringPart(compoundPart,
+                                                              out coveredSubPartNames);
             //
             string[] importedPartNames;
             _model.HoldPartIds(new int[] { subPartId }.Concat(heldPartIds ?? Enumerable.Empty<int>()));
@@ -10488,14 +10501,14 @@ namespace PrePoMax
                                                  "its pieces");
             // The pieces are imported from a brep file, so nothing of the part is needed once it is
             // written; the command history is what rebuilds the compound on a regenerate, so the
-            // compound does not have to remember where it came from. The part is gone for good and its
-            // ids go to the cells, so what was defined on it is let go as for a deleted part: a pick kept
-            // for a replacement would land on whichever cell took its id
+            // compound does not have to remember where it came from. The faces of the part are gone for good
+            // and their ids go to the cells, so what was defined on them is let go as for a deleted part: a pick
+            // kept for a replacement would land on whichever cell took its id
             Color partColor = part.Color;
             string[] subPartOrder = (part as CompoundGeometryPart)?.SplitSubPartOrder?.ToArray();
             Dictionary<MeshSetupItem, string[]> coveredSubPartNames;
-            Dictionary<MeshSetupItem, int[]> compoundMeshSetupItems = GetMeshSetupItemsCoveringCompound(part,
-                                                                          out coveredSubPartNames);
+            Dictionary<MeshSetupItem, int[]> coveringMeshSetupItems = GetMeshSetupItemsCoveringPart(part,
+                                                                      out coveredSubPartNames);
             // The parts the split cut and a compound that is cut again are still there to the user, so they keep
             // their part ids: the mesh parts meshed from them keep the ids that the selections made on them hold
             string keptCompoundPartName = part is CompoundGeometryPart ? partName : null;
@@ -10551,9 +10564,9 @@ namespace PrePoMax
             compoundPart.SplitSubPartOrder = subPartOrder;
             RenameSplitCells(compoundPart);
             HideSplitCellsOfHiddenSolids(compoundPart);
-            // A compound that is split again is still the same body, so what was defined on the whole of a sub
-            // part is defined on the whole of what it became
-            foreach (var entry in compoundMeshSetupItems)
+            // The split leaves the same body, so what was defined on the whole of a part or a sub part is defined
+            // on the whole of what it became
+            foreach (var entry in coveringMeshSetupItems)
             {
                 MeshSetupItem meshSetupItem = entry.Key;
                 int[] cellPartIds = coveredSubPartNames[meshSetupItem]
@@ -10569,24 +10582,24 @@ namespace PrePoMax
             return compoundPartName;
         }
         /// <summary>
-        /// The mesh setup items that mesh the whole of one or more sub parts of a compound part, each with the
-        /// ids it holds of the parts that are not the cells of the compound, and the sub parts it covers. Only
-        /// an item defined on parts can follow a compound into the cells of a split, which includes a sweep
-        /// that finds its source surfaces automatically; one defined on surfaces or edges names faces the
-        /// split has redrawn.
+        /// The mesh setup items that mesh the whole of a part, or of one or more sub parts of a compound part, each
+        /// with the ids it holds of the parts that are not the part or the cells of the compound, and the sub parts
+        /// it covers; a plain part covers itself. Only an item defined on parts can follow a part into the cells of
+        /// a split, which includes a sweep that finds its source surfaces automatically; one defined on surfaces or
+        /// edges names faces the split has redrawn.
         /// </summary>
-        private Dictionary<MeshSetupItem, int[]> GetMeshSetupItemsCoveringCompound(GeometryPart part,
+        private Dictionary<MeshSetupItem, int[]> GetMeshSetupItemsCoveringPart(GeometryPart part,
             out Dictionary<MeshSetupItem, string[]> coveredSubPartNames)
         {
             Dictionary<MeshSetupItem, int[]> meshSetupItems = new Dictionary<MeshSetupItem, int[]>();
             coveredSubPartNames = new Dictionary<MeshSetupItem, string[]>();
-            if (!(part is CompoundGeometryPart compoundPart)) return meshSetupItems;
+            CompoundGeometryPart compoundPart = part as CompoundGeometryPart;
             //
-            GeometryPart[] cells = GetSubParts(compoundPart.Name);
+            GeometryPart[] cells = compoundPart != null ? GetSubParts(compoundPart.Name) : new GeometryPart[] { part };
             Dictionary<string, HashSet<int>> subPartCellIds = new Dictionary<string, HashSet<int>>();
             for (int i = 0; i < cells.Length; i++)
             {
-                string subPartName = compoundPart.CellSubPartNames?[i] ?? cells[i].Name;
+                string subPartName = compoundPart?.CellSubPartNames?[i] ?? cells[i].Name;
                 HashSet<int> cellIds;
                 if (!subPartCellIds.TryGetValue(subPartName, out cellIds))
                 {
@@ -10610,9 +10623,9 @@ namespace PrePoMax
                 if (!meshSetupItem.CreationIds.All(id => FeMesh.IsPartGeometryId(id))) continue;
                 //
                 HashSet<int> partIds = new HashSet<int>(FeMesh.GetPartIdsFromGeometryIds(meshSetupItem.CreationIds));
-                bool wholeCompound = partIds.Contains(compoundPart.PartId);
+                bool wholePart = partIds.Contains(part.PartId);
                 string[] subPartNames = subPartCellIds
-                    .Where(subPart => wholeCompound || subPart.Value.IsSubsetOf(partIds))
+                    .Where(subPart => wholePart || subPart.Value.IsSubsetOf(partIds))
                     .Select(subPart => subPart.Key).ToArray();
                 if (subPartNames.Length == 0) continue;
                 //
@@ -14446,7 +14459,7 @@ namespace PrePoMax
             }
             // The Netgen settings are those of the Netgen item, and only an older model meshes a part without
             // one by the settings its meshing parameters carry
-            NetgenMesh netgenMesh = GetUserMesherSetupItems(partName, meshSetupItems).FirstOrDefault() as NetgenMesh;
+            NetgenMesh netgenMesh = GetUserMesherSetupItem(partName, meshSetupItems) as NetgenMesh;
             if (netgenMesh == null && !_defaultMeshTypesDisabled) netgenMesh = new NetgenMesh("Default");
             if (netgenMesh != null) netgenMesh.CopyNetgenValuesTo(meshingParameters);
             // Allow a quad dominated mesh only for shells
@@ -14482,7 +14495,22 @@ namespace PrePoMax
             double diagonal = boundingBox.GetDiagonal();
             //
             defaultMeshingParameters.MaxH = Tools.RoundToSignificantDigits(diagonal * factorMax, 2);
-            defaultMeshingParameters.MinH = Tools.RoundToSignificantDigits(diagonal * factorMin, 2);
+            double minimum = diagonal * factorMin;
+            // Each CAD trim must carry a mesh edge. If the size floor is much larger, the neighbouring
+            // rows cannot grade down to it. Allow two intervals on a short trim for quad recombination.
+            // Limit the reduction for near-degenerate geometry. Explicit sizes are applied after defaults.
+            if (part is GeometryPart shell && shell.IsCADPart && shell.PartType == PartType.Shell &&
+                sizePartNames.Length == 1 && shell.Visualization?.EdgeLengths != null &&
+                factorMin == MeshingParameters.DefaultFactorMin)
+            {
+                double shortest = minimum;
+                foreach (double length in shell.Visualization.EdgeLengths)
+                {
+                    if (length > 0 && length < shortest) shortest = length;
+                }
+                if (shortest < minimum / 4) minimum = Math.Max(minimum / 1000, shortest / 2);
+            }
+            defaultMeshingParameters.MinH = Tools.RoundToSignificantDigits(minimum, 2);
             //
             return defaultMeshingParameters;
         }
@@ -16033,21 +16061,23 @@ namespace PrePoMax
         private MeshSetupItem[] GetActiveValidMesherSetupItems(string partName,
                                                                CaeGlobals.OrderedDictionary<string, MeshSetupItem> meshSetupItems = null)
         {
-            MeshSetupItem[] mesherSetupItems = GetUserMesherSetupItems(partName, meshSetupItems);
-            if (mesherSetupItems.Length > 0) return mesherSetupItems;
+            MeshSetupItem mesherSetupItem = GetUserMesherSetupItem(partName, meshSetupItems);
+            if (mesherSetupItem == null) mesherSetupItem = GetDefaultMesherSetupItem(partName);
+            if (mesherSetupItem == null) return new MeshSetupItem[0];
             //
-            MeshSetupItem defaultMesherSetupItem = GetDefaultMesherSetupItem(partName);
-            if (defaultMesherSetupItem == null) return mesherSetupItems;
-            //
-            return new MeshSetupItem[] { defaultMesherSetupItem };
+            return new MeshSetupItem[] { mesherSetupItem };
         }
-        private MeshSetupItem[] GetUserMesherSetupItems(string partName,
-                                                       CaeGlobals.OrderedDictionary<string, MeshSetupItem> meshSetupItems = null)
+        /// <summary>
+        /// The mesher item the user defined for a part, or null. Of more items covering the part the last one in the
+        /// model tree meshes it, as the last meshing parameters give it its sizes.
+        /// </summary>
+        private MeshSetupItem GetUserMesherSetupItem(string partName,
+                                                     CaeGlobals.OrderedDictionary<string, MeshSetupItem> meshSetupItems = null)
         {
             HashSet<int> selectedPartIds;
             string[] meshablePartNames = GetMeshablePartNames(new string[] { partName });
             int[] meshablePartIds = _model.Geometry.GetPartIdsFomPartNames(meshablePartNames);
-            List<MeshSetupItem> meshSetupItemsToCheck = new List<MeshSetupItem>();
+            MeshSetupItem mesherSetupItem = null;
             //
             if (meshSetupItems == null) meshSetupItems = _model.Geometry.MeshSetupItems;
             //
@@ -16060,12 +16090,12 @@ namespace PrePoMax
                         selectedPartIds = new HashSet<int>(FeMesh.GetPartIdsFromGeometryIds(entry.Value.CreationIds));
                         //
                         if (_model.DoesMeshSetupItemCoverPart(entry.Value, selectedPartIds, meshablePartIds))
-                            meshSetupItemsToCheck.Add(entry.Value);
+                            mesherSetupItem = entry.Value;
                     }
                 }
             }
             //
-            return meshSetupItemsToCheck.ToArray();
+            return mesherSetupItem;
         }
         /// <summary>
         /// The default sweep item of a compound the user gave no mesher item, with its blocks found the way the
@@ -16694,14 +16724,6 @@ namespace PrePoMax
             Dictionary<string, MeshTypeEnum[]> effectiveMeshTypes = new Dictionary<string, MeshTypeEnum[]>();
             if (_model == null || _model.Geometry == null || _model.Geometry.Parts == null) return effectiveMeshTypes;
             //
-            List<MeshSetupItem> mesherSetupItems = new List<MeshSetupItem>();
-            foreach (var entry in _model.Geometry.MeshSetupItems)
-            {
-                if (entry.Value.MesherType != MesherTypeEnum.None && entry.Value.Active && entry.Value.Valid &&
-                    entry.Value.CreationIds != null && entry.Value.CreationIds.Length > 0)
-                    mesherSetupItems.Add(entry.Value);
-            }
-            //
             GeometryPart part;
             string meshedPartName;
             int[] meshedPartIds;
@@ -16722,25 +16744,20 @@ namespace PrePoMax
                 partIds[0] = part.PartId;
                 //
                 meshType = MeshTypeEnum.Unknown;
-                partMesherSetupItem = null;
+                partMesherSetupItem = GetUserMesherSetupItem(meshedPartName);
                 sweepMeshesCompound = false;
-                foreach (var mesherSetupItem in mesherSetupItems)
+                if (partMesherSetupItem != null)
                 {
-                    selectedPartIds = new HashSet<int>(FeMesh.GetPartIdsFromGeometryIds(mesherSetupItem.CreationIds));
+                    selectedPartIds = new HashSet<int>(FeMesh.GetPartIdsFromGeometryIds(partMesherSetupItem.CreationIds));
                     // A sweep gives its block cells a structured mesh and tetrahedrally fills the rest of a
-                    // compound unless another item covers them, so it is asked about this part alone
-                    if (!_model.DoesMeshSetupItemCoverPart(mesherSetupItem, selectedPartIds,
-                                                           mesherSetupItem is SweepMesh ? partIds : meshedPartIds))
+                    // compound, so it is asked about this part alone
+                    if (partMesherSetupItem is SweepMesh &&
+                        !_model.DoesMeshSetupItemCoverPart(partMesherSetupItem, selectedPartIds, partIds))
                     {
-                        if (mesherSetupItem is SweepMesh &&
-                            _model.DoesMeshSetupItemCoverPart(mesherSetupItem, selectedPartIds, meshedPartIds))
-                            sweepMeshesCompound = true;
-                        continue;
+                        sweepMeshesCompound = true;
+                        partMesherSetupItem = null;
                     }
-                    //
-                    meshType = GetMeshTypeOfMeshSetupItem(mesherSetupItem, part);
-                    partMesherSetupItem = mesherSetupItem;
-                    break;
+                    else meshType = GetMeshTypeOfMeshSetupItem(partMesherSetupItem, part);
                 }
                 if (meshType == MeshTypeEnum.Unknown)
                 {
@@ -17842,6 +17859,11 @@ namespace PrePoMax
                                                     entry.Value.Labels.Length > 0)
                                     .Select(entry => entry.Key).ToArray();
         }
+        public string[] GetShownElementQualityPartNames()
+        {
+            return GetElementQualityPartNames().Where(name => _model.Mesh.Parts[name].Active &&
+                                                              _model.Mesh.Parts[name].Visible).ToArray();
+        }
         public ElementShapeEnum GetElementQualityShapes()
         {
             ElementShapeEnum shapes = 0;
@@ -17867,6 +17889,20 @@ namespace PrePoMax
             foreach (var entry in elementQualities)
             {
                 if (IsElementQualityShapeIncluded(entry.Key, shapes)) filtered.Add(entry.Key, entry.Value);
+            }
+            return filtered;
+        }
+        public Dictionary<int, double> FilterElementQualitiesByPart(Dictionary<int, double> elementQualities,
+                                                                    string[] partNames)
+        {
+            double value;
+            Dictionary<int, double> filtered = new Dictionary<int, double>();
+            foreach (string partName in partNames)
+            {
+                foreach (int elementId in _model.Mesh.Parts[partName].Labels)
+                {
+                    if (elementQualities.TryGetValue(elementId, out value)) filtered[elementId] = value;
+                }
             }
             return filtered;
         }
@@ -18131,11 +18167,14 @@ namespace PrePoMax
                 RedrawElementQualityForShownParts();
             });
         }
-        // The element quality colors span the values of the shown parts only
+        // The element quality colors span the values of the shown parts only, and the open element quality form, which
+        // the redraw updates too, includes the shown parts only
         private void RedrawElementQualityForShownParts()
         {
-            if (_annotateWithColor == AnnotateWithColorEnum.ElementQuality &&
-                _currentView == ViewGeometryModelResults.Model) Redraw();
+            if (_currentView != ViewGeometryModelResults.Model) return;
+            //
+            if (_annotateWithColor == AnnotateWithColorEnum.ElementQuality) Redraw();
+            else _form.UpdateElementQualityHighlight();
         }
         public void ShowModelParts(string[] partNames)
         {
@@ -25971,7 +26010,7 @@ namespace PrePoMax
                 ViewGeometryModelResults view = ViewGeometryModelResults.Results;
                 foreach (var name in fieldOutputNames) nameDeleteAction[name](view, name, null);
                 //
-                if (_allResults.CurrentResult.GetAllComponentNames().Length > 0) _form.SelectFirstComponentOfFirstFieldOutput();
+                if (_allResults.CurrentResult.HasFieldComponents()) _form.SelectFirstComponentOfFirstFieldOutput();
                 //
                 FeResultsUpdate(UpdateType.Check | UpdateType.DrawResults);
             });
@@ -25986,7 +26025,7 @@ namespace PrePoMax
                 ViewGeometryModelResults view = ViewGeometryModelResults.Results;
                 foreach (var name in componentNames) _form.RemoveTreeNode<FieldData>(view, name, fieldOutputName);
                 //
-                if (_allResults.CurrentResult.GetAllComponentNames().Length > 0) _form.SelectFirstComponentOfFirstFieldOutput();
+                if (_allResults.CurrentResult.HasFieldComponents()) _form.SelectFirstComponentOfFirstFieldOutput();
                 //
                 FeResultsUpdate(UpdateType.Check | UpdateType.DrawResults);
             });
@@ -26396,6 +26435,8 @@ namespace PrePoMax
             }
             dictionary.SetItemLayout(itemLayout);
             _form?.RegenerateTree(false);
+            // The last mesher item of a part meshes it, so the order of the items decides the mesh types
+            if (typeof(MeshSetupItem).IsAssignableFrom(itemType)) UpdateMeshTypeColors();
         }
         public void SetLinkedPartGroupLayouts(OrderedDictionaryItemLayout<string> geometryLayout,
                                               OrderedDictionaryItemLayout<string> modelLayout,
@@ -27245,6 +27286,23 @@ namespace PrePoMax
                 HashSet<int> selectedIds = new HashSet<int>();
                 // Compatibility for version v0.5.2
                 if (_selection.CurrentView == -1) SetSelectionView(ViewGeometryModelResults.Model);
+                // Explicit IDs in this view need neither a view change nor a copy of the history.
+                if (CurrentView == GetSelectionView(_selection) && DisplayedMesh != null &&
+                    DisplayedMesh.TryGetOrderedSelectionIds(_selection, out int[] ordered)) return ordered;
+                if (CurrentView == GetSelectionView(_selection) && DisplayedMesh != null &&
+                    DisplayedMesh.TryGetExplicitSelectionIds(_selection, selectedIds))
+                {
+                    int[] explicitIds = selectedIds.ToArray();
+                    if (!_form.GetQuerySelection()) Array.Sort(explicitIds);
+                    return explicitIds;
+                }
+                if (CurrentView == GetSelectionView(_selection) && DisplayedMesh != null &&
+                    TryGetCachedMouseSelection(DisplayedMesh, selectedIds))
+                {
+                    int[] cachedIds = selectedIds.ToArray();
+                    if (!_form.GetQuerySelection()) Array.Sort(cachedIds);
+                    return cachedIds;
+                }
                 // Copy selection - change of the current view clears the selection history
                 bool copyNodeHashes = _selection.SelectionCacheActive;
                 Selection selectionCopy = _selection.DeepCopy(true, copyNodeHashes);
@@ -27316,6 +27374,34 @@ namespace PrePoMax
             }
             else throw new NotSupportedException();
             //
+            ApplySelectionOperation(selectionNode, ids, selectedIds);
+            return ids;
+        }
+        // Only resolved point picks can bypass the view changes and copies required for a full replay.
+        private bool TryGetCachedMouseSelection(FeMesh mesh, HashSet<int> selectedIds)
+        {
+            if (!_selection.SelectionCacheActive || !(_selection.Nodes[0] is SelectionNodeMouse)) return false;
+            HashSet<int> inactive = mesh.GetInactivePartIds();
+            foreach (SelectionNode node in _selection.Nodes)
+            {
+                if (!(node is SelectionNodeMouse mouse) || mouse.IsGeometryBased || mouse.PickedPoint == null ||
+                    mouse.Precision <= 0 || !_selection.TryGetNodeIds(mouse, out int[] ids))
+                {
+                    selectedIds.Clear();
+                    return false;
+                }
+                if (mouse.PartIds == null) continue;
+                foreach (int id in mouse.PartIds)
+                {
+                    if (inactive.Contains(id)) continue;
+                    ApplySelectionOperation(node, ids, selectedIds);
+                    break;
+                }
+            }
+            return true;
+        }
+        private static void ApplySelectionOperation(SelectionNode selectionNode, int[] ids, HashSet<int> selectedIds)
+        {
             // Append the new selection ids to the already selected ids
             if (ids != null)
             {
@@ -27338,8 +27424,6 @@ namespace PrePoMax
                     selectedIds.IntersectWith(ids);
                 }
             }
-            //
-            return ids;
         }
         private int[] GetIdsFromSelectionNodeInvert(SelectionNodeInvert selectionNodeInvert, HashSet<int> selectedIds)
         {
@@ -27967,7 +28051,8 @@ namespace PrePoMax
             int[] elementIds;
             FeMesh mesh = DisplayedMesh;
             //
-            _form.GetPointAndCellIdsInsideFrustum(planeParameters, selectionPartNames, out nodeIds, out elementIds);
+            _form.GetPointAndCellIdsInsideFrustum(planeParameters, selectionPartNames, out nodeIds, out elementIds,
+                                                  selectBy == vtkSelectBy.Node);
             //
             if (selectBy == vtkSelectBy.Node)
             {
@@ -27977,9 +28062,7 @@ namespace PrePoMax
             {
                 if (nodeIds.Length > 0 && elementIds.Length > 0)
                 {
-                    // Extract inside cells
-                    vtkMaxActorData data = GetCellActorData(elementIds, nodeIds);
-                    return data.Geometry.Nodes.Ids;
+                    return mesh.GetDrawnElementNodeIds(GetInsideElementIds(mesh, elementIds, nodeIds));
                 }
             }
             else if (selectBy == vtkSelectBy.Part)
@@ -28010,9 +28093,7 @@ namespace PrePoMax
             }
             else if (selectBy == vtkSelectBy.Element)
             {
-                // Extract inside cells
-                vtkMaxActorData data = GetCellActorData(elementIds, nodeIds);
-                return data.Geometry.Cells.Ids;
+                return GetInsideElementIds(mesh, elementIds, nodeIds);
             }
             else if (selectBy == vtkSelectBy.Part)
             {
@@ -28489,42 +28570,48 @@ namespace PrePoMax
             return data;
         }
         //
+        // The mouse overlay uses a fixed color. Only the displayed coordinates and topology are needed.
+        internal vtkMaxActorData GetNodeHighlightData(int[] nodeIds)
+        {
+            if (_currentView != ViewGeometryModelResults.Results) return GetNodeActorData(nodeIds);
+            FeMesh mesh = DisplayedMesh;
+            vtkMaxActorData data = new vtkMaxActorData();
+            data.Geometry.Nodes.Coor = new double[nodeIds.Length][];
+            for (int i = 0; i < nodeIds.Length; i++) data.Geometry.Nodes.Coor[i] = mesh.Nodes[nodeIds[i]].Coor;
+            return data;
+        }
+        internal vtkMaxActorData GetCellHighlightData(int[] elementIds, int[] nodeIds)
+        {
+            return GetCellActorData(elementIds, nodeIds, false);
+        }
         public vtkMaxActorData GetCellActorData(int[] elementIds, int[] nodeIds)
         {
-            FeGroup elementSet;
-
+            return GetCellActorData(elementIds, nodeIds, true);
+        }
+        private static int[] GetInsideElementIds(FeMesh mesh, int[] elementIds, int[] nodeIds)
+        {
+            HashSet<int> selected = new HashSet<int>(nodeIds);
+            List<int> inside = new List<int>(elementIds.Length);
+            foreach (int id in elementIds)
+            {
+                int[] nodes = mesh.Elements[id].NodeIds;
+                int j = 0;
+                while (j < nodes.Length && selected.Contains(nodes[j])) j++;
+                if (j == nodes.Length) inside.Add(id);
+            }
+            return inside.ToArray();
+        }
+        private vtkMaxActorData GetCellActorData(int[] elementIds, int[] nodeIds, bool includeValues)
+        {
             FeMesh mesh = DisplayedMesh;
-
-            if (nodeIds != null) // keep only elements which are completely inside
-            {
-                HashSet<int> nodeIdsLookUp = new HashSet<int>(nodeIds);
-
-                List<int> insideElements = new List<int>();
-                int[] elementNodeIds;
-                bool inside;
-                for (int i = 0; i < elementIds.Length; i++)
-                {
-                    inside = true;
-                    elementNodeIds = mesh.Elements[elementIds[i]].NodeIds;
-                    for (int j = 0; j < elementNodeIds.Length; j++)
-                    {
-                        if (!nodeIdsLookUp.Contains(elementNodeIds[j]))
-                        {
-                            inside = false;
-                            break;
-                        }
-                    }
-
-                    if (inside) insideElements.Add(elementIds[i]);
-                }
-                elementSet = new FeGroup("tmp", insideElements.ToArray());
-            }
-            else                // keep all elements
-            {
-                elementSet = new FeGroup("tmp", elementIds);
-            }
-
-            return GetCellActorData(elementSet);
+            if (nodeIds != null) elementIds = GetInsideElementIds(mesh, elementIds, nodeIds);
+            FeGroup elementSet = new FeGroup("tmp", elementIds);
+            if (includeValues || _currentView != ViewGeometryModelResults.Results) return GetCellActorData(elementSet);
+            vtkMaxActorData data = new vtkMaxActorData();
+            mesh.GetSetNodesAndCells(elementSet, out data.Geometry.Nodes.Ids, out data.Geometry.Nodes.Coor,
+                                     out data.Geometry.Cells.Ids, out data.Geometry.Cells.CellNodeIds,
+                                     out data.Geometry.Cells.Types);
+            return data;
 
             //bool containsFaces = true;
             //if (nodeIds == null || nodeIds.Length == 0) containsFaces = false;
@@ -28630,14 +28717,14 @@ namespace PrePoMax
         public vtkMaxActorData GetEdgeActorData(int elementId, int[] edgeNodeIds)
         {
             vtkMaxActorData data = new vtkMaxActorData();
-            int[][] edgeCells = DisplayedMesh.GetEdgeCells(elementId, edgeNodeIds);
+            int[][] edgeCells = DisplayedMesh.GetEdgeCells(elementId, edgeNodeIds, out BasePart part, out int edgeId);
             //
             if (edgeCells != null)
             {
                 DisplayedMesh.GetNodesAndCellsForEdges(edgeCells, out data.Geometry.Nodes.Ids, out data.Geometry.Nodes.Coor,
                                                        out data.Geometry.Cells.CellNodeIds, out data.Geometry.Cells.Types);
                 // Set the name for the probe widget
-                data.Name = DisplayedMesh.GetEdgeGeometryIdFromNodeIds(elementId, edgeNodeIds).ToString();
+                data.Name = FeMesh.GetGeometryId(edgeId, (int)GeometryType.Edge, part.PartId).ToString();
                 //
                 return data;
             }
@@ -28698,6 +28785,10 @@ namespace PrePoMax
             DisplayedMesh.GetNodesAndCellsForEdges(freeEdges, out data.Geometry.Nodes.Ids, out data.Geometry.Nodes.Coor,
                                                    out data.Geometry.Cells.CellNodeIds, out data.Geometry.Cells.Types);
             return data;
+        }
+        internal int GetHoverFaceId(int elementId, int[] faceNodes)
+        {
+            return DisplayedMesh.GetFaceId(elementId, faceNodes, out _, out int faceId) ? faceId : -1;
         }
         public vtkMaxActorData GetSurfaceEdgesActorDataFromElementId(int elementId, int[] cellFaceNodeIds,
                                                                      out string noEdgePartName)
@@ -34757,7 +34848,7 @@ namespace PrePoMax
                             if (part.PartType == PartType.Shell) data.BackfaceCulling = false;
                             else data.BackfaceCulling = !shell;
                             data.CanHaveElementEdges = canHaveEdges;
-                            data.DrawOnGeometry = shell;
+                            data.DrawOnGeometry = shell && !keepOwnColor;
                             if (keepOwnColor)
                             {
                                 data.KeepOwnColor = true;
@@ -35784,17 +35875,7 @@ namespace PrePoMax
             Dictionary<int, double> elementIdValue = FilterElementQualitiesByShape(GetElementQualityValues(),
                                                                                    _elementQualityShapes);
             List<double> shownValues = new List<double>();
-            double shownValue;
-            foreach (string partName in GetElementQualityPartNames())
-            {
-                BasePart part = _model.Mesh.Parts[partName];
-                if (!(part.Active && part.Visible)) continue;
-                //
-                foreach (int elementId in part.Labels)
-                {
-                    if (elementIdValue.TryGetValue(elementId, out shownValue)) shownValues.Add(shownValue);
-                }
-            }
+            shownValues.AddRange(FilterElementQualitiesByPart(elementIdValue, GetShownElementQualityPartNames()).Values);
             if (shownValues.Count == 0) shownValues.AddRange(elementIdValue.Values);
             double min = shownValues.Count > 0 ? shownValues.Min() : 0;
             double max = shownValues.Count > 0 ? shownValues.Max() : 0;
@@ -37176,7 +37257,22 @@ namespace PrePoMax
         //
         public void HighlightSelection(bool clear = true, bool backFaceCulling = true, bool useSecondaryHighlightColor = false)
         {
-            if (clear) Clear3DSelection();
+            // A mouse pick needs the rendering flag for its distance limit. Only batch explicit IDs.
+            bool batch = clear && _selection.CurrentView == (int)CurrentView &&
+                         _selection.Nodes.TrueForAll(static node => node is SelectionNodeIds) && _form.RenderingOn;
+            if (batch) _form.RenderingOn = false;
+            try
+            {
+                if (clear) Clear3DSelection();
+                DrawSelection(backFaceCulling, useSecondaryHighlightColor);
+            }
+            finally
+            {
+                if (batch) _form.RenderingOn = true;
+            }
+        }
+        private void DrawSelection(bool backFaceCulling, bool useSecondaryHighlightColor)
+        {
             if (HighlightSelectionBothSides) backFaceCulling = false;
             //
             int[] ids = GetSelectionIds(false);
@@ -37218,7 +37314,23 @@ namespace PrePoMax
         }
         private void HighlightItemsByNodeIds(int[] ids, bool useSecondaryHighlightColor)
         {
-            vtkMaxActorData data = GetNodeActorData(ids);
+            // Selection points use a uniform highlight color. Do not fetch field values or materialize
+            // the entire deformed mesh just to draw the selected nodes.
+            FeMesh mesh = DisplayedMesh;
+            vtkMaxActorData data = new vtkMaxActorData();
+            double[][] coordinates = new double[ids.Length][];
+            // Appending IDs usually leaves the preceding points unchanged. Compare the displayed coordinates
+            // on every draw so edits, deformation and reordered selections can never reuse stale positions.
+            double[][] previous = null;
+            if (ids.Length >= 256 && _lastSelectionCoordinates != null) _lastSelectionCoordinates.TryGetTarget(out previous);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                FeNode node = mesh.GetDisplayNode(ids[i]);
+                double[] p = previous != null && i < previous.Length ? previous[i] : null;
+                coordinates[i] = p != null && p[0] == node.X && p[1] == node.Y && p[2] == node.Z ? p : node.Coor;
+            }
+            if (ids.Length >= 256) _lastSelectionCoordinates = new WeakReference<double[][]>(coordinates);
+            data.Geometry.Nodes.Coor = coordinates;
             data.NodeSize = _settings.Pre.HighlightNodeSymbolSize;
             data.Layer = vtkRendererLayer.Selection;
             data.UseSecondaryHighlightColor = useSecondaryHighlightColor;
@@ -37275,7 +37387,12 @@ namespace PrePoMax
         #region Results  ###########################################################################################################
         public void DrawResults(bool resetCamera)
         {
+            DrawResults(resetCamera, null);
+        }
+        private void DrawResults(bool resetCamera, ViewResultsTypeEnum? previousMode)
+        {
             bool rendering = _form.RenderingOn;
+            bool cameraSuspended = false;
             UnitSystemInForce unitSystemInForce = null;
             try
             {
@@ -37285,11 +37402,22 @@ namespace PrePoMax
                 else
                 {
                     if (rendering) _form.RenderingOn = false;
-                    _form.Clear3D();    // Removes section cut
+                    FeMesh mesh = CurrentResult?.Mesh;
+                    bool keepParts = previousMode.HasValue && mesh != null &&
+                                     CanKeepResultParts(mesh);
+                    bool reuseSectionVolumes = false;
+                    if (keepParts)
+                    {
+                        _form.SuspendCameraAdjustment();
+                        cameraSuspended = true;
+                        bool overlay = _settings.Post.UndeformedModelType != UndeformedModelTypeEnum.None;
+                        keepParts = _form.TryKeepResultParts(mesh, overlay, GetSectionViewPlane() != null);
+                    }
+                    if (!keepParts) _form.Clear3D();
                     ClearAnimationLocatorData();
                     //
                     if (_allResults.CurrentResult == null || _allResults.CurrentResult.Mesh == null) return;
-                    if (_allResults.CurrentResult.GetAllComponentNames().Length == 0)
+                    if (!_allResults.CurrentResult.HasFieldComponents())
                         _viewResultsType = ViewResultsTypeEnum.Undeformed;
                     //
                     ApplyResultsUnitSystem();
@@ -37301,10 +37429,38 @@ namespace PrePoMax
                     float scale = GetScale();
                     SetStatusBlock(scale);
                     //
-                    _allResults.CurrentResult.SetMeshDeformation(scale, _currentFieldData.StepId,
-                                                                 _currentFieldData.StepIncrementId);
-                    DrawAllResultParts(_currentFieldData, _settings.Post.UndeformedModelType,
-                                       _settings.Color.GetUndeformedModelColor(_settings.Post.UndeformedModelType));
+                    bool move = CurrentResult.SetMeshDeformation(scale, _currentFieldData.StepId,
+                                                                  _currentFieldData.StepIncrementId, keepParts);
+                    if (keepParts)
+                    {
+                        bool undeformed = _viewResultsType == ViewResultsTypeEnum.Undeformed;
+                        bool contours = _viewResultsType == ViewResultsTypeEnum.ColorContours;
+                        Func<BasePart, int[], PartExchangeData> getValues = null;
+                        if (undeformed) getValues = (part, ids) => null;
+                        else if (move || previousMode == ViewResultsTypeEnum.Undeformed)
+                            getValues = (part, ids) => CurrentResult.GetDisplayValues(part, _currentFieldData, ids);
+                        keepParts = _form.TryUpdateResultParts(mesh, move, contours, getValues);
+                        if (!keepParts)
+                        {
+                            _form.Clear3D();
+                            SetPostLegendAndStatusBlockSettings();
+                            AnnotateWithColorLegend();
+                            SetStatusBlock(scale);
+                        }
+                        else
+                        {
+                            reuseSectionVolumes = !move && getValues == null;
+                            _form.InitializeResultWidgetPositions();
+                        }
+                    }
+                    if (cameraSuspended)
+                    {
+                        cameraSuspended = false;
+                        _form.ResumeCameraAdjustment();
+                    }
+                    if (!keepParts)
+                        DrawAllResultParts(_currentFieldData, _settings.Post.UndeformedModelType,
+                                           _settings.Color.GetUndeformedModelColor(_settings.Post.UndeformedModelType));
                     if (_viewResultsType == ViewResultsTypeEnum.VectorPlot) DrawVectorPlot(_currentFieldData);
                     else if (_viewResultsType == ViewResultsTypeEnum.TensorPlot) DrawTensorPlot(_currentFieldData);
                     // Transformation
@@ -37316,7 +37472,10 @@ namespace PrePoMax
                     // Item Ids
                     DrawItemIds();
                     // Section view
-                    ApplySectionView();
+                    if (reuseSectionVolumes && GetSectionViewPlane() is Octree.Plane plane)
+                        _form.CreateSectionView(plane.Point.Coor, plane.Normal.Coor, _sectionViews.LightenColors,
+                                                _sectionViews.SectionColor, _sectionViews.ElementWise, _sectionViews.Hatch, true);
+                    else ApplySectionView();
                     // Follower view
                     _form.UpdateFollowerView();
                     // Selection
@@ -37334,9 +37493,20 @@ namespace PrePoMax
             }
             finally
             {
+                if (cameraSuspended) _form.ResumeCameraAdjustment();
                 if (unitSystemInForce != null) unitSystemInForce.Dispose();
                 if (rendering) _form.RenderingOn = true;
             }
+        }
+        private bool CanKeepResultParts(FeMesh mesh, bool overlayOnly = false)
+        {
+            if (!overlayOnly && GetTransformations()?.Count > 0) return false;
+            foreach (var entry in mesh.Parts)
+            {
+                if (!(entry.Value is ResultPart) || GetEdgeConnectivityEdgeCellIds(mesh, entry.Value)?.Count > 0)
+                    return false;
+            }
+            return true;
         }
         private void DrawAllResultParts(FieldData fieldData, UndeformedModelTypeEnum undeformedModelType,
                                         Color undeformedModelColor)
@@ -37448,52 +37618,25 @@ namespace PrePoMax
             {
                 if (!(entry.Value is ResultPart part) || part.Labels.Length == 0) continue;
                 //
-                mesh.GetVisualizationNodesAndCells(part, out int[] visualizationNodeIds,
-                                                   out double[][] visualizationNodeCoor, out _, out _, out _);
-                HashSet<int> addedNodeIds = new HashSet<int>();
-                List<int> nodeIds = new List<int>();
-                List<double[]> nodeCoor = new List<double[]>();
-                for (int i = 0; i < visualizationNodeIds.Length; i++)
-                {
-                    if (addedNodeIds.Add(visualizationNodeIds[i]))
-                    {
-                        nodeIds.Add(visualizationNodeIds[i]);
-                        nodeCoor.Add(visualizationNodeCoor[i]);
-                    }
-                }
-                int[] vectorNodeIds = nodeIds.ToArray();
-                if (!_allResults.CurrentResult.GetVectorValues(fieldData, vectorNodeIds,
-                                                               out double[][] vectors, out float[] magnitudes)) return;
-                float[] colorValues = _allResults.CurrentResult.GetValues(fieldData, vectorNodeIds);
+                int[] vectorNodeIds = _plotSamples.GetOrCreateValue(part).GetPlotIds(mesh, part);
+                float[] colorValues = CurrentResult.GetValues(fieldData, vectorNodeIds);
                 if (colorValues == null) return;
-                //
-                for (int i = 0; i < magnitudes.Length; i++)
+                int[] indices = GetPlotSample(vectorNodeIds, colorValues, mesh, part);
+                double[] coordinates = GetPlotCoordinates(part, boundingBox, vectorNodeIds, indices);
+                if (!CurrentResult.GetPlotVectorsAndMaximum(fieldData, vectorNodeIds, indices, out double[] vectors,
+                                                            out double maximum)) return;
+                maxMagnitude = Math.Max(maxMagnitude, maximum);
+                if (indices != null)
                 {
-                    if (!float.IsNaN(magnitudes[i]) && !float.IsInfinity(magnitudes[i]) &&
-                        magnitudes[i] > maxMagnitude) maxMagnitude = magnitudes[i];
+                    vectorNodeIds = GetIndexedIds(vectorNodeIds, indices);
+                    colorValues = GetIndexedValues(colorValues, indices);
                 }
-                double[][] allNodeCoor = nodeCoor.ToArray();
-                int[] sampleIndices = GetVectorPlotSampleIndices(vectorNodeIds, allNodeCoor,
-                                                                  GetExtremeValueIndices(colorValues));
-                vectorNodeIds = GetIndexedIds(vectorNodeIds, sampleIndices);
-                double[][] vectorNodeCoor = GetIndexedCoordinates(allNodeCoor, sampleIndices);
-                vectors = GetIndexedCoordinates(vectors, sampleIndices);
-                colorValues = GetIndexedValues(colorValues, sampleIndices);
-                // Keep the glyph size independent of the exploded-view spacing.
-                double[] offset = part.Offset;
-                if (offset != null && (offset[0] != 0 || offset[1] != 0 || offset[2] != 0))
-                {
-                    foreach (double[] coor in nodeCoor)
-                        boundingBox.IncludeCoorFast(new double[] { coor[0] - offset[0], coor[1] - offset[1], coor[2] - offset[2] });
-                }
-                else boundingBox.IncludeCoors(allNodeCoor);
-                //
                 vtkMaxActorData data = new vtkMaxActorData();
                 data.Name = part.Name + Globals.NameSeparator + "Vector plot";
                 data.ParentName = part.Name;
                 data.Geometry.Nodes.Ids = vectorNodeIds;
-                data.Geometry.Nodes.Coor = vectorNodeCoor;
-                data.Geometry.Nodes.Normals = vectors;
+                data.PlotCoordinates = coordinates;
+                data.PlotVectors = vectors;
                 data.Geometry.Nodes.Values = colorValues;
                 data.Geometry.ExtremeNodes = _allResults.CurrentResult.GetScaledExtremeValues(part.Name, fieldData, 1);
                 data.NodeSize = (float)(5 * _settings.Post.VectorPlotScaleFactor);
@@ -37549,54 +37692,27 @@ namespace PrePoMax
             {
                 if (!(entry.Value is ResultPart part) || part.Labels.Length == 0) continue;
                 //
-                mesh.GetVisualizationNodesAndCells(part, out int[] visualizationNodeIds,
-                                                   out double[][] visualizationNodeCoor, out _, out _, out _);
-                HashSet<int> addedNodeIds = new HashSet<int>();
-                List<int> nodeIds = new List<int>();
-                List<double[]> nodeCoor = new List<double[]>();
-                for (int i = 0; i < visualizationNodeIds.Length; i++)
+                int[] tensorNodeIds = _plotSamples.GetOrCreateValue(part).GetPlotIds(mesh, part);
+                int[] indices = null;
+                Func<float[], int[]> sample = null;
+                if (_settings.Post.VectorPlotDensity < 100)
+                    sample = scalars => indices = GetPlotSample(tensorNodeIds, scalars, mesh, part);
+                if (!CurrentResult.GetPackedTensorPlot(fieldData, tensorNodeIds, sample, out double[] directions,
+                                                       out float[] values, out double maximum)) return;
+                maxAbsValue = Math.Max(maxAbsValue, maximum);
+                double[] coordinates = GetPlotCoordinates(part, boundingBox, tensorNodeIds, indices);
+                if (indices != null)
                 {
-                    if (addedNodeIds.Add(visualizationNodeIds[i]))
-                    {
-                        nodeIds.Add(visualizationNodeIds[i]);
-                        nodeCoor.Add(visualizationNodeCoor[i]);
-                    }
+                    tensorNodeIds = GetIndexedIds(tensorNodeIds, indices);
+                    values = GetIndexedValues(values, indices);
                 }
-                int[] tensorNodeIds = nodeIds.ToArray();
-                if (!_allResults.CurrentResult.GetTensorPlotValues(fieldData, tensorNodeIds,
-                                                                   out double[][] directions,
-                                                                   out float[] values)) return;
-                //
-                for (int i = 0; i < values.Length; i++)
-                {
-                    if (directions[i] != null &&
-                        !float.IsNaN(values[i]) && !float.IsInfinity(values[i]) &&
-                        Math.Abs(values[i]) > maxAbsValue) maxAbsValue = Math.Abs(values[i]);
-                }
-                double[][] allNodeCoor = nodeCoor.ToArray();
-                int[] sampleIndices = GetVectorPlotSampleIndices(tensorNodeIds, allNodeCoor,
-                                                                  GetExtremeValueIndices(values));
-                tensorNodeIds = GetIndexedIds(tensorNodeIds, sampleIndices);
-                double[][] tensorNodeCoor = GetIndexedCoordinates(allNodeCoor, sampleIndices);
-                directions = GetIndexedCoordinates(directions, sampleIndices);
-                values = GetIndexedValues(values, sampleIndices);
-                // Keep the glyph size independent of the exploded-view spacing.
-                double[] offset = part.Offset;
-                if (offset != null && (offset[0] != 0 || offset[1] != 0 || offset[2] != 0))
-                {
-                    foreach (double[] coor in nodeCoor)
-                        boundingBox.IncludeCoorFast(new double[] { coor[0] - offset[0],
-                                                                  coor[1] - offset[1],
-                                                                  coor[2] - offset[2] });
-                }
-                else boundingBox.IncludeCoors(allNodeCoor);
                 //
                 vtkMaxActorData data = new vtkMaxActorData();
                 data.Name = part.Name + Globals.NameSeparator + "Tensor plot";
                 data.ParentName = part.Name;
                 data.Geometry.Nodes.Ids = tensorNodeIds;
-                data.Geometry.Nodes.Coor = tensorNodeCoor;
-                data.Geometry.Nodes.Normals = directions;
+                data.PlotCoordinates = coordinates;
+                data.PlotVectors = directions;
                 data.Geometry.Nodes.Values = values;
                 data.Geometry.ExtremeNodes = _allResults.CurrentResult.GetScaledExtremeValues(part.Name, fieldData, 1);
                 data.NodeSize = (float)(5 * _settings.Post.VectorPlotScaleFactor);
@@ -37650,11 +37766,12 @@ namespace PrePoMax
                     return null;
             }
             //
+            NodesExchangeData buffer = new NodesExchangeData();
             NodesExchangeData[] frames = new NodesExchangeData[numFrames];
             float[] ratios = GetScaleFactorAnimationRatios(fieldData, numFrames);
             for (int i = 0; i < frames.Length; i++)
             {
-                NodesExchangeData resultFrame = resultData.Geometry.NodesAnimation[i];
+                NodesExchangeData resultFrame = resultData.GetAnimationFrame(i, buffer);
                 frames[i] = new NodesExchangeData();
                 frames[i].Ids = nodeIds;
                 frames[i].Coor = GetIndexedCoordinates(resultFrame, sourceIndices);
@@ -37682,6 +37799,7 @@ namespace PrePoMax
             if (resultData.Geometry.NodesAnimation == null ||
                 resultData.Geometry.NodesAnimation.Length != frameFieldData.Length) return null;
             //
+            NodesExchangeData buffer = new NodesExchangeData();
             NodesExchangeData[] frames = new NodesExchangeData[frameFieldData.Length];
             for (int i = 0; i < frames.Length; i++)
             {
@@ -37695,7 +37813,7 @@ namespace PrePoMax
                                                                                     out directions, out _);
                 if (!valuesAvailable) directions = new double[nodeIds.Length][];
                 //
-                NodesExchangeData resultFrame = resultData.Geometry.NodesAnimation[i];
+                NodesExchangeData resultFrame = resultData.GetAnimationFrame(i, buffer);
                 frames[i] = new NodesExchangeData();
                 frames[i].Ids = nodeIds;
                 frames[i].Coor = GetIndexedCoordinates(resultFrame, sourceIndices);
@@ -37810,6 +37928,34 @@ namespace PrePoMax
                 diagonal = _allResults.CurrentResult.Mesh.BoundingBox.GetDiagonal();
             if (double.IsNaN(diagonal) || double.IsInfinity(diagonal) || diagonal <= 0) diagonal = 1;
             return diagonal;
+        }
+        private double[] GetPlotCoordinates(ResultPart part, BoundingBox bounds, int[] ids, int[] selected)
+        {
+            double[] offset = part.Offset;
+            if (selected != null && selected.Length > 0 &&
+                (offset == null || (offset[0] == 0 && offset[1] == 0 && offset[2] == 0)) &&
+                _plotSamples.TryGetValue(part, out PlotSample sample))
+            {
+                object source = CurrentResult.GetPlotBoundsSource();
+                if (source != null)
+                {
+                    if (sample.TryApplyBounds(source, bounds))
+                        return CurrentResult.GetPlotCoordinates(part, null, ids, selected);
+                    BoundingBox before = new BoundingBox(bounds);
+                    double[] points = CurrentResult.GetPlotCoordinates(part, bounds, ids, selected);
+                    sample.RememberBounds(source, before, bounds);
+                    return points;
+                }
+            }
+            return CurrentResult.GetPlotCoordinates(part, bounds, ids, selected);
+        }
+        private int[] GetPlotSample(int[] ids, float[] values, FeMesh mesh, ResultPart part)
+        {
+            if (_settings.Post.VectorPlotDensity >= 100) return null;
+            int target = (int)Math.Ceiling(ids.Length * _settings.Post.VectorPlotDensity / 100.0);
+            if (target <= 0) return Array.Empty<int>();
+            return _plotSamples.GetOrCreateValue(part).Select(ids, CurrentResult.UndeformedNodes, mesh,
+                                                             target, GetExtremeValueIndices(values));
         }
         private int[] GetVectorPlotSampleIndices(int[] nodeIds, double[][] fallbackCoordinates,
                                                  int[] protectedIndices)
@@ -38038,7 +38184,7 @@ namespace PrePoMax
             ClearAnimationLocatorData();
             //
             if (_allResults.CurrentResult == null || _allResults.CurrentResult.Mesh == null) return false;
-            if (_allResults.CurrentResult.GetAllComponentNames().Length == 0) _viewResultsType = ViewResultsTypeEnum.Undeformed;
+            if (!_allResults.CurrentResult.HasFieldComponents()) _viewResultsType = ViewResultsTypeEnum.Undeformed;
             //
             ApplyResultsUnitSystem();
             // Settings - must be here before drawing parts to correctly set the numer of colors
@@ -38151,7 +38297,7 @@ namespace PrePoMax
             numFrames = -1;
             frameTimes = null;
             if (_allResults.CurrentResult == null || _allResults.CurrentResult.Mesh == null) return false;
-            if (_allResults.CurrentResult.GetAllComponentNames().Length == 0) _viewResultsType = ViewResultsTypeEnum.Undeformed;
+            if (!_allResults.CurrentResult.HasFieldComponents()) _viewResultsType = ViewResultsTypeEnum.Undeformed;
             //
             ApplyResultsUnitSystem();
             // Settings - must be here before drawing parts to correctly set the numer of colors
@@ -38322,6 +38468,7 @@ namespace PrePoMax
                                              float[] frameAngles)
         {
             _animationLocatorNodeIds = new Dictionary<string, int[]>();
+            _animationLocatorCells = new Dictionary<BasePart, CellsExchangeData>();
             _animationLocatorFieldData = frameFieldData;
             _animationLocatorScale = scale;
             _animationLocatorRatios = frameRatios;
@@ -38330,6 +38477,7 @@ namespace PrePoMax
         private void ClearAnimationLocatorData()
         {
             _animationLocatorNodeIds = null;
+            _animationLocatorCells = null;
             _animationLocatorFieldData = null;
             _animationLocatorScale = 0;
             _animationLocatorRatios = null;
@@ -38339,7 +38487,7 @@ namespace PrePoMax
         {
             ClearAnimationLocatorData();
             if (_allResults.CurrentResult == null || _allResults.CurrentResult.Mesh == null) return false;
-            if (_allResults.CurrentResult.GetAllComponentNames().Length == 0) _viewResultsType = ViewResultsTypeEnum.Undeformed;
+            if (!_allResults.CurrentResult.HasFieldComponents()) _viewResultsType = ViewResultsTypeEnum.Undeformed;
             //
             float scale = GetScale();
             // Prepare data - first prepare data, than clear the vtk data
@@ -38352,22 +38500,41 @@ namespace PrePoMax
             SetAnimationLocatorData(frameFieldData, scale, null, angles);
             //
             vtkMaxActorData frameData;
-            vtkMaxActorData existingData;
             Dictionary<ResultPart, vtkMaxActorData> partData = new Dictionary<ResultPart, vtkMaxActorData>();
             Dictionary<ResultPart, vtkMaxActorData> plotPartData = new Dictionary<ResultPart, vtkMaxActorData>();
             double animatedPlotMaxValue = 0;
+            bool compactMesh = _viewResultsType != ViewResultsTypeEnum.VectorPlot &&
+                               _viewResultsType != ViewResultsTypeEnum.TensorPlot;
+            bool filled = false;
             for (int i = 0; i < angles.Length; i++)
             {
+                if (i == 1 && compactMesh && angles.Length > 3)
+                {
+                    filled = true;
+                    foreach (var item in partData)
+                    {
+                        if (item.Value.FrameSource.ResultFieldProvider == null ||
+                            !CurrentResult.TryFillHarmonicFrames(item.Key, _currentFieldData, item.Value.Geometry, angles, scale))
+                        {
+                            filled = false;
+                            break;
+                        }
+                    }
+                }
+                if (filled && i < angles.Length - 1) continue;
                 CurrentResult.SetComplexResultTypeAndAngle(ComplexResultTypeEnum.RealAtAngle, angles[i], _currentFieldData);
                 //
-                _allResults.CurrentResult.SetMeshDeformation(scale, _currentFieldData.StepId,
-                                                             _currentFieldData.StepIncrementId);
+                // Keep the first geometry and the final displayed mesh. Intermediate compact frames need
+                // only the two extreme point coordinates. Plot actors still sample the whole deformed mesh.
+                bool deformMesh = !compactMesh || i == 0 || i == angles.Length - 1;
+                if (deformMesh)
+                    CurrentResult.SetMeshDeformation(scale, _currentFieldData.StepId, _currentFieldData.StepIncrementId);
                 //
                 foreach (var entry in _allResults.CurrentResult.Mesh.Parts)
                 {
                     if (entry.Value is ResultPart resultPart)
                     {
-                        frameData = GetResultPartActorData(resultPart, _currentFieldData);
+                        frameData = i == 0 ? GetResultPartActorData(resultPart, _currentFieldData) : partData[resultPart];
                         bool plotFrameAvailable =
                             GetCurrentPlotFrameNodes(resultPart, _currentFieldData,
                                                      out NodesExchangeData plotFrameNodes,
@@ -38379,12 +38546,25 @@ namespace PrePoMax
                         {
                             frameData.Geometry.NodesAnimation = new NodesExchangeData[numFrames];
                             frameData.Geometry.ExtremeNodesAnimation = new NodesExchangeData[numFrames];
-                            frameData.ModelEdges.NodesAnimation = new NodesExchangeData[numFrames];
+                            if (frameData.ModelEdges != null) frameData.ModelEdges.NodesAnimation = new NodesExchangeData[numFrames];
                             //
                             frameData.Geometry.NodesAnimation[i] = frameData.Geometry.Nodes;
                             frameData.Geometry.ExtremeNodesAnimation[i] = frameData.Geometry.ExtremeNodes;
-                            frameData.ModelEdges.NodesAnimation[i] = frameData.ModelEdges.Nodes;
+                            if (frameData.ModelEdges != null) frameData.ModelEdges.NodesAnimation[i] = frameData.ModelEdges.Nodes;
                             //
+                            frameData.FrameSource = CurrentResult.GetHarmonicFrameSource(resultPart, frameData.Geometry.Nodes,
+                                                                                         _currentFieldData, scale, angles);
+                            if (frameData.FrameSource != null && frameData.ModelEdges != null)
+                            {
+                                frameData.EdgeFrameSource = CurrentResult.GetHarmonicFrameSource(resultPart,
+                                                                                                 frameData.ModelEdges.Nodes,
+                                                                                                 _currentFieldData, scale, angles);
+                                if (frameData.EdgeFrameSource == null) frameData.FrameSource = null;
+                            }
+                            // A node shared by exploded parts uses the first part's offset.
+                            if (frameData.FrameSource == null || CurrentResult.Mesh.Parts.Count > 1 &&
+                                resultPart.Offset != null && Array.Exists(resultPart.Offset, value => value != 0))
+                                compactMesh = false;
                             partData.Add(resultPart, frameData);
                             //
                             if (plotFrameNodes != null)
@@ -38400,18 +38580,15 @@ namespace PrePoMax
                         }
                         else
                         {
-                            if (partData.TryGetValue(resultPart, out existingData))
-                            {
-                                existingData.Geometry.NodesAnimation[i] = frameData.Geometry.Nodes;
-                                existingData.Geometry.ExtremeNodesAnimation[i] = frameData.Geometry.ExtremeNodes;
-                                existingData.ModelEdges.NodesAnimation[i] = frameData.ModelEdges.Nodes;
-                            }
+                            CurrentResult.SetHarmonicFrame(resultPart, _currentFieldData, frameData.Geometry,
+                                                           frameData.ModelEdges, i, frameData.FrameSource != null, deformMesh,
+                                                           frameData.FrameSource?.ResultFieldProvider != null);
                             if (plotPartData.TryGetValue(resultPart, out vtkMaxActorData existingPlotData))
                             {
                                 if (!plotFrameAvailable && plotFrameNodes == null)
                                     plotFrameNodes = existingPlotData.Geometry.Nodes;
                                 existingPlotData.Geometry.NodesAnimation[i] = plotFrameNodes;
-                                existingPlotData.Geometry.ExtremeNodesAnimation[i] = frameData.Geometry.ExtremeNodes;
+                                existingPlotData.Geometry.ExtremeNodesAnimation[i] = frameData.Geometry.ExtremeNodesAnimation[i];
                             }
                         }
                     }
@@ -38520,10 +38697,15 @@ namespace PrePoMax
             // Get visualization nodes and renumbered elements
             PartExchangeData modelResultData;
             PartExchangeData modelEdgesResultData;
+            AnimationFrameSource source = new AnimationFrameSource();
+            AnimationFrameSource edgeSource = new AnimationFrameSource();
             _allResults.CurrentResult.GetScaleFactorAnimationData(part, fieldData, scale, numFrames,
-                                                                  out modelResultData, out modelEdgesResultData);
+                                                                  out modelResultData, out modelEdgesResultData,
+                                                                  source, edgeSource);
             //
             vtkMaxActorData data = GetVtkData(modelResultData, modelEdgesResultData);
+            data.FrameSource = source;
+            if (modelEdgesResultData != null) data.EdgeFrameSource = edgeSource;
             SetVolumeGridData(data, _allResults.CurrentResult.Mesh, part);
             data.Name = part.Name;
             GetPartColor(part, ref data.Color, ref data.BackfaceColor);
@@ -38546,10 +38728,15 @@ namespace PrePoMax
             // Get visualization nodes and renumbered elements
             PartExchangeData modelResultData;
             PartExchangeData modelEdgesResultData;
+            AnimationFrameSource source = new AnimationFrameSource();
+            AnimationFrameSource edgeSource = new AnimationFrameSource();
             _allResults.CurrentResult.GetTimeIncrementAnimationData(part, fieldData, scale,
-                                                                    out modelResultData, out modelEdgesResultData);
+                                                                    out modelResultData, out modelEdgesResultData,
+                                                                    source, edgeSource);
             //
             vtkMaxActorData data = GetVtkData(modelResultData, modelEdgesResultData);
+            data.FrameSource = source;
+            if (modelEdgesResultData != null) data.EdgeFrameSource = edgeSource;
             SetVolumeGridData(data, _allResults.CurrentResult.Mesh, part);
             data.Name = part.Name;
             GetPartColor(part, ref data.Color, ref data.BackfaceColor);
@@ -38586,10 +38773,9 @@ namespace PrePoMax
             //
             if (resultPlotActive)
             {
-                SettingsContainer settings = Settings;    // use Settings property to account for the results view
-                vtkMaxColorSpectrum colorSpectrum = settings.Post.ColorSpectrum;
-                WidgetSettings widgetSettings = settings.Widgets;
-                string numberFormat = settings.General.GetNumberFormat();
+                vtkMaxColorSpectrum colorSpectrum = _settings.GetResultSpectrum(_currentFieldData);
+                WidgetSettings widgetSettings = _settings.Widgets;
+                string numberFormat = _settings.General.GetNumberFormat();
                 // Legend settings
                 _form.SetScalarBarColorSpectrum(colorSpectrum);
                 string complexComponent;
@@ -38682,9 +38868,9 @@ namespace PrePoMax
             {
                 if (entry.Value is ResultPart)
                 {
-                    // Get visualization nodes and renumbered elements - to scale min nad max nodes coor
+                    // The actor already owns its geometry. Only refresh values in display node order.
                     PartExchangeData actorResultData =
-                        _allResults.CurrentResult.GetVisualizationNodesCellsAndValues(entry.Value, _currentFieldData);
+                        _allResults.CurrentResult.GetVisualizationValues(entry.Value, _currentFieldData);
                     // The volume grid values are fetched when the grid is next built
                     _form.UpdateActorSurfaceScalarField(entry.Key, actorResultData.Nodes.Values, actorResultData.ExtremeNodes,
                                                         actorResultData.Nodes.ResultField, false);
@@ -38697,11 +38883,28 @@ namespace PrePoMax
             //
             _form.UpdateScalarsAndRedraw();
         }
+        internal bool TryChangeUndeformedOverlay(bool hadOverlay)
+        {
+            FeMesh mesh = CurrentResult?.Mesh;
+            if (mesh == null || !CanKeepResultParts(mesh, true)) return false;
+            UndeformedModelTypeEnum type = _settings.Post.UndeformedModelType;
+            Func<BasePart, vtkMaxActorData, vtkMaxActorData> getOverlay = null;
+            if (type != UndeformedModelTypeEnum.None)
+            {
+                Color color = _settings.Color.GetUndeformedModelColor(type);
+                getOverlay = (part, source) => GetUndeformedActorData(part, type, color, vtkRendererLayer.Base, source);
+            }
+            return _form.TryChangeUndeformedOverlay(mesh, hadOverlay, getOverlay);
+        }
         public void DrawUndeformedPartCopy(BasePart part, UndeformedModelTypeEnum undeformedModelType,
                                            Color color, vtkRendererLayer layer)
         {
-            vtkMaxActorData data;
-            data = new vtkMaxActorData();
+            _form.Add3DCells(GetUndeformedActorData(part, undeformedModelType, color, layer));
+        }
+        private vtkMaxActorData GetUndeformedActorData(BasePart part, UndeformedModelTypeEnum undeformedModelType,
+                                                        Color color, vtkRendererLayer layer, vtkMaxActorData source = null)
+        {
+            vtkMaxActorData data = new vtkMaxActorData();
             data.Name = part.Name + "_undeformed";
             data.Color = color;
             data.Layer = layer;
@@ -38715,21 +38918,50 @@ namespace PrePoMax
                 data.UseEdgeVisibility = false;
                 //
                 if (data.Color.A == 255) data.Color = Color.FromArgb(254, data.Color);
-                _allResults.CurrentResult.GetUndeformedModelEdges(part, out data.Geometry.Nodes.Coor,
-                                                                  out data.Geometry.Cells.CellNodeIds,
-                                                                  out data.Geometry.Cells.Types);
             }
-            else if(undeformedModelType == UndeformedModelTypeEnum.SolidBody)
-            {
+            else if (undeformedModelType == UndeformedModelTypeEnum.SolidBody)
                 data.ActorRepresentation = vtkMaxActorRepresentation.Solid;
-                _allResults.CurrentResult.GetUndeformedNodesAndCells(part, out data.Geometry.Nodes.Coor,
-                                                                     out data.Geometry.Cells.CellNodeIds,
-                                                                     out data.Geometry.Cells.Types);
+            //
+            bool wire = undeformedModelType == UndeformedModelTypeEnum.WireframeBody;
+            PartExchangeData topology = wire ? source?.ModelEdges : source?.Geometry;
+            if (topology?.Nodes.Ids != null && topology.Cells.CellNodeIds != null)
+            {
+                // Both shapes have the same connectivity. Only the overlay coordinates are independent.
+                data.Geometry.Cells.CellNodeIds = topology.Cells.CellNodeIds;
+                data.Geometry.Cells.Types = topology.Cells.Types;
+                int[] ids = topology.Nodes.Ids;
+                if (ids.Length > 0 && topology.Cells.Types != null)
+                    data.SetUndeformedNodes(CurrentResult.UndeformedNodes, ids, part.Offset);
+                else
+                {
+                    double[][] points = new double[ids.Length][];
+                    Dictionary<int, FeNode> nodes = CurrentResult.UndeformedNodes;
+                    double[] offset = part.Offset;
+                    for (int i = 0; i < ids.Length; i++)
+                    {
+                        points[i] = nodes[ids[i]].Coor;
+                        if (offset != null)
+                        {
+                            for (int j = 0; j < 3; j++) points[i][j] += offset[j];
+                        }
+                    }
+                    data.Geometry.Nodes.Coor = points;
+                }
+            }
+            else if (wire)
+            {
+                CurrentResult.GetUndeformedModelEdges(part, out data.Geometry.Nodes.Coor, out data.Geometry.Cells.CellNodeIds,
+                                                      out data.Geometry.Cells.Types);
+            }
+            else
+            {
+                CurrentResult.GetUndeformedNodesAndCells(part, out data.Geometry.Nodes.Coor, out data.Geometry.Cells.CellNodeIds,
+                                                         out data.Geometry.Cells.Types);
             }
             //
             ApplyLighting(data);
-            _form.Add3DCells(data);
-        }        
+            return data;
+        }
         private void ApplyTransformation()
         {
             List<Transformation> transformations = _transformations.GetCurrentTransformations();
@@ -38771,6 +39003,39 @@ namespace PrePoMax
             data.PartNodeIds = part.NodeLabels;
             data.PartElementIds = part.Labels;
         }
+        private PartExchangeData GetAnimationVolumeTopology(FeMesh mesh, BasePart part, string partName, out int[] nodeIds)
+        {
+            PartExchangeData data = new PartExchangeData();
+            if (!_animationLocatorCells.TryGetValue(part, out CellsExchangeData cells) ||
+                !_animationLocatorNodeIds.TryGetValue(partName, out nodeIds))
+            {
+                mesh.GetSetNodesAndCells(part, out nodeIds, out _, out data.Cells.Ids, out data.Cells.CellNodeIds,
+                                         out data.Cells.Types);
+                _animationLocatorNodeIds[partName] = nodeIds;
+                _animationLocatorCells[part] = data.Cells;
+            }
+            else data.Cells = cells;
+            return data;
+        }
+        public PartExchangeData GetScaledSectionData(string partName, int frame, int next, float weight, NodesExchangeData buffer)
+        {
+            if (_animationLocatorRatios == null || _currentView != ViewGeometryModelResults.Results ||
+                frame < 0 || frame >= _animationLocatorRatios.Length || _allResults.CurrentResult == null) return null;
+            if (weight <= 0)
+            {
+                next = frame;
+                weight = 0;
+            }
+            if (next < 0 || next >= _animationLocatorRatios.Length) return null;
+            FeMesh mesh = DisplayedMesh;
+            if (mesh == null || !mesh.Parts.TryGetValue(partName, out BasePart part)) return null;
+            PartExchangeData data = GetAnimationVolumeTopology(mesh, part, partName, out int[] nodeIds);
+            _allResults.CurrentResult.FillScaledSectionNodes(part, nodeIds, _animationLocatorFieldData[frame],
+                                                             _animationLocatorScale, _animationLocatorRatios[frame],
+                                                             _animationLocatorRatios[next], weight, buffer);
+            data.Nodes = buffer;
+            return data;
+        }
         public PartExchangeData GetVolumeGridData(string partName, int frameNumber)
         {
             FeMesh mesh = DisplayedMesh;
@@ -38784,24 +39049,17 @@ namespace PrePoMax
             if (!mesh.Parts.TryGetValue(partName, out part)) return null;
             //
             PartExchangeData data;
-            if (_currentView == ViewGeometryModelResults.Results && _allResults.CurrentResult != null)
+            if (_currentView == ViewGeometryModelResults.Results && _allResults.CurrentResult != null &&
+                frameNumber >= 0 && _animationLocatorFieldData != null && frameNumber < _animationLocatorFieldData.Length)
             {
-                if (frameNumber >= 0 && _animationLocatorFieldData != null &&
-                    frameNumber < _animationLocatorFieldData.Length)
-                {
-                    // An animation frame - the nodes are computed without deforming the mesh
-                    int[] nodeIds;
-                    data = new PartExchangeData();
-                    mesh.GetSetNodesAndCells(part, out nodeIds, out _, out data.Cells.Ids, out data.Cells.CellNodeIds,
-                                             out data.Cells.Types);
-                    data.Nodes = GetAnimationFrameNodes(part, nodeIds, frameNumber);
-                    data.Nodes.Ids = nodeIds;
-                    if (_animationLocatorNodeIds != null) _animationLocatorNodeIds[partName] = nodeIds;
-                }
-                else data = _allResults.CurrentResult.GetSetNodesCellsAndValues(part, _currentFieldData);
+                // Animation frame coordinates are computed without deforming the mesh.
+                data = GetAnimationVolumeTopology(mesh, part, partName, out int[] nodeIds);
+                data.Nodes = GetAnimationFrameNodes(part, nodeIds, frameNumber);
+                data.Nodes.Ids = nodeIds;
             }
             else
             {
+                // Volume selection and annotation anchors only consume coordinates, topology and labels.
                 data = new PartExchangeData();
                 mesh.GetSetNodesAndCells(part, out data.Nodes.Ids, out data.Nodes.Coor, out data.Cells.Ids,
                                          out data.Cells.CellNodeIds, out data.Cells.Types);

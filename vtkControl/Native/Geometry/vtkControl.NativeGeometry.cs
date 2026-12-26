@@ -8,6 +8,7 @@
 // Contributors:
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -200,31 +201,22 @@ namespace vtkControl
                 _nativeActors.Add(actor);
             });
         }
-        // AddVectorFieldActor, AddTensorFieldActor and the animated plots: the line arrows of pointsPerArrow points
+        // AddVectorFieldActor, AddTensorFieldActor and the animated plots: the line arrows of five points
         // each, followed by the points of the nodes, which the native view draws unlit in the colors of their values
         private void AddNativeGlyphActor(vtkMaxActor actor, vtkMaxActorData data, float[] coordinates, float[] values,
-                                         int arrowCount, int pointsPerArrow, int vertexCount)
+                                         int arrowCount, int vertexCount)
         {
             if (!IsNativeLayerDrawn(data.Layer)) return;
             RunNative("AddGlyphActor " + actor.Name, () =>
             {
-                int[] lines = new int[8 * arrowCount];
-                for (int i = 0; i < arrowCount; i++)
-                {
-                    int pointId = pointsPerArrow * i;
-                    int[] arrow = { pointId, pointId + 1, pointId + 2, pointId + 3, pointId + 3, pointId + 4, pointId + 4,
-                                    pointId + 2 };
-                    Array.Copy(arrow, 0, lines, 8 * i, arrow.Length);
-                }
-                int[] vertices = Enumerable.Range(pointsPerArrow * arrowCount, vertexCount).ToArray();
                 VtkNativeExtremeNodes? extremes = null;
                 NodesExchangeData extremeNodes = data.Geometry.ExtremeNodes;
                 if (extremeNodes != null && extremeNodes.Ids != null)
                     extremes = VtkNativeExtremeNodes.FromNodesExchangeData(extremeNodes);
                 VtkNativePartStyle style = VtkNativePartStyle.FromActorData(data);
                 style.Visible = actor.VtkMaxActorVisible ? 1 : 0;
-                _nativeMirror.AddGlyphActor(actor.Name, actor.ParentName, style, coordinates ?? new float[0],
-                                            values ?? new float[0], lines, vertices, extremes);
+                _nativeMirror.AddLinePlot(actor.Name, actor.ParentName, style, coordinates, values,
+                                          arrowCount, vertexCount, extremes);
                 _nativeActors.Add(actor);
             });
         }
@@ -295,6 +287,273 @@ namespace vtkControl
                 _nativeMirror.SetViewParameters(moved);
             });
         }
+        private bool HasMatchingResultParts(CaeMesh.FeMesh mesh, bool hasOverlay, bool overlayOnly = false)
+        {
+            if (!IsNativeGeometryOn() || _animationActors.Count != 0 || _actorsHiddenUnderHighlight.Count != 0) return false;
+            if (!overlayOnly && _transforms.Count != 0) return false;
+            int count = 0;
+            foreach (var entry in mesh.Parts)
+            {
+                CaeMesh.BasePart part = entry.Value;
+                if (part.Labels.Length == 0) continue;
+                if (!_actors.TryGetValue(entry.Key, out vtkMaxActor actor) || !actor.IsAPart || !_nativeActors.Contains(actor) ||
+                    actor.Data == null || actor.PartElementIds != part.Labels || actor.PartNodeIds != part.NodeLabels ||
+                    actor.ModelEdgesToDraw != null || actor.VtkMaxActorVisible != part.Visible ||
+                    actor.Data.SmoothShaded != part.SmoothShaded || Array.Exists(actor.ExplodedOffset, x => x != 0)) return false;
+                count++;
+                if (actor.PendingOverlay != null)
+                {
+                    if (!hasOverlay || part.Visible) return false;
+                }
+                else if (hasOverlay)
+                {
+                    if (!_actors.TryGetValue(entry.Key + "_undeformed", out vtkMaxActor overlay) ||
+                        !overlay.IsAPart || !_nativeActors.Contains(overlay)) return false;
+                    count++;
+                }
+            }
+            foreach (vtkMaxActor actor in _actors.Values)
+            {
+                if (!actor.IsAPart) continue;
+                if (actor.Copies.Count != 0 && _transforms.Count == 0) return false;
+                count += actor.Copies.Count - 1;
+            }
+            return count == 0;
+        }
+        public bool TryChangeUndeformedOverlay(CaeMesh.FeMesh mesh, bool hadOverlay,
+                                               Func<CaeMesh.BasePart, vtkMaxActorData, vtkMaxActorData> getOverlay)
+        {
+            if (!HasMatchingResultParts(mesh, hadOverlay, true)) return false;
+            foreach (var entry in mesh.Parts)
+            {
+                if (entry.Value.Labels.Length == 0 || mesh.Parts.ContainsKey(entry.Key + "_undeformed")) return false;
+            }
+            int errors = _nativeMirrorErrors.Count;
+            bool transformed = _transforms.Count > 0;
+            List<string> removed = new List<string>();
+            List<vtkMaxActor> added = new List<vtkMaxActor>();
+            SuspendCameraAdjustment();
+            try
+            {
+                foreach (var entry in mesh.Parts)
+                {
+                    vtkMaxActor source = _actors[entry.Key];
+                    if (source.PendingOverlay != null) source.PendingOverlay = null;
+                    else if (hadOverlay)
+                    {
+                        string name = entry.Key + "_undeformed";
+                        RemoveActorWithCopies(_actors[name]);
+                        _nativeMirrorNames.Remove(name);
+                        removed.Add(entry.Key);
+                    }
+                    if (getOverlay == null) continue;
+                    if (!entry.Value.Visible && !transformed)
+                    {
+                        // Keep the factory on the source so clearing the scene also drops pending work.
+                        CaeMesh.BasePart part = entry.Value;
+                        vtkMaxActorData data = source.Data;
+                        source.PendingOverlay = () => getOverlay(part, data);
+                        continue;
+                    }
+                    vtkMaxActorData overlay = getOverlay(entry.Value, source.Data);
+                    if (transformed && overlay.UndeformedIds == null) return false;
+                    AddOverlay(added, overlay, entry.Value.Visible);
+                }
+                if (removed.Count > 0) RunNative("RemoveUndeformed", () => _nativeMirror.UpdateUndeformed(removed.ToArray()));
+                AddNativeOverlays(added, transformed);
+            }
+            finally
+            {
+                ResumeCameraAdjustment();
+            }
+            if (_nativeMirrorErrors.Count != errors) return false;
+            if (removed.Count > 0 || added.Count > 0) RenderScene();
+            return true;
+        }
+        private void AddOverlay(List<vtkMaxActor> added, vtkMaxActorData data, bool visible)
+        {
+            vtkMaxActor actor = new vtkMaxActor(data);
+            actor.VtkMaxActorVisible = visible;
+            AddActorGeometry(actor, vtkRendererLayer.Base);
+            added.Add(actor);
+        }
+        private void AddPendingOverlays(HashSet<string> shown)
+        {
+            List<vtkMaxActor> pending = new List<vtkMaxActor>();
+            foreach (vtkMaxActor source in _actors.Values)
+            {
+                if (source.PendingOverlay != null && (shown == null || shown.Contains(source.Name))) pending.Add(source);
+            }
+            if (pending.Count == 0) return;
+            List<vtkMaxActor> added = new List<vtkMaxActor>(pending.Count);
+            foreach (vtkMaxActor source in pending)
+            {
+                AddOverlay(added, source.PendingOverlay(), source.VtkMaxActorVisible);
+                source.PendingOverlay = null;
+            }
+            AddNativeOverlays(added, false);
+        }
+        private void AddNativeOverlays(List<vtkMaxActor> added, bool transform)
+        {
+            if (added.Count == 0) return;
+            RunNative("AddUndeformed", () =>
+            {
+                int first = 0;
+                while (first < added.Count)
+                {
+                    // Bound the staging buffers for assemblies, allowing one large part to occupy its own batch.
+                    int count = 0;
+                    int points = 0;
+                    int faces = 0;
+                    while (first + count < added.Count && count < 128)
+                    {
+                        vtkMaxActorData data = added[first + count].Data;
+                        if (data.UndeformedIds == null) break;
+                        if (count > 0 && data.UndeformedIds.Length > 65536 - points) break;
+                        points += data.UndeformedIds.Length;
+                        faces = checked(faces + data.Geometry.Cells.Types.AsSpan().Count((int)vtkCellType.VTK_QUADRATIC_QUAD));
+                        count++;
+                    }
+                    if (count == 0)
+                    {
+                        AddNativeActor(added[first++]);
+                        continue;
+                    }
+                    AddOverlayBatch(added, first, count, points, faces, transform);
+                    first += count;
+                }
+                if (!transform) return;
+                _nativeTransformIndex = 0;
+                foreach (var pattern in _transforms)
+                {
+                    TransformAllMaxActors(pattern.Item1, pattern.Item2, added);
+                    _nativeTransformIndex++;
+                }
+            });
+        }
+        private void AddOverlayBatch(List<vtkMaxActor> added, int first, int count, int pointCount, int faceCount, bool transform)
+        {
+            string[] sources = new string[count];
+            VtkNativePartStyle[] styles = new VtkNativePartStyle[count];
+            int[] sizes = new int[2 * count];
+            double[] points = ArrayPool<double>.Shared.Rent(checked(pointCount * 3));
+            int[] quads = null;
+            try
+            {
+                quads = ArrayPool<int>.Shared.Rent(checked(faceCount * 9));
+                int p = 0;
+                int q = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    vtkMaxActor actor = added[first + i];
+                    vtkMaxActorData data = actor.Data;
+                    sources[i] = actor.Name.Substring(0, actor.Name.Length - "_undeformed".Length);
+                    styles[i] = actor.GetNativeStyle();
+                    sizes[2 * i] = data.UndeformedIds.Length;
+                    for (int j = 0; j < data.UndeformedIds.Length; j++)
+                    {
+                        CaeMesh.FeNode node = data.GetUndeformedNode(j);
+                        points[p++] = node.X;
+                        points[p++] = node.Y;
+                        points[p++] = node.Z;
+                    }
+                    if (faceCount == 0) continue;
+                    // Match BuildPolyData's triangle order. Vertex and line cells add no polygons.
+                    int start = q;
+                    int triangle = 0;
+                    int[] types = data.Geometry.Cells.Types;
+                    for (int j = 0; j < types.Length; j++)
+                    {
+                        switch ((vtkCellType)types[j])
+                        {
+                            case vtkCellType.VTK_TRIANGLE: triangle++; break;
+                            case vtkCellType.VTK_QUAD: triangle += 2; break;
+                            case vtkCellType.VTK_QUADRATIC_TRIANGLE: triangle += 4; break;
+                            case vtkCellType.VTK_QUADRATIC_QUAD:
+                                quads[q++] = triangle;
+                                data.Geometry.Cells.CellNodeIds[j].AsSpan(0, 8).CopyTo(quads.AsSpan(q));
+                                q += 8;
+                                triangle += 6;
+                                break;
+                        }
+                    }
+                    sizes[2 * i + 1] = (q - start) / 9;
+                }
+                _nativeMirror.UpdateUndeformed(sources, styles, sizes, points, pointCount, quads, faceCount, transform);
+                for (int i = 0; i < count; i++) FinishNativeActorAdd(added[first + i]);
+            }
+            finally
+            {
+                ArrayPool<double>.Shared.Return(points);
+                if (quads != null) ArrayPool<int>.Shared.Return(quads);
+            }
+        }
+        public bool TryKeepResultParts(CaeMesh.FeMesh mesh, bool overlay, bool section)
+        {
+            if (section != _sectionViewData.Active || !HasMatchingResultParts(mesh, overlay)) return false;
+            int errors = _nativeMirrorErrors.Count;
+            ClearScene(true);
+            return errors == _nativeMirrorErrors.Count;
+        }
+        public bool TryUpdateResultParts(CaeMesh.FeMesh mesh, bool move, bool contours,
+                                          Func<CaeMesh.BasePart, int[], PartExchangeData> getValues)
+        {
+            bool updated = false;
+            RunNative("UpdateResultParts", () =>
+            {
+                bool changeContours = false;
+                // Keep undeformed copies untouched. Only the original parts receive new coordinates and contours.
+                int remaining = 0;
+                foreach (var entry in mesh.Parts)
+                    if (entry.Value.Labels.Length > 0) remaining++;
+                foreach (var entry in mesh.Parts)
+                {
+                    if (entry.Value.Labels.Length == 0) continue;
+                    vtkMaxActor actor = _actors[entry.Key];
+                    PartExchangeData geometry = actor.Data.Geometry;
+                    if (move)
+                    {
+                        NodesExchangeData edgeNodes = actor.Data.ModelEdges?.Nodes;
+                        int pointCount = geometry.Nodes.Ids?.Length ?? 0;
+                        int edgeCount = edgeNodes?.Ids?.Length ?? 0;
+                        double[] points = ArrayPool<double>.Shared.Rent(checked(3 * pointCount));
+                        double[] edges = null;
+                        try
+                        {
+                            edges = ArrayPool<double>.Shared.Rent(checked(3 * edgeCount));
+                            FillMeshPoints(mesh, geometry.Nodes, points);
+                            FillMeshPoints(mesh, edgeNodes, edges);
+                            _nativeMirror.SetResultPoints(actor.Name, points, pointCount, edges, edgeCount, --remaining == 0);
+                        }
+                        finally
+                        {
+                            ArrayPool<double>.Shared.Return(points);
+                            if (edges != null) ArrayPool<double>.Shared.Return(edges);
+                        }
+                        ForgetVolumeGrid(actor.Name);
+                    }
+                    if (getValues != null)
+                    {
+                        PartExchangeData data = getValues(mesh.Parts[actor.Name], geometry.Nodes.Ids);
+                        if (data != null && !geometry.Nodes.Ids.AsSpan().SequenceEqual(data.Nodes.Ids)) return;
+                        actor.SetResultData(data);
+                        _nativeMirror.SetActorScalars(actor.Name, actor.Values, GetNativeExtremes(actor.MinNode, actor.MaxNode));
+                    }
+                    if (actor.ColorContours != contours) changeContours = true;
+                    actor.ColorContours = contours;
+                    actor.Data.ColorContours = contours;
+                }
+                if (changeContours)
+                {
+                    List<string> names = new List<string>(mesh.Parts.Count);
+                    foreach (var entry in mesh.Parts)
+                        if (entry.Value.Labels.Length > 0) names.Add(entry.Key);
+                    _nativeMirror.SetActorsColorContours(names.ToArray(), contours);
+                }
+                updated = true;
+            });
+            return updated;
+        }
         public bool TryUpdateExplodedMesh(CaeMesh.FeMesh mesh)
         {
             if (!IsNativeGeometryOn()) return false;
@@ -316,7 +575,7 @@ namespace vtkControl
                     double[] edges = UpdateMeshPoints(mesh, actor.Data.ModelEdges?.Nodes);
                     _nativeMirror.SetPartPoints(entry.Key, points, edges);
                     actor.ExplodedOffset = new double[3];
-                    _nativeVolumeGrids?.Remove(entry.Key);
+                    ForgetVolumeGrid(entry.Key);
                 }
                 string[] names = mesh.Parts.Keys.ToArray();
                 _nativeMirror.SetExplodedViewOffsets(names, names.Select(name => new double[3]).ToArray());
@@ -330,15 +589,25 @@ namespace vtkControl
         {
             if (nodes == null || nodes.Ids == null) return Array.Empty<double>();
             double[] points = new double[3 * nodes.Ids.Length];
+            FillMeshPoints(mesh, nodes, points);
+            return points;
+        }
+        private static void FillMeshPoints(CaeMesh.FeMesh mesh, NodesExchangeData nodes, Span<double> points)
+        {
+            if (nodes?.Ids == null) return;
+            if (mesh.PendingDisplaySource is CaeMesh.IDisplayCoordinates display)
+            {
+                display.FillCoordinates(nodes.Ids, nodes.Coor, points);
+                return;
+            }
             for (int i = 0; i < nodes.Ids.Length; i++)
             {
-                CaeMesh.FeNode node = mesh.Nodes[nodes.Ids[i]];
+                CaeMesh.FeNode node = mesh.GetDisplayNode(nodes.Ids[i]);
                 double[] coor = nodes.Coor[i];
                 points[3 * i] = coor[0] = node.X;
                 points[3 * i + 1] = coor[1] = node.Y;
                 points[3 * i + 2] = coor[2] = node.Z;
             }
-            return points;
         }
         // PreviewExplodedView and RemovePreviewedExplodedView: the positions the parts have reached
         private void SetNativeExplodedViewOffsets(IEnumerable<string> partNames)
@@ -430,16 +699,33 @@ namespace vtkControl
         // CreateSectionView and UpdateSectionView: every part that may be cut gets its volume grid, the color of its
         // section faces and its hatch index; the parts and surfaces the element-wise section replaces by skins are
         // read back
-        private void CreateNativeSectionView(double[] point, double[] normal)
+        private void CreateNativeSectionView(double[] point, double[] normal, bool reuseVolumes = false)
         {
             RunNative("SectionView", () =>
             {
                 Dictionary<string, int> hatchIndices = new Dictionary<string, int>();
+                Dictionary<string, string> shared = new Dictionary<string, string>();
                 foreach (vtkMaxActor actor in _actors.Values.ToArray())
                 {
                     if (!actor.SectionViewPossible || !actor.VolumeGridAvailable || !_nativeActors.Contains(actor)) continue;
-                    PartExchangeData data = GetVolumeGridData(actor.VolumeGridSourceName ?? actor.Name);
-                    if (data == null || data.Cells == null || data.Cells.CellNodeIds == null) continue;
+                    // Removing the cut leaves the native part volume intact until points or field data change.
+                    if (reuseVolumes && actor.IsAPart) continue;
+                    string source = actor.VolumeGridSourceName ?? actor.Name;
+                    bool copy = shared.TryGetValue(source, out string original);
+                    PartExchangeData data = null;
+                    if (!copy)
+                    {
+                        // The native upload consumes the buffer before the next part overwrites it.
+                        if (_animationActors.ContainsKey(source) && Controller_GetScaledSectionData != null)
+                        {
+                            if (_sectionBuffer == null) _sectionBuffer = new NodesExchangeData();
+                            data = Controller_GetScaledSectionData(source, _currentAnimationFrameNumber,
+                                                                   _currentAnimationNextFrameNumber, _currentAnimationFrameWeight,
+                                                                   _sectionBuffer);
+                        }
+                        if (data == null) data = GetVolumeGridData(source);
+                    }
+                    if (!copy && data?.Cells?.CellNodeIds == null) continue;
                     //
                     Color color = actor.Color;
                     if (_sectionViewData.LightenColors) color = color.Lighten();
@@ -451,9 +737,18 @@ namespace vtkControl
                         hatchIndex = hatchIndices.Count;
                         hatchIndices.Add(hatchGroup, hatchIndex);
                     }
-                    _nativeMirror.SetSectionViewData(actor.NativeName, VtkNativeMeshData.FromPartExchangeData(data),
-                                                     data.Nodes.Values, data.Cells.Values, color, hatchIndex,
-                                                     actor.HasVolumeCells);
+                    if (copy)
+                        _nativeMirror.CopySectionViewData(actor.NativeName, original, color, hatchIndex, actor.HasVolumeCells);
+                    else
+                    {
+                        if (_animationActors.ContainsKey(source))
+                            _nativeMirror.SetAnimationVolume(actor.NativeName, data, color, hatchIndex, actor.HasVolumeCells);
+                        else
+                            _nativeMirror.SetSectionViewData(actor.NativeName, VtkNativeMeshData.FromPartExchangeData(data),
+                                                             data.Nodes.Values, data.Cells.Values, color, hatchIndex,
+                                                             actor.HasVolumeCells);
+                        if (actor.Copies.Count > 0 || actor.VolumeGridSourceName != null) shared.Add(source, actor.NativeName);
+                    }
                 }
                 VtkNativeSectionView sectionView = new VtkNativeSectionView();
                 sectionView.PointX = point[0];
@@ -509,9 +804,12 @@ namespace vtkControl
             if (!_nativeActors.Contains(actor)) return;
             RunNative("AddAnimationFrames " + actor.Name, () =>
             {
+                if (actor.InitializeNativeFrames(_nativeMirror)) return;
+                NodesExchangeData buffer = new NodesExchangeData();
+                float[] edgeCoordinates = null;
                 for (int i = 0; i < data.Geometry.NodesAnimation.Length; i++)
                 {
-                    NodesExchangeData nodes = data.Geometry.NodesAnimation[i];
+                    NodesExchangeData nodes = data.GetAnimationFrame(i, buffer);
                     NodesExchangeData modelEdgesNodes = data.ModelEdges != null && data.ModelEdges.NodesAnimation != null ?
                                                         data.ModelEdges.NodesAnimation[i] : null;
                     NodesExchangeData extremeNodes = data.Geometry.ExtremeNodesAnimation != null ?
@@ -519,8 +817,11 @@ namespace vtkControl
                     VtkNativeExtremeNodes? extremes = null;
                     if (extremeNodes != null && extremeNodes.Ids != null)
                         extremes = VtkNativeExtremeNodes.FromNodesExchangeData(extremeNodes);
+                    if (data.EdgeFrameSource != null)
+                        edgeCoordinates = data.EdgeFrameSource.GetCoordinates(i, edgeCoordinates);
+                    else edgeCoordinates = GetFloatCoordinates(modelEdgesNodes);
                     _nativeMirror.AddAnimationFrame(actor.Name, GetFloatCoordinates(nodes), nodes?.Values, extremes,
-                                                    GetFloatCoordinates(modelEdgesNodes));
+                                                    edgeCoordinates);
                 }
             });
         }
@@ -543,7 +844,12 @@ namespace vtkControl
         {
             if (actor == null || oldName == newName) return;
             bool part = _nativeMirrorNames != null && _nativeMirrorNames.Remove(oldName);
-            if (part) _nativeMirrorNames.Add(newName);
+            if (part)
+            {
+                _nativeMirrorNames.Add(newName);
+                if (_nativeVolumeGrids != null && _nativeVolumeGrids.Remove(oldName, out var grid))
+                    _nativeVolumeGrids[newName] = grid;
+            }
             if (!part && !_nativeActors.Contains(actor)) return;
             RunNative("RenameActor " + oldName, () => _nativeMirror.RenameActor(oldName, newName));
         }

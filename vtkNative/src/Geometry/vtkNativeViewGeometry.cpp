@@ -13,6 +13,7 @@
 #include <vtkDoubleArray.h>
 #include <vtkFloatArray.h>
 #include <vtkGlyph3D.h>
+#include <vtkTypeInt32Array.h>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkNew.h>
@@ -269,11 +270,17 @@ namespace vtkn
     // Port of AddActor, AddActorGeometry and AddActorEdges: the actor goes to the renderer of its layer, the
     // selection layer formats it with the highlight colors, the edges mode formats it, and the camera distance and
     // clipping range follow the new bounds
-    void View::AddActor(const std::string& name, std::unique_ptr<PartActor> actor, const bool* partsDrawElementEdges)
+    void View::AddActor(const std::string& name, std::unique_ptr<PartActor> actor, const bool* partsDrawElementEdges,
+                        bool overlayCopy)
     {
         Require(!name.empty(), "The actor name must not be empty.");
         PartActor* added = actor.get();
         vtkn_layer layer = actor->GetLayer();
+        // An undeformed copy cannot change whether the parts draw element edges.
+        constexpr size_t suffixLength = sizeof("_undeformed") - 1;
+        bool overlay = overlayCopy || (layer == VTKN_LAYER_BASE && added->IsAPart() && !added->GetStyle().can_have_element_edges &&
+                       name.size() >= suffixLength && name.compare(name.size() - suffixLength, suffixLength, "_undeformed") == 0 &&
+                       Parts.find(name) == Parts.end());
         if (layer == VTKN_LAYER_BASE)
         {
             RemoveActor(name);
@@ -303,7 +310,12 @@ namespace vtkn
             if (actor->IsSymbol()) SelectedSymbolNames[actor.get()] = name;
             SelectedParts.push_back(std::move(actor));
         }
-        if (added->IsAPart()) ApplyEdgesVisibilityAndBackfaceCulling();
+        if (overlay)
+        {
+            if (SectionViewActive && added->GetStyle().section_view_possible) added->AddClippingPlane(SectionPlane);
+            ApplyEdgesVisibility(*added, layer, false);
+        }
+        else if (added->IsAPart()) ApplyEdgesVisibilityAndBackfaceCulling();
         else ApplyEdgesVisibility(*added, layer, partsDrawElementEdges != nullptr ? *partsDrawElementEdges
                                                                                   : PartsDrawElementEdges());
         AdjustCameraAfterAdd();
@@ -421,9 +433,23 @@ namespace vtkn
     void View::HighlightActor(const std::string& name)
     {
         PartActor* part = FindActor(name, VTKN_LAYER_BASE);
-        if (part == nullptr || part->GetModelEdges() == nullptr) return;
+        if (part == nullptr) return;
         vtkNew<vtkPolyData> modelEdges;
-        modelEdges->DeepCopy(part->GetModelEdgesForHighlight());
+        if (part->GetModelEdges()) modelEdges->DeepCopy(part->GetModelEdgesForHighlight());
+        else
+        {
+            // Hidden section outlines are generated only on selection.
+            if (!SectionViewActive || SectionView.element_wise) return;
+            for (const auto& entry : SectionViewActorNames)
+            {
+                if (entry.second != name) continue;
+                PartActor* source = FindActor(entry.first, VTKN_LAYER_BASE);
+                if (source && source->GetVolumeGrid())
+                    modelEdges->ShallowCopy(GetSectionOutline(source->GetVolumeGrid(), part->GetPolyData()));
+                break;
+            }
+            if (!modelEdges->GetPoints()) return;
+        }
         vtkn_part_style style = DefaultStyle();
         style.layer = VTKN_LAYER_SELECTION;
         style.color[3] = 1;
@@ -524,13 +550,39 @@ namespace vtkn
     // Port of Clear, ClearButKeepParts, ClearSelection and ClearOverlay
     void View::Clear(vtkn_clear what)
     {
-        Require(what >= VTKN_CLEAR_ALL && what <= VTKN_CLEAR_OVERLAY, "The clear mode is not one of vtkn_clear.");
+        Require(what >= VTKN_CLEAR_ALL && what <= VTKN_CLEAR_BUT_KEEP_RESULT_PARTS, "The clear mode is not one of vtkn_clear.");
         if (what == VTKN_CLEAR_ALL)
         {
+            ClearedGlyphs.clear();
             RemoveSectionView();
             ClearTransforms();
             for (PartActor* actor : GetBaseActors()) actor->RemoveFrom(Renderer);
             Parts.clear();
+            VolumeGrids.clear();
+            BaseActors.clear();
+            RemoveCaptions(VTKN_LAYER_BASE, nullptr);
+        }
+        else if (what == VTKN_CLEAR_BUT_KEEP_RESULT_PARTS)
+        {
+            // Retain at most one plot generation. Bound both actor overhead and geometry on large assemblies.
+            vtkIdType budget = 250000;
+            bool cleared = false;
+            for (auto& entry : BaseActors)
+            {
+                entry.second->RemoveFrom(Renderer);
+                if (!entry.second->IsGlyph()) continue;
+                if (!cleared)
+                {
+                    ClearedGlyphs.clear();
+                    cleared = true;
+                }
+                vtkIdType count = entry.second->GetPolyData()->GetNumberOfPoints();
+                if (count <= budget && ClearedGlyphs.size() < 128)
+                {
+                    budget -= count;
+                    ClearedGlyphs.emplace(entry.first, std::move(entry.second));
+                }
+            }
             BaseActors.clear();
             RemoveCaptions(VTKN_LAYER_BASE, nullptr);
         }
@@ -573,6 +625,7 @@ namespace vtkn
             RemoveCaptions(VTKN_LAYER_OVERLAY, nullptr);
             CoorSysSymbols->Clear();
         }
+        if (what == VTKN_CLEAR_BUT_KEEP_RESULT_PARTS) AdjustCameraAfterAdd();
     }
 
     void View::RemoveOverlayActors(const std::set<std::string>& names)
@@ -680,6 +733,47 @@ namespace vtkn
     // Port of the poly data of AddVectorFieldActor, AddTensorFieldActor and CreateAnimatedGlyphPolyData: float points,
     // the lines of the arrows and the vertices of the points, drawn by vtkMaxActor(data, mapper). The points are
     // flat round dots, as the nodes of G1
+    static bool MatchesGlyphCells(vtkCellArray* cells, const int32_t* ids, int count, int width)
+    {
+        if (cells->GetNumberOfCells() != count) return false;
+        if (count == 0) return true;
+        const vtkIdType size = static_cast<vtkIdType>(count) * width;
+        return cells->IsStorageFixedSize32Bit() && cells->GetNumberOfConnectivityIds() == size &&
+               std::memcmp(cells->GetConnectivityAOSArray32()->GetPointer(0), ids, size * sizeof(int32_t)) == 0;
+    }
+
+    static void SetGlyphCells(vtkCellArray* cells, const int32_t* ids, int count, int width, int pointCount)
+    {
+        if (count == 0) return;
+        const vtkIdType size = static_cast<vtkIdType>(count) * width;
+        vtkNew<vtkTypeInt32Array> connectivity;
+        connectivity->SetNumberOfValues(size);
+        auto* output = connectivity->GetPointer(0);
+        if (ids == nullptr)
+        {
+            if (width == 1)
+            {
+                for (int i = 0; i < count; ++i) output[i] = pointCount - count + i;
+            }
+            else
+            {
+                // Shaft followed by the three sides of the arrowhead.
+                constexpr int pattern[] = { 0, 1, 2, 3, 3, 4, 4, 2 };
+                for (int i = 0; i < count / 4; ++i)
+                    for (int index : pattern) *output++ = 5 * i + index;
+            }
+        }
+        else
+        {
+            for (vtkIdType i = 0; i < size; i++)
+            {
+                Require(ids[i] >= 0 && ids[i] < pointCount, "A glyph point index is out of range.");
+                output[i] = ids[i];
+            }
+        }
+        Require(cells->SetData(width, connectivity), "Invalid glyph connectivity.");
+    }
+
     void View::AddGlyphActor(const std::string& name, const std::string& parentName, const vtkn_part_style& style,
                              const float* coordinates, int pointCount, const float* values, const int32_t* lines,
                              int lineCount, const int32_t* vertices, int vertexCount,
@@ -688,9 +782,51 @@ namespace vtkn
         Require(pointCount >= 0 && lineCount >= 0 && vertexCount >= 0, "The counts must not be negative.");
         Require(pointCount == 0 || (coordinates != nullptr && values != nullptr),
                 "The coordinates and values must not be null.");
-        Require(lineCount == 0 || lines != nullptr, "The lines must not be null.");
-        Require(vertexCount == 0 || vertices != nullptr, "The vertices must not be null.");
+        const bool standard = lines == nullptr && vertices == nullptr;
+        if (standard)
+        {
+            Require(lineCount % 4 == 0 && 5LL * (lineCount / 4) + vertexCount == pointCount,
+                    "The line plot must have five points per arrow followed by the nodal points.");
+        }
+        else
+        {
+            Require(lineCount == 0 || lines != nullptr, "The lines must not be null.");
+            Require(vertexCount == 0 || vertices != nullptr, "The vertices must not be null.");
+        }
         Require(style.layer == VTKN_LAYER_BASE, "A glyph actor is drawn in the base layer.");
+        auto found = ClearedGlyphs.find(name);
+        if (found != ClearedGlyphs.end())
+        {
+            auto actor = std::move(found->second);
+            ClearedGlyphs.erase(found);
+            vtkPolyData* data = actor->GetPolyData();
+            auto* xyz = vtkFloatArray::SafeDownCast(data->GetPoints()->GetData());
+            if (xyz && pointCount > 0 && data->GetNumberOfPoints() == pointCount &&
+                actor->GetParentName() == parentName && std::memcmp(&style, &actor->GetStyle(), sizeof(style)) == 0 &&
+                (standard ? actor->IsStandardGlyph() && data->GetNumberOfLines() == lineCount &&
+                            data->GetNumberOfVerts() == vertexCount
+                          : MatchesGlyphCells(data->GetLines(), lines, lineCount, 2) &&
+                            MatchesGlyphCells(data->GetVerts(), vertices, vertexCount, 1)))
+            {
+                const size_t components = 3 * static_cast<size_t>(pointCount);
+                float* positions = xyz->GetPointer(0);
+                if (std::memcmp(coordinates, positions, components * sizeof(float)) != 0)
+                {
+                    std::copy_n(coordinates, components, positions);
+                    data->GetPoints()->Modified();
+                }
+                actor->SetPointScalars(values, pointCount, extremes);
+                // Detached actors may still have the previous frame's supersampled line and point sizes.
+                vtkProperty* property = actor->GetGeometry()->GetProperty();
+                SupersampledPixelSizes.erase(property);
+                property->SetLineWidth(static_cast<float>(style.line_width));
+                property->SetPointSize(static_cast<float>(style.node_size));
+                actor->SetVisible(style.visible != 0);
+                actor->UpdateColor();
+                AddActor(name, std::move(actor));
+                return;
+            }
+        }
         vtkNew<vtkFloatArray> coordinateArray;
         coordinateArray->SetNumberOfComponents(3);
         coordinateArray->SetNumberOfTuples(pointCount);
@@ -699,20 +835,9 @@ namespace vtkn
         vtkNew<vtkPoints> points;
         points->SetData(coordinateArray);
         vtkNew<vtkCellArray> lineCells;
-        for (int i = 0; i < lineCount; i++)
-        {
-            vtkIdType ids[2] = { lines[2 * i], lines[2 * i + 1] };
-            Require(ids[0] >= 0 && ids[0] < pointCount && ids[1] >= 0 && ids[1] < pointCount,
-                    "A line point index is out of range.");
-            lineCells->InsertNextCell(2, ids);
-        }
         vtkNew<vtkCellArray> vertexCells;
-        for (int i = 0; i < vertexCount; i++)
-        {
-            vtkIdType id = vertices[i];
-            Require(id >= 0 && id < pointCount, "A vertex point index is out of range.");
-            vertexCells->InsertNextCell(1, &id);
-        }
+        SetGlyphCells(lineCells, lines, lineCount, 2, pointCount);
+        SetGlyphCells(vertexCells, vertices, vertexCount, 1, pointCount);
         vtkNew<vtkPolyData> polyData;
         polyData->SetPoints(points);
         polyData->SetLines(lineCells);
@@ -721,25 +846,27 @@ namespace vtkn
         std::unique_ptr<PartActor> actor(new PartActor(style, polyData));
         actor->SetParentName(parentName);
         actor->GetGeometry()->GetProperty()->RenderPointsAsSpheresOn();
+        actor->MarkGlyph(standard);
         actor->DrawPointsAsFlatRoundDots();
         if (pointCount > 0) actor->SetPointScalars(values, pointCount, extremes);
         AddActor(name, std::move(actor));
     }
 
-    // The actor part of vtkControl.SetAnimationFrame; vtkControl removes and applies the section view and the
-    // transformations around it, and those calls reach this view too
+    // A section refresh batches the frame and its new cut into one camera adjustment.
     void View::SetAnimationFrame(int frameNumber)
     {
         for (PartActor* actor : GetBaseActors())
             if (actor->IsAnimated()) actor->SetAnimationFrame(frameNumber);
-        AdjustCameraDistanceAndClipping();
+        if (!TransformedCopies.empty()) RefreshAnimatedCopies();
+        AdjustCameraAfterAdd();
     }
 
     void View::SetAnimationFrame(int frameNumber, int nextFrameNumber, double weight)
     {
         for (PartActor* actor : GetBaseActors())
             if (actor->IsAnimated()) actor->SetAnimationFrame(frameNumber, nextFrameNumber, weight);
-        AdjustCameraDistanceAndClipping();
+        if (!TransformedCopies.empty()) RefreshAnimatedCopies();
+        AdjustCameraAfterAdd();
     }
 
     // Port of UpdateScalarFormatting without its widgets: the extreme nodes of the visible actors with color
@@ -792,16 +919,22 @@ namespace vtkn
             minValue = allFramesMin;
             maxValue = allFramesMax;
         }
-        vtkSmartPointer<vtkLookupTable> lookupTable = CreateActorLookupTable(spectrum, minValue, maxValue);
+        // A fixed animation range shares one table. Newly visible actors still need the current mapping.
+        if (!ResultLookup || ResultLimits[0] != minValue || ResultLimits[1] != maxValue ||
+            std::memcmp(&ResultSpectrum, &spectrum, sizeof(spectrum)) != 0)
+        {
+            ResultLookup = CreateActorLookupTable(spectrum, minValue, maxValue);
+            ResultLookup->SetNanColor(1, 1, 1, 1);
+            ResultSpectrum = spectrum;
+            ResultLimits[0] = minValue;
+            ResultLimits[1] = maxValue;
+        }
         double range[2];
-        lookupTable->GetTableRange(range);
-        vtkNew<vtkLookupTable> lookup;
-        lookup->DeepCopy(lookupTable);
-        lookup->SetNanColor(1, 1, 1, 1);
+        ResultLookup->GetTableRange(range);
         for (PartActor* actor : actors)
         {
             if (actor->GetColorContours() && actor->IsVisible() && actor->HasPointScalars())
-                actor->SetResultLookupTable(lookup, range);
+                actor->SetResultLookupTable(ResultLookup, range);
         }
         HasScalarRange = true;
         ScalarRange[0] = range[0];

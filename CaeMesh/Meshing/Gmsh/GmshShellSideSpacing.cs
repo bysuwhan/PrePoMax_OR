@@ -28,6 +28,10 @@ namespace CaeMesh
     /// A moved submap must reach RightAngleQuality, or with a round hole have a grid of straight lattice lines or
     /// keep a valid grid within QualityTolerance of the original quality. Larger leans allow free faces to share
     /// moved edges.
+    /// Submaps paired on the outlines of their walls (SubmapWallOutline) must reach that quality in any case, and the ratio
+    /// of their largest element to their smallest may grow by MaxAreaRatioGrowth, or the chain is matched again on their
+    /// closed outlines: the pairs of the faces around a block with a chamfer can disagree and would crowd the nodes at one
+    /// end of their edges.
     /// A patch refused on both boundaries leaves the chain. If an isolated free mesh gets worse and falls below the
     /// quality threshold, its edges stay fixed and the chain is matched again. The caller selects which free faces
     /// can be trialled. Full-quad and quasi-structured algorithms, periodic surfaces and optimized shells are excluded.
@@ -45,8 +49,11 @@ namespace CaeMesh
         private const double ShapeTolerance = 0.02;
         private const double MinLeanDegrees = 5;
         private const double StraightLeanDegrees = 0.1;
+        private const double MaxGainedLeanDegrees = 10;
+        private const double MaxNarrowWeight = 100;
         private const double RightAngleQuality = 0.9999;
         private const double QualityTolerance = 0.02;
+        private const double MaxAreaRatioGrowth = 1.5;
         private const double FractionTolerance = 1E-8;
         private const double RelaxationTolerance = 1E-10;
         private const double FreeFaceDepth = 3;
@@ -237,9 +244,19 @@ namespace CaeMesh
                 int[] edgeIds = chain.SelectMany(patch => patch.EdgeIds).Distinct().OrderBy(id => id).ToArray();
                 foreach (int edgeId in edgeIds) configureEdge(edgeId, exact, protectedFaces);
                 GmshShellSpacingEdge[] chainEdges = edgeIds.Select(id => edges[id]).ToArray();
-                if (!ProposeSpacing(chain, chainEdges, edges, exact)) return false;
+                Dictionary<GmshShellSpacingPatch, double> leans = chain.Where(patch => patch.Transfinite != null)
+                                                                       .ToDictionary(patch => patch, GetLean);
+                bool proposed = ProposeSpacing(chain, chainEdges, edges, exact);
+                if (proposed && !exact && leans.Any(entry => GetLean(entry.Key) > entry.Value + MaxGainedLeanDegrees))
+                    proposed = WeighNarrowFaces(chain, chainEdges, edges);
+                if (!proposed)
+                {
+                    if (LeaveWalls(chain, edges, matchedSurfaceIds)) continue;
+                    return false;
+                }
                 //
-                Dictionary<SubmapFace, double> gridsToCheck = GetGridsToCheck(chain, edges, exact);
+                Dictionary<SubmapFace, (double Quality, double AreaRatio)> gridsToCheck =
+                    GetGridsToCheck(chain, edges, exact);
                 if (gridsToCheck.Count > 0)
                 {
                     foreach (GmshShellSpacingEdge edge in chainEdges) edge.RestoreNodes();
@@ -247,19 +264,22 @@ namespace CaeMesh
                     bool restore = false;
                     foreach (var entry in gridsToCheck)
                     {
-                        bool proposedRefused = double.IsNegativeInfinity(entry.Value);
+                        bool proposedRefused = double.IsNegativeInfinity(entry.Value.Quality);
                         if (exact && (proposedRefused || !HasRoundHole(entry.Key)))
                         {
                             restore = true;
                             break;
                         }
-                        if (GmshSubmapMesher.Evaluate(entry.Key, out double quality, out _, true))
-                            restore |= entry.Value < quality - QualityTolerance;
+                        if (GmshSubmapMesher.Evaluate(entry.Key, out double quality, out _, true, out _, out _,
+                                                      out double areaRatio))
+                            restore |= entry.Value.Quality < quality - QualityTolerance ||
+                                       entry.Value.AreaRatio > MaxAreaRatioGrowth * areaRatio;
                         else if (proposedRefused) refused.Add(entry.Key.FaceId);
                     }
                     if (restore || refused.Count > 0)
                     {
                         foreach (GmshShellSpacingEdge edge in chainEdges) edge.ResetNodes();
+                        if (LeaveWalls(chain, edges, matchedSurfaceIds)) continue;
                         if (refused.Count == 0) return false;
                         chain.RemoveAll(patch => refused.Contains(patch.FaceId));
                         matchedSurfaceIds.ExceptWith(refused);
@@ -278,6 +298,51 @@ namespace CaeMesh
                 }
             }
             return false;
+        }
+        /// <summary>
+        /// Matches a chain whose pairs cannot all agree, and that made a straight four-sided face lean, once more with the
+        /// pairs of the narrow faces ahead of those of the wide ones, across which the same offset leans less, and keeps the
+        /// nodes of the match whose pairs lean less in all.
+        /// </summary>
+        private static bool WeighNarrowFaces(List<GmshShellSpacingPatch> chain, GmshShellSpacingEdge[] chainEdges,
+                                             Dictionary<int, GmshShellSpacingEdge> edges)
+        {
+            double evenLean = GetSquaredLean(chain);
+            Dictionary<GmshShellSpacingPatch, double> widths = chain.Where(patch => patch.Pairs.Count > 0)
+                .ToDictionary(patch => patch, patch => patch.Pairs.Average(pair =>
+                    GmshPoleChart.GetDistance(pair.First.Point, pair.Second.Point)));
+            double maxWidth = widths.Values.Max();
+            foreach (var entry in widths)
+                entry.Key.Weight = Math.Min(MaxNarrowWeight, maxWidth * maxWidth / (entry.Value * entry.Value));
+            bool proposed = Propose();
+            foreach (GmshShellSpacingPatch patch in chain) patch.Weight = 1;
+            return proposed && GetSquaredLean(chain) < evenLean || Propose();
+            //
+            bool Propose()
+            {
+                foreach (GmshShellSpacingEdge edge in chainEdges)
+                {
+                    edge.RestoreNodes();
+                    edge.ResetNodes();
+                }
+                return ProposeSpacing(chain, chainEdges, edges, false);
+            }
+        }
+        /// <summary>
+        /// Pairs the faces of a chain that are paired on the outlines of their walls on their closed outlines instead; false
+        /// when the chain has none.
+        /// </summary>
+        private static bool LeaveWalls(List<GmshShellSpacingPatch> chain, Dictionary<int, GmshShellSpacingEdge> edges,
+                                       HashSet<int> matchedSurfaceIds)
+        {
+            GmshShellSpacingPatch[] onWalls = chain.Where(patch => patch.IsOnWalls).ToArray();
+            foreach (GmshShellSpacingPatch patch in onWalls)
+            {
+                if (patch.LeaveWalls(edges)) continue;
+                chain.Remove(patch);
+                matchedSurfaceIds.Remove(patch.FaceId);
+            }
+            return onWalls.Length > 0;
         }
         private static bool ProposeSpacing(List<GmshShellSpacingPatch> chain, GmshShellSpacingEdge[] chainEdges,
                                            Dictionary<int, GmshShellSpacingEdge> edges, bool exact)
@@ -322,7 +387,7 @@ namespace CaeMesh
             foreach (GmshShellSpacingEdge edge in chainEdges) edge.ApplyNodes();
             return true;
         }
-        private static void RelaxAndEven(List<GmshShellSpacingPatch> chain, GmshShellSpacingEdge[] chainEdges)
+        internal static void RelaxAndEven(List<GmshShellSpacingPatch> chain, GmshShellSpacingEdge[] chainEdges)
         {
             GmshShellSpacingRelaxation relaxation =
                 GmshShellSpacingRelaxation.Create(chain, chainEdges, MaxRelaxationSteps, RelaxationTolerance, TargetWeight);
@@ -375,8 +440,8 @@ namespace CaeMesh
                     foreach (var pair in patch.Pairs)
                     {
                         double error = pair.Second.Coordinate - pair.First.Coordinate;
-                        pair.First.AddError(error);
-                        pair.Second.AddError(-error);
+                        pair.First.AddError(error, patch.Weight);
+                        pair.Second.AddError(-error, patch.Weight);
                     }
                     if (!withTargets || patch.Targets == null) continue;
                     foreach (var target in patch.Targets)
@@ -392,19 +457,23 @@ namespace CaeMesh
         {
             return face.Loops.Any(loop => loop.IsRound);
         }
-        private static Dictionary<SubmapFace, double> GetGridsToCheck(List<GmshShellSpacingPatch> chain,
-                                                                     Dictionary<int, GmshShellSpacingEdge> edges,
-                                                                    bool exact)
+        /// <summary>
+        /// The submaps whose moved grid has to be compared with the grid of the nodes as they were meshed, with its quality,
+        /// negative infinity for no valid grid, and the area ratio of one paired on the outline of its walls, else 0.
+        /// </summary>
+        private static Dictionary<SubmapFace, (double Quality, double AreaRatio)>
+            GetGridsToCheck(List<GmshShellSpacingPatch> chain, Dictionary<int, GmshShellSpacingEdge> edges, bool exact)
         {
-            Dictionary<SubmapFace, double> gridsToCheck = new Dictionary<SubmapFace, double>();
+            var gridsToCheck = new Dictionary<SubmapFace, (double Quality, double AreaRatio)>();
             foreach (GmshShellSpacingPatch patch in chain)
             {
                 if (patch.Submap == null || !patch.EdgeIds.Any(id => edges[id].HasProposedNodes)) continue;
-                if (!GmshSubmapMesher.Evaluate(patch.Submap, out double quality, out _, true, out bool straight))
-                    gridsToCheck.Add(patch.Submap, double.NegativeInfinity);
+                if (!GmshSubmapMesher.Evaluate(patch.Submap, out double quality, out _, true, out bool straight, out _,
+                                               out double areaRatio))
+                    gridsToCheck.Add(patch.Submap, (double.NegativeInfinity, 0));
                 else if (exact ? (HasRoundHole(patch.Submap) ? !straight : quality < RightAngleQuality) :
-                                 quality < GmshShellGridQuality.MinScaledJacobian)
-                    gridsToCheck.Add(patch.Submap, quality);
+                                 patch.IsOnWalls || quality < GmshShellGridQuality.MinScaledJacobian)
+                    gridsToCheck.Add(patch.Submap, (quality, patch.IsOnWalls ? areaRatio : 0));
             }
             return gridsToCheck;
         }
@@ -448,18 +517,20 @@ namespace CaeMesh
         }
         private static double GetMaximumLean(List<GmshShellSpacingPatch> chain)
         {
-            double tangent = 0;
-            foreach (GmshShellSpacingPatch patch in chain)
-            {
-                foreach (var pair in patch.Pairs)
-                {
-                    double offset = Math.Abs(pair.Second.Coordinate - pair.First.Coordinate);
-                    if (offset == 0) continue;
-                    double distance = GmshPoleChart.GetDistance(pair.First.Point, pair.Second.Point);
-                    tangent = Math.Max(tangent, offset / distance);
-                }
-            }
-            return Math.Atan(tangent) * 180 / Math.PI;
+            return chain.Select(GetLean).DefaultIfEmpty(0).Max();
+        }
+        private static double GetLean(GmshShellSpacingPatch patch)
+        {
+            return Math.Atan(patch.Pairs.Select(GetTangent).DefaultIfEmpty(0).Max()) * 180 / Math.PI;
+        }
+        private static double GetSquaredLean(List<GmshShellSpacingPatch> chain)
+        {
+            return chain.SelectMany(patch => patch.Pairs).Select(GetTangent).Sum(tangent => tangent * tangent);
+        }
+        private static double GetTangent((GmshShellSpacingNode First, GmshShellSpacingNode Second) pair)
+        {
+            double offset = Math.Abs(pair.Second.Coordinate - pair.First.Coordinate);
+            return offset == 0 ? 0 : offset / GmshPoleChart.GetDistance(pair.First.Point, pair.Second.Point);
         }
     }
 }

@@ -21,6 +21,7 @@
 #include <vtkCamera.h>
 #include <vtkCoordinate.h>
 #include <vtkLight.h>
+#include <vtkLookupTable.h>
 #include <vtkPlane.h>
 #include <vtkProperty.h>
 #include <vtkTransform.h>
@@ -32,6 +33,7 @@
 #include <vtkSmartPointer.h>
 #include <vtkTextMapper.h>
 #include <vtkUnstructuredGrid.h>
+#include <vtkPoints.h>
 
 #include <array>
 #include <functional>
@@ -101,6 +103,7 @@ namespace vtkn
         void SetZoomFactor(double parallelScale);
         void BoxZoom(int x1, int y1, int x2, int y2);
         void AdjustCameraDistanceAndClipping();
+        void AdjustCameraAfterAdd();
         void SetCameraAdjustmentSuspended(bool suspended);
         // While deferred, a view change sets the camera and is not rendered, so that the owner can animate to it
         void SetViewChangeDeferred(bool deferred);
@@ -122,7 +125,7 @@ namespace vtkn
         void AddActor(const std::string& name, const std::string& parentName, const vtkn_part_style& style,
                       const vtkn_mesh& geometry, const vtkn_mesh* modelEdges, const vtkn_mesh* modelEdgesToDraw);
         void AddActor(const std::string& name, std::unique_ptr<PartActor> actor,
-                      const bool* partsDrawElementEdges = nullptr);
+                      const bool* partsDrawElementEdges = nullptr, bool overlayCopy = false);
         PartActor* FindActor(const std::string& name, vtkn_layer layer);
         void SetActorVisible(const std::string& name, vtkn_layer layer, bool visible);
         void SetActorColor(const std::string& name, vtkn_layer layer, const double* rgba);
@@ -143,7 +146,9 @@ namespace vtkn
         void AddSymmetry(int symmetryPlane, const double point[3]);
         void AddLinearPattern(const double displacement[3], int numOfItems);
         void AddCircularPattern(const double axisPoint[3], const double axisNormal[3], double angle, int numOfItems);
-        void ApplyTransforms();
+        void ApplyTransforms(std::vector<std::string>* overlays = nullptr);
+        void RemoveUndeformed(const std::string& name);
+        void RefreshAnimatedCopies();
         void RemoveTransformedActors();
         void ClearTransforms();
         void ShowTransformedActors(bool show);
@@ -201,7 +206,7 @@ namespace vtkn
         // Picking (vtkNativeViewPick.cpp)
         bool PickPoint(int x, int y, int selectionDistance, bool limitDistance,
                        const std::set<std::string>* selectableParts, double point[3], double direction[3],
-                       std::string& partName, int& cellId);
+                       std::string& partName, int& cellId, int32_t* face = nullptr);
         std::vector<std::string> PickArea(int x1, int y1, int x2, int y2, double planes36[36]);
         bool PickSymbol(int x, int y, int selectionDistance, std::string& symbolName);
         // What the select mode lets a pick on a section view resolve to (ResolveSectionViewPick)
@@ -218,11 +223,15 @@ namespace vtkn
         double GetSelectionPrecisionInModel(int selectionDistance);
         void GetPartBounds(const std::string& name, double bounds[6]);
         void SmoothPartToStl(const std::string& name, const std::string& fileName);
+        void UpdateVolumePoints(const std::string& name, const double* xyz, int count);
         void SetVolumeGrid(const std::string& name, const vtkn_mesh* grid);
         void GetIdsInsideFrustum(const std::string& name, const double* planes, int planeCount,
-                                 std::vector<int>& pointIds, std::vector<int>& cellIds);
+                                 std::vector<int>& pointIds, std::vector<int>& cellIds, bool nodesOnly);
         // Selection layer (Selection/vtkNativeViewHighlight.cpp)
         void AddHighlight(const vtkn_mesh& mesh, const vtkn_highlight_style& style);
+        bool HighlightGridElements(const std::string& name, const int32_t* nodes, int nodeCount, const int32_t* cells,
+                                   int cellCount, const vtkn_highlight_style& style);
+        bool HighlightGridNodes(const std::string& name, const int32_t* ids, int count, const vtkn_highlight_style& style);
         void AddPartHighlight(const std::string& name, const vtkn_highlight_style& style);
         void ClearHighlights(bool currentOnly);
 
@@ -250,7 +259,8 @@ namespace vtkn
                                     const std::set<std::string>* selectableParts, double maxDistance2, double point[3],
                                     int& cellId);
         int GetGlobalCellIdClosestTo3DPoint(double point[3], PartActor* onlyPart,
-                                            const std::set<std::string>* selectableParts, double maxDistance2);
+                                            const std::set<std::string>* selectableParts, double maxDistance2,
+                                            int32_t* face = nullptr);
         double GetSelectionPrecision(int selectionDistance);
         static void OnWidgetEvent(vtkObject* caller, unsigned long eventId, void* clientData, void* callData);
         void RaiseEvent(int32_t eventId, const double* values, int32_t count);
@@ -272,7 +282,6 @@ namespace vtkn
         void GetClosestUpView(double up[3]);
         bool ViewChangeDeferred = false;
 
-        void AdjustCameraAfterAdd();
         // The render passes of the base layer (Geometry/vtkNativeAmbientOcclusion.cpp): the ambient occlusion and
         // the depth sorting of the translucent faces, and the line widths and point sizes of its properties as they
         // are and as the supersampling of those passes draws them
@@ -363,6 +372,8 @@ namespace vtkn
         std::vector<PartActor*> GetBaseActors();
         // The base layer actors a clear that keeps the parts took out, until the next render (AddActor)
         std::map<std::string, std::unique_ptr<PartActor>> ClearedBaseActors;
+        // Hold one bounded set of plot actors across result representation changes only.
+        std::map<std::string, std::unique_ptr<PartActor>> ClearedGlyphs;
         std::map<std::string, std::unique_ptr<PartActor>> ClearedParts;
         std::mutex ClearedPartsMutex;
         bool ClearedActorReuse = true;
@@ -376,9 +387,11 @@ namespace vtkn
         HighlightColors Highlight;
         // Section view (Geometry/vtkNativeSectionView.cpp)
         void ClearSectionViewActors();
-        void AddSectionViewActors(const std::string& name, PartActor* actor);
+        using SectionCuts = std::map<vtkUnstructuredGrid*, vtkSmartPointer<vtkPolyData>>;
+        void AddSectionViewActors(const std::string& name, PartActor* actor, SectionCuts& cuts);
+        vtkSmartPointer<vtkPolyData> GetSectionOutline(vtkUnstructuredGrid* grid, vtkPolyData* polyData);
         vtkn_part_style GetSectionViewStyle(PartActor* actor);
-        std::unique_ptr<PartActor> GetSectionViewActorFromSolid(PartActor* actor);
+        std::unique_ptr<PartActor> GetSectionViewActorFromSolid(PartActor* actor, SectionCuts& cuts);
         std::unique_ptr<PartActor> GetSectionViewActorFromClosedSurface(PartActor* actor);
         void AddSectionViewActorsElementWise(const std::string& name, PartActor* actor);
         void AddSectionViewSkinActorsToSurfaceActors();
@@ -409,6 +422,9 @@ namespace vtkn
         std::map<std::string, std::vector<std::string>> TransformedCopies;
         // The part a transformed copy was made from, by the copy name
         std::map<std::string, std::string> TransformedCopySources;
+        vtkSmartPointer<vtkLookupTable> ResultLookup;
+        vtkn_color_spectrum ResultSpectrum = {};
+        double ResultLimits[2] = {};
         bool HasScalarRange = false;
         double ScalarRange[2] = { 0, 1 };
         bool SectionViewActive = false;
@@ -446,6 +462,14 @@ namespace vtkn
         vtkSmartPointer<vtkCallbackCommand> HaloRendererCommand;
         std::map<std::string, vtkSmartPointer<vtkUnstructuredGrid>> VolumeGrids;
         std::vector<HighlightEntry> Highlights;
+        std::vector<HighlightEntry> HoverPointActors;
+        std::vector<HighlightEntry> HoverCellActors;
+        vtkSmartPointer<vtkPoints> HoverCellPoints;
+        std::vector<int> HoverConnectivity;
+        int HoverCellType = -1;
+        vtkn_highlight_style HoverCellStyle{};
+        vtkSmartPointer<vtkPoints> HoverPoint;
+        vtkn_highlight_style HoverPointStyle{};
         bool SectionViewPartSelection = true;
         bool SectionViewIdSelection = true;
         // Captions and labels (Geometry/vtkNativeCaptions.cpp): the 2D text of every layer, at world positions that

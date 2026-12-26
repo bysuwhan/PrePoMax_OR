@@ -23,7 +23,7 @@ using PrePoMax.Forms;
 
 namespace PrePoMax
 {
-    public partial class FrmSelectItemSet : Form
+    public partial class FrmSelectItemSet : UserControls.DpiScaledForm
     {
         // Enum
         private enum SelectionType
@@ -262,7 +262,7 @@ namespace PrePoMax
             {
                 _expanded = false;
                 btnMoreLess.Text = CaeGlobals.UiText.Get("More");
-                size = new Size((int)Math.Round(207 * CurrentAutoScaleDimensions.Width / 7F),
+                size = new Size((int)Math.Round(207 * WidthScaleFactor),
                                 (int)Math.Round(325 * CurrentAutoScaleDimensions.Height / 15F));
                 //
                 btnUndoSelection.Location = _btnUndoPosition;
@@ -380,9 +380,20 @@ namespace PrePoMax
         }
         public void ResetLocation()
         {
-            Point location = ItemSetDataEditor.ParentForm.Location.DeepClone();
-            location.X += ItemSetDataEditor.ParentForm.Width - 15 + 3;
+            Form parentForm = ItemSetDataEditor.ParentForm;
+            // A form that was not loaded yet does not have its final size
+            parentForm.Load -= ParentForm_Load;
+            parentForm.Load += ParentForm_Load;
+            //
+            Point location = parentForm.Location.DeepClone();
+            location.X += parentForm.Width - LogicalToDeviceUnits(12);
             Location = location;
+        }
+        private void ParentForm_Load(object sender, EventArgs e)
+        {
+            Form parentForm = (Form)sender;
+            parentForm.Load -= ParentForm_Load;
+            if (parentForm == ItemSetDataEditor.ParentForm) ResetLocation();
         }
         private void SetControllerGeometrySelectMode()
         {

@@ -29,6 +29,9 @@ namespace vtkControl.Native
                                                                  ref VtkNativePartStyle style, ref VtkNativeMesh geometry,
                                                                  IntPtr modelEdges, IntPtr modelEdgesToDraw);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern VtkNativeStatus vtkn_view_update_undeformed(IntPtr view, byte[] sources, int count,
+            VtkNativePartStyle[] styles, int[] sizes, double[] points, int pointCount, int[] quads, int quadCount, int transform);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern VtkNativeStatus vtkn_build_part(ref VtkNativePartStyle style, ref VtkNativeMesh geometry,
                                                              IntPtr modelEdges, IntPtr modelEdgesToDraw, out IntPtr part);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
@@ -87,6 +90,10 @@ namespace vtkControl.Native
         public static extern VtkNativeStatus vtkn_view_set_part_points(IntPtr view, byte[] name, double[] coordinates3,
                                                                        int count, double[] edgeCoordinates3, int edgeCount);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern VtkNativeStatus vtkn_view_set_result_points(IntPtr view, byte[] name, double[] coordinates3,
+                                                                         int count, double[] edgeCoordinates3, int edgeCount,
+                                                                         int adjustCamera);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern VtkNativeStatus vtkn_view_set_actor_scalars(IntPtr view, byte[] name, float[] values, int count,
                                                                          IntPtr extremes);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
@@ -110,6 +117,14 @@ namespace vtkControl.Native
                                                                              float[] cellValues, int cellValueCount,
                                                                              double[] sectionColorRgba, int hatchIndex,
                                                                              int hasVolumeCells);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern VtkNativeStatus vtkn_view_set_animation_volume(IntPtr view, byte[] name, IntPtr mesh,
+                                                                            float[] coordinates, int pointCount, float[] values,
+                                                                            double[] color, int hatchIndex, int hasVolumeCells,
+                                                                            ref ulong revision);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern VtkNativeStatus vtkn_view_copy_section_view_data(IntPtr view, byte[] name, byte[] source,
+                                                                              double[] color, int hatchIndex, int hasVolumeCells);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern VtkNativeStatus vtkn_view_create_section_view(IntPtr view, ref VtkNativeSectionView sectionView);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
@@ -135,6 +150,11 @@ namespace vtkControl.Native
                                                                            int pointCount, float[] values, int valueCount,
                                                                            IntPtr extremes, float[] modelEdgeCoordinates3,
                                                                            int modelEdgePointCount);
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern VtkNativeStatus vtkn_view_cache_animation_frame(IntPtr view, byte[] name, float[] coordinates3,
+                                                                           int pointCount, float[] values, int valueCount,
+                                                                           IntPtr extremes, float[] modelEdgeCoordinates3,
+                                                                           int modelEdgePointCount, int slot, int number);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern VtkNativeStatus vtkn_view_set_animation_frame(IntPtr view, int frameNumber);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]

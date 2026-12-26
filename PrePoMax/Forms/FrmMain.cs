@@ -291,9 +291,16 @@ namespace PrePoMax
             DeferredLayoutToolStripMenuItem.SuspendDropDownLayouts();
             try
             {
+                UserControls.SvgIcons.Register(Properties.Resources.ResourceManager, typeof(FrmMain).Assembly);
                 InitializeComponent();
+                SetOutputHeightToLines(5);
                 ScaleToolStripControlWidths();
                 SetStartToolStripSizes();
+                ApplySvgIcons();
+                UserControls.SvgIcons.Attach(cmsAnnotation);
+                UserControls.SvgIcons.Attach(cmsResultWidget);
+                UserControls.SvgIcons.Attach(cmsOutputTextbox);
+                UserControls.FormDpiScaler.ScaleButtonImages(this);
             }
             finally
             {
@@ -531,10 +538,12 @@ namespace PrePoMax
                 _vtk.Controller_AnimationFrameChanged = _controller.AnimationFrameChanged;
                 _vtk.Controller_GetAnimationLocatorNodes = _controller.GetAnimationLocatorNodes;
                 _vtk.Controller_GetVolumeGridData = _controller.GetVolumeGridData;
+                _vtk.Controller_GetScaledSectionData = _controller.GetScaledSectionData;
                 _vtk.Controller_GetAnimationNodes = _controller.GetAnimationNodes;
-                _vtk.Controller_GetNodeActorData = _controller.GetNodeActorData;
-                _vtk.Controller_GetCellActorData = _controller.GetCellActorData;
+                _vtk.Controller_GetNodeActorData = _controller.GetNodeHighlightData;
+                _vtk.Controller_GetCellActorData = _controller.GetCellHighlightData;
                 _vtk.Controller_GetCellFaceActorData = _controller.GetCellFaceActorData;
+                _vtk.Controller_GetHoverFaceId = _controller.GetHoverFaceId;
                 _vtk.Controller_GetEdgeActorData = _controller.GetEdgeActorData;
                 _vtk.Controller_GetSurfaceEdgesActorDataFromElementId = _controller.GetSurfaceEdgesActorDataFromElementId;
                 _vtk.Controller_GetSurfaceEdgesActorDataFromNodeAndElementIds =
@@ -1063,6 +1072,7 @@ namespace PrePoMax
             base.OnDpiChanged(e);
             //
             ScaleToolStripsToDpi();
+            UserControls.FormDpiScaler.ScaleButtonImages(this);
             if (IsHandleCreated) BeginInvoke(new Action(ScaleAndPlaceToolStripsToDpi));
             UpdateVtkControlSize();
             _viewportTextEditorFontPending = true;
@@ -1585,8 +1595,9 @@ namespace PrePoMax
             tsFile.Location = new Point(0, 0);
             tsViews.Location = new Point(tsFile.Left + tsFile.Width, 0);
             tsSymbols.Location = new Point(tsViews.Left + tsViews.Width, 0);
-            tsResultDeformation.Location = new Point(0, tsFile.Height);
-            tsResults.Location = new Point(tsResultDeformation.Left + tsResultDeformation.Width, tsFile.Height);
+            int secondRowTop = Math.Max(tsFile.Bottom, Math.Max(tsViews.Bottom, tsSymbols.Bottom));
+            tsResultDeformation.Location = new Point(0, secondRowTop);
+            tsResults.Location = new Point(tsResultDeformation.Left + tsResultDeformation.Width, secondRowTop);
         }
         private List<ToolStrip> GetMainToolStrips()
         {
@@ -1596,6 +1607,11 @@ namespace PrePoMax
                 if (control is ToolStrip toolStrip) toolStrips.Add(toolStrip);
             }
             return toolStrips;
+        }
+        private void SetOutputHeightToLines(int numberOfLines)
+        {
+            int height = numberOfLines * tbOutput.CharHeight + tbOutput.Paddings.Vertical;
+            splitContainer2.SplitterDistance = splitContainer2.Height - splitContainer2.SplitterWidth - height;
         }
         private void SetStartToolStripSizes()
         {
@@ -1650,6 +1666,11 @@ namespace PrePoMax
                 if (entry.Key != tscbResultNames) entry.Key.Width = (int)Math.Round(entry.Value * factor);
             }
             toolStripContainer1.TopToolStripPanel.ResumeLayout(true);
+            ApplySvgIcons();
+        }
+        private void ApplySvgIcons()
+        {
+            foreach (ToolStrip toolStrip in GetMainToolStrips()) UserControls.SvgIcons.Apply(toolStrip);
         }
         private void ScaleAndPlaceToolStripsToDpi()
         {
@@ -2516,7 +2537,9 @@ namespace PrePoMax
                 //
                 UpdateComplexControlStates();
                 //
+                bool vtkShown = vtkVisible && !_vtk.Visible;
                 _vtk.Visible = vtkVisible;
+                if (vtkShown) _vtk.PaintView();
             });
         }
         private void SetMenuAndToolStripVisibilityByItemForm(bool menusActive)
@@ -3649,8 +3672,15 @@ namespace PrePoMax
             }
             return _advisorPanel;
         }
+        // The framework scales a container that gets another parent by the factor the form read last, which is the
+        // one from before the form was scaled. Reading the factor stores the present one
+        private void RefreshAutoScaleFactor()
+        {
+            SizeF autoScaleFactor = AutoScaleFactor;
+        }
         private void ShowSidePanel(SidePanel sidePanel, double relativeSize, int min, int max, bool fixPanelWith)
         {
+            RefreshAutoScaleFactor();
             // Reset
             if (sidePanel != null) HideSidePanel();
             // Set
@@ -3681,6 +3711,7 @@ namespace PrePoMax
             _sidePanelHost.Panel2.Controls.Add(_visibleSidePanel);
             _visibleSidePanel.Dock = DockStyle.Fill;
             _visibleSidePanel.UpdateDesign();
+            UserControls.FormDpiScaler.ScaleButtonImages(_visibleSidePanel);
             _visibleSidePanel.AutoScroll = !(sidePanel is XYPlotPanel);
             //
             SetVisibleSidePanelWidthRatio(GetStoredSidePanelWidthRatio());
@@ -3691,6 +3722,8 @@ namespace PrePoMax
         {
             bool wasVisible = _visibleSidePanel != null;
             if (!wasVisible && _sidePanelHost == null) return;
+            //
+            RefreshAutoScaleFactor();
             // Save state
             StoreVisibleSidePanelWidthRatio();
             // Detach controls before disposing only the temporary host
@@ -4611,12 +4644,20 @@ namespace PrePoMax
         }
         private void SetUndeformedModelType(ViewResultsTypeEnum viewResultsType, UndeformedModelTypeEnum undeformedModelType)
         {
+            UndeformedModelTypeEnum previousOverlay = _controller.GetUndeformedModelType();
+            bool results = GetCurrentView() == ViewGeometryModelResults.Results;
+            bool sameView = results && !_frmAnimation.Visible &&
+                            _controller.ViewResultsType == _controller.GetInternalViewResultsType(viewResultsType);
+            if (sameView && previousOverlay == undeformedModelType) return;
             _controller.SetUndeformedModelType(undeformedModelType);
             //
-            if (GetCurrentView() == ViewGeometryModelResults.Results)
+            if (results)
             {
+                bool hadOverlay = previousOverlay != UndeformedModelTypeEnum.None;
+                bool switchMode = previousOverlay == undeformedModelType && !_frmAnimation.Visible;
                 if (_frmAnimation.Visible) _frmAnimation.Hide();
-                _controller.ViewResultsType = viewResultsType;
+                if (!sameView || !_controller.TryChangeUndeformedOverlay(hadOverlay))
+                    _controller.SetViewResultsType(viewResultsType, switchMode);
             }
             //
             UpdateResultsTypeIconStates();
@@ -12016,6 +12057,12 @@ namespace PrePoMax
         public void GetPointAndCellIdsInsideFrustum(double[][] planeParameters, string[] selectionPartNames,
                                                     out int[] pointIds, out int[] cellIds)
         {
+            GetPointAndCellIdsInsideFrustum(planeParameters, selectionPartNames, out pointIds, out cellIds, false);
+        }
+        public void GetPointAndCellIdsInsideFrustum(double[][] planeParameters, string[] selectionPartNames,
+                                                    out int[] pointIds, out int[] cellIds,
+                                                    bool nodesOnly)
+        {
             int[] insidePointIds = null;
             int[] insideCellIds = null;
             InvokeIfRequired(() =>
@@ -12024,7 +12071,7 @@ namespace PrePoMax
                 {
                     if (selectionPartNames != null)
                         _vtk.SetSelectableActorsFilter(_controller.GetPickActorNamesOfParts(selectionPartNames));
-                    _vtk.GetPointAndCellIdsInsideFrustum(planeParameters, out insidePointIds, out insideCellIds);
+                    _vtk.GetPointAndCellIdsInsideFrustum(planeParameters, out insidePointIds, out insideCellIds, nodesOnly);
                 }
                 catch { }
                 finally
@@ -13271,6 +13318,22 @@ namespace PrePoMax
             CommitViewportEdit();
             InvokeIfRequired(_vtk.Clear);
         }
+        public bool TryChangeUndeformedOverlay(FeMesh mesh, bool hadOverlay,
+                                               Func<BasePart, vtkMaxActorData, vtkMaxActorData> getOverlay)
+        {
+            CommitViewportEdit();
+            return InvokeIfRequired(() => _vtk.TryChangeUndeformedOverlay(mesh, hadOverlay, getOverlay));
+        }
+        public bool TryKeepResultParts(FeMesh mesh, bool overlay, bool section)
+        {
+            CommitViewportEdit();
+            return InvokeIfRequired(() => _vtk.TryKeepResultParts(mesh, overlay, section));
+        }
+        public bool TryUpdateResultParts(FeMesh mesh, bool move, bool contours,
+                                         Func<BasePart, int[], PartExchangeData> getValues)
+        {
+            return InvokeIfRequired(() => _vtk.TryUpdateResultParts(mesh, move, contours, getValues));
+        }
         public void ClearButKeepParts()
         {
             InvokeIfRequired(_vtk.ClearButKeepParts);
@@ -13438,9 +13501,10 @@ namespace PrePoMax
 
         // Section view
         public void CreateSectionView(double[] point, double[] normal, bool lightenColors, Color sectionColor,
-                                      bool elementWise, bool hatch)
+                                      bool elementWise, bool hatch, bool reuseVolumes = false)
         {
-            InvokeIfRequired(() => _vtk.CreateSectionView(point, normal, lightenColors, sectionColor, elementWise, hatch));
+            InvokeIfRequired(() => _vtk.CreateSectionView(point, normal, lightenColors, sectionColor, elementWise, hatch,
+                                                          reuseVolumes));
             InvokeIfRequired(() => { tsbSectionView.Checked = true; });
         }
         public void UpdateSectionView(double[] point, double[] normal, bool lightenColors, Color sectionColor,
@@ -14298,6 +14362,13 @@ namespace PrePoMax
             if (highlightForms.Count == 0) UpdateHighlightFromTree();
             else if (highlightForms.Count == 1) highlightForms[0].Highlight();
             else throw new NotSupportedException();
+        }
+        public void UpdateElementQualityHighlight()
+        {
+            InvokeIfRequired(() =>
+            {
+                if (_frmElementQuality != null && _frmElementQuality.Visible) _frmElementQuality.Highlight();
+            });
         }
         public void UpdateHighlightFromTree()
         {

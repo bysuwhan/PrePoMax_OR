@@ -11,6 +11,7 @@ using CaeGlobals;
 using CaeMesh;
 using Octree;
 using System;
+using System.Numerics;
 using System.Collections;
 using System.Buffers;
 using System.Collections.Generic;
@@ -41,6 +42,10 @@ namespace CaeResults
     public class FeResults
     {
         // Variables                                                                                                                
+        [NonSerialized]
+        private float[][] _displayDisplacements;
+        [NonSerialized] private int _componentFieldIndex;
+        [NonSerialized] private ConditionalWeakTable<BasePart, DisplayExtrema> _displayExtrema;
         [NonSerialized]
         private ResultNodeLookup _nodeIdsLookUp;            // [globalId][resultsId] for values
         [NonSerialized]
@@ -168,7 +173,15 @@ namespace CaeResults
         public Dictionary<int, FeNode> UndeformedNodes { get { return _undeformedNodes; } }
         public string HashName { get { return _hashName; } set { _hashName = value; } }
         public string FileName { get { return _fileName; } set { _fileName = value; } }
-        public FeMesh Mesh { get { return _mesh; } set { _mesh = value; } }
+        public FeMesh Mesh
+        {
+            get { return _mesh; }
+            set
+            {
+                if (_mesh != value) _displayDisplacements = null;
+                _mesh = value;
+            }
+        }
         public DateTime DateTime { get { return _dateTime; } set { _dateTime = value; } }
         public UnitSystem UnitSystem { get { return _unitSystem; } set { _unitSystem = value; } }
         public string ModelSpace { get { return _modelSpace; } set { _modelSpace = value; } }
@@ -314,8 +327,11 @@ namespace CaeResults
                 // Write the result state
                 Tools.WriteIntToFileStream(fileStream, 1);
                 // Write the results mesh data
-                using (BinaryWriter bw = new BinaryWriter(new MemoryStream()))
+                bool direct = !compressBlocks && fileStream is MemoryStream;
+                using (MemoryStream buffer = direct ? null : new MemoryStream())
+                using (BinaryWriter bw = new BinaryWriter(buffer ?? fileStream, Encoding.UTF8, true))
                 {
+                    long start = BeginBlock(bw, direct);
                     Dictionary<int, FeNode> tmp = results.Mesh.Nodes;
                     try
                     {
@@ -339,10 +355,9 @@ namespace CaeResults
                             bw.Write(entry.Value);
                         }
                     }
-                    bw.Flush();
                     using (MemoryStream compressed = compressBlocks ? new MemoryStream() : null)
                     {
-                        WriteBlock(fileStream, (MemoryStream)bw.BaseStream, compressed, compressionLevel);
+                        EndBlock(fileStream, bw, start, buffer, compressed, compressionLevel);
                     }
                 }
                 // Fields
@@ -372,8 +387,30 @@ namespace CaeResults
                 }
             }
         }
-        private static void WriteBlock(Stream destination, MemoryStream data, MemoryStream compressed, CompressionLevel level)
+        // An uncompressed in-memory block can be written in place and its length filled in afterwards.
+        private static long BeginBlock(BinaryWriter writer, bool direct)
         {
+            if (!direct)
+            {
+                writer.BaseStream.SetLength(0);
+                return 0;
+            }
+            long start = writer.BaseStream.Position;
+            writer.Write(0);
+            return start;
+        }
+        private static void EndBlock(Stream destination, BinaryWriter writer, long start, MemoryStream data,
+                                     MemoryStream compressed, CompressionLevel level)
+        {
+            writer.Flush();
+            if (data == null)
+            {
+                long end = destination.Position;
+                destination.Position = start;
+                writer.Write(checked((int)(end - start - sizeof(int))));
+                destination.Position = end;
+                return;
+            }
             if (compressed != null)
             {
                 compressed.SetLength(0);
@@ -403,9 +440,10 @@ namespace CaeResults
                 if (!generated.Contains(entry.Key.Name)) count++;
             }
             Tools.WriteIntToFileStream(stream, count);
-            using (MemoryStream buffer = new MemoryStream())
+            bool direct = !compress && stream is MemoryStream;
+            using (MemoryStream buffer = direct ? null : new MemoryStream())
             using (MemoryStream compressed = compress ? new MemoryStream() : null)
-            using (BinaryWriter writer = new BinaryWriter(buffer))
+            using (BinaryWriter writer = new BinaryWriter(buffer ?? stream, Encoding.UTF8, true))
             {
                 foreach (var entry in _fields)
                 {
@@ -427,11 +465,10 @@ namespace CaeResults
                         recompute = _resultFieldOutputs.TryGetValue(data.Name, out ResultFieldOutput output) &&
                                     output is ResultFieldOutputLimit;
                     }
-                    buffer.SetLength(0);
+                    long start = BeginBlock(writer, direct);
                     FieldData.WriteToBinaryWriter(data, writer);
                     field.WriteOriginalComponents(writer, name, recompute);
-                    writer.Flush();
-                    WriteBlock(stream, buffer, compressed, level);
+                    EndBlock(stream, writer, start, buffer, compressed, level);
                 }
             }
         }
@@ -459,13 +496,7 @@ namespace CaeResults
                         //
                         results.InitializeUndeformedNodes();
                         // Node lookup
-                        if (br.ReadInt32() == 1)
-                        {
-                            int numOfNodes = br.ReadInt32();
-                            Dictionary<int, int> indices = new Dictionary<int, int>(numOfNodes);
-                            for (int i = 0; i < numOfNodes; i++) indices.Add(br.ReadInt32(), br.ReadInt32());
-                            results._nodeIdsLookUp = new ResultNodeLookup(indices, true);
-                        }
+                        if (br.ReadInt32() == 1) results._nodeIdsLookUp = ResultNodeLookup.Read(br);
                     }
                 });
                 // Read the fields state. What follows the mesh task waits for it in any case, so that the mesh is not written
@@ -956,7 +987,7 @@ namespace CaeResults
         }
         private void SetResultMesh(FeMesh mesh, Dictionary<int, int> nodeIdsLookUp, bool imported)
         {
-            _mesh = imported ? mesh : new FeMesh(mesh, mesh.Parts.Keys.ToArray());
+            Mesh = imported ? mesh : new FeMesh(mesh, mesh.Parts.Keys.ToArray());
             //
             List<BasePart> parts = new List<BasePart>();
             foreach (var entry in _mesh.Parts)
@@ -1353,14 +1384,27 @@ namespace CaeResults
         }
         public void SetMeshDeformation(float scale, int stepId, int stepIncrementId)
         {
-            if (scale != _scale || stepId != _stepId || stepIncrementId != _stepIncrementId || _complexResultChanged)
+            SetMeshDeformation(scale, stepId, stepIncrementId, false);
+        }
+        public bool SetMeshDeformation(float scale, int stepId, int stepIncrementId, bool displayOnly)
+        {
+            if (scale == _scale && stepId == _stepId && stepIncrementId == _stepIncrementId && !_complexResultChanged) return false;
+            float[][] deformations = scale == 0 ? null : GetNodalMeshDeformations(stepId, stepIncrementId);
+            if (displayOnly)
             {
-                _scale = scale;
-                _stepId = stepId;
-                _stepIncrementId = stepIncrementId;
-                _complexResultChanged = false;
-                //
-                float[][] deformations = scale == 0 ? null : GetNodalMeshDeformations(stepId, stepIncrementId);
+                foreach (var entry in _mesh.Parts)
+                {
+                    double[] offset = entry.Value.Offset;
+                    if (offset != null && (offset[0] != 0 || offset[1] != 0 || offset[2] != 0))
+                    {
+                        displayOnly = false;
+                        break;
+                    }
+                }
+            }
+            if (displayOnly) SetDisplayDeformation(scale, deformations);
+            else
+            {
                 // Keep previous snapshots independent. Shared nodes take the offset of the first part.
                 Dictionary<int, FeNode> nodes = new Dictionary<int, FeNode>(_undeformedNodes.Count);
                 foreach (var entry in _mesh.Parts)
@@ -1369,6 +1413,75 @@ namespace CaeResults
                 }
                 _mesh.Nodes = nodes;
             }
+            _scale = scale;
+            _stepId = stepId;
+            _stepIncrementId = stepIncrementId;
+            _complexResultChanged = false;
+            return true;
+        }
+        private void SetDisplayDeformation(float scale, float[][] deformations)
+        {
+            Dictionary<int, FeNode> original = _undeformedNodes;
+            if (deformations == null)
+            {
+                _mesh.SetDisplayNodes(new DisplayDeformation(original, null, null, 0).GetNode, original.Count);
+                return;
+            }
+            // Field arrays can change in place. Keep a private copy for this view, never a public mesh dictionary.
+            if (_displayDisplacements == null) _displayDisplacements = new float[3][];
+            float[][] components = _displayDisplacements;
+            for (int j = 0; j < 3; j++)
+            {
+                if (components[j] == null || components[j].Length != deformations[j].Length)
+                    components[j] = GC.AllocateUninitializedArray<float>(deformations[j].Length);
+                // A component may change in place. Compare bits so signed zero and NaN payloads survive.
+                else if (MemoryMarshal.AsBytes(deformations[j].AsSpan()).SequenceEqual(
+                             MemoryMarshal.AsBytes(components[j].AsSpan()))) continue;
+                deformations[j].CopyTo(components[j], 0);
+            }
+            _mesh.SetDisplayNodes(new DisplayDeformation(original, _nodeIdsLookUp, components, scale).GetNode, original.Count);
+        }
+        public object GetPlotBoundsSource()
+        {
+            DisplayDeformation display = _mesh.PendingDisplaySource as DisplayDeformation;
+            return display != null && display.CanReuseBounds(_undeformedNodes) ? display : null;
+        }
+        public double[] GetPlotCoordinates(ResultPart part, CaeMesh.BoundingBox bounds, int[] ids, int[] selected)
+        {
+            int count = selected == null ? ids.Length : selected.Length;
+            double[] coordinates = GC.AllocateUninitializedArray<double>(checked(3 * count));
+            double[] offset = part.Offset;
+            double[] original = new double[3];
+            // A materialized mesh may already have edits. Only bypass the callback for our live display provider.
+            DisplayDeformation display = _mesh.PendingDisplaySource as DisplayDeformation;
+            if (bounds == null && selected != null)
+            {
+                for (int j = 0; j < selected.Length; j++)
+                {
+                    int id = ids[selected[j]];
+                    FeNode point = display != null ? display.GetNode(id) : _mesh.GetDisplayNode(id);
+                    coordinates[3 * j] = point.X;
+                    coordinates[3 * j + 1] = point.Y;
+                    coordinates[3 * j + 2] = point.Z;
+                }
+                return coordinates;
+            }
+            int next = 0;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                FeNode node = display != null ? display.GetNode(ids[i]) : _mesh.GetDisplayNode(ids[i]);
+                // The scale uses the whole part, independently of plot density and exploded spacing.
+                original[0] = node.X - (offset?[0] ?? 0);
+                original[1] = node.Y - (offset?[1] ?? 0);
+                original[2] = node.Z - (offset?[2] ?? 0);
+                bounds.IncludeCoorFast(original);
+                if (selected != null && (next == selected.Length || selected[next] != i)) continue;
+                coordinates[3 * next] = node.X;
+                coordinates[3 * next + 1] = node.Y;
+                coordinates[3 * next + 2] = node.Z;
+                next++;
+            }
+            return coordinates;
         }
         public void SetPartDeformation(BasePart part, float scale, int stepId, int stepIncrementId)
         {
@@ -1777,13 +1890,7 @@ namespace CaeResults
                                     valuesPha = fieldPha.GetComponentValues(componentName);
                                     valuesAngle = field.GetComponentValues(componentName);
                                     //
-                                    Parallel.For(0, valuesMag.Length, k =>
-                                    //for (int k = 0; k < valuesMag.Length; k++)
-                                    {
-                                        valuesAngle[k] =
-                                            Tools.GetComplexRealAtAngleFromMagAndPha(valuesMag[k], valuesPha[k], _complexAngleDeg);
-                                    }
-                                    );
+                                    EvaluateHarmonicComponent(valuesMag, valuesPha, _complexAngleDeg, valuesAngle);
                                 }
                             }
                             field.UpdateComponentExtrema();
@@ -1793,6 +1900,32 @@ namespace CaeResults
                         }
                     }
                 }
+            }
+        }
+        private static void EvaluateHarmonicComponent(float[] magnitude, float[] phase, float angle, float[] values)
+        {
+            // Keep the scalar formula's float conversion to radians and double precision cosine.
+            const int block = 16384;
+            if (values.Length < 4 * block) Evaluate(0, values.Length);
+            else Parallel.For(0, (values.Length - 1) / block + 1,
+                              i => Evaluate(i * block, i * block + Math.Min(values.Length - i * block, block)));
+            //
+            void Evaluate(int start, int end)
+            {
+                int i = start;
+                if (Vector.IsHardwareAccelerated)
+                {
+                    Vector<float> degrees = new Vector<float>(angle);
+                    Vector<float> radians = new Vector<float>((float)(Math.PI / 180f));
+                    for (; i <= end - Vector<float>.Count; i += Vector<float>.Count)
+                    {
+                        Vector<float> angles = (new Vector<float>(phase, i) + degrees) * radians;
+                        Vector.Widen(angles, out Vector<double> lo, out Vector<double> hi);
+                        Vector<float> cosine = Vector.Narrow(Vector.Cos(lo), Vector.Cos(hi));
+                        (new Vector<float>(magnitude, i) * cosine).CopyTo(values, i);
+                    }
+                }
+                for (; i < end; i++) values[i] = Tools.GetComplexRealAtAngleFromMagAndPha(magnitude[i], phase[i], angle);
             }
         }
         public void ComputeComplexMaxMin(FieldData onlyThisField)
@@ -2715,6 +2848,18 @@ namespace CaeResults
             );
         }
         //
+        public bool HasFieldComponents()
+        {
+            // Fields can be edited in place. Validate the last successful index instead of caching an answer.
+            if (_componentFieldIndex < _fields.Count && _fields.GetValueByIndex(_componentFieldIndex).HasComponents) return true;
+            for (int i = 0; i < _fields.Count; i++)
+            {
+                if (!_fields.GetValueByIndex(i).HasComponents) continue;
+                _componentFieldIndex = i;
+                return true;
+            }
+            return false;
+        }
         public string[] GetAllComponentNames()
         {
             HashSet<string> componentNames = new HashSet<string>();
@@ -3268,9 +3413,28 @@ namespace CaeResults
         public bool GetVectorValues(FieldData fieldData, int[] globalNodeIds, out double[][] vectors,
                                     out float[] magnitudes)
         {
+            return GetVectorValues(fieldData, globalNodeIds, null, false, out vectors, out _, out magnitudes, out _);
+        }
+        public bool GetPlotVectors(FieldData fieldData, int[] globalNodeIds, int[] selected, out double[] coordinates,
+                                   out float[] magnitudes)
+        {
+            return GetVectorValues(fieldData, globalNodeIds, selected, true, out _, out coordinates, out magnitudes, out _, true);
+        }
+        public bool GetPlotVectorsAndMaximum(FieldData fieldData, int[] globalNodeIds, int[] selected,
+                                             out double[] coordinates, out double maximum)
+        {
+            return GetVectorValues(fieldData, globalNodeIds, selected, true, out _, out coordinates, out _, out maximum);
+        }
+        private bool GetVectorValues(FieldData fieldData, int[] globalNodeIds, int[] selected, bool flat,
+                                     out double[][] vectors, out double[] coordinates, out float[] magnitudes,
+                                     out double maximum, bool keepMagnitudes = false)
+        {
+            maximum = 0;
             vectors = null;
+            coordinates = null;
             magnitudes = null;
             if (fieldData == null || globalNodeIds == null) return false;
+            if (flat) coordinates = new double[checked(3 * (selected?.Length ?? globalNodeIds.Length))];
             //
             Field field = GetFieldForPlot(fieldData);
             if (field == null || field.DataType != DataTypeEnum.Vector ||
@@ -3285,14 +3449,18 @@ namespace CaeResults
             //
             if (fieldData.StepId == 1 && fieldData.StepIncrementId == 0)
             {
+                if (!flat || keepMagnitudes) magnitudes = new float[globalNodeIds.Length];
+                if (flat) return true;
                 vectors = new double[globalNodeIds.Length][];
-                magnitudes = new float[globalNodeIds.Length];
                 for (int i = 0; i < vectors.Length; i++) vectors[i] = new double[3];
                 return true;
             }
             //
-            float[][] componentValues = GetComponentValues(field, componentNames, globalNodeIds, fieldData);
-            if (componentValues == null) return false;
+            float[] first = field.GetComponentValues(componentNames[0]);
+            float[] second = field.GetComponentValues(componentNames[1]);
+            float[] third = field.GetComponentValues(componentNames[2]);
+            if (first == null || second == null || third == null) return false;
+            int limit = Math.Min(first.Length, Math.Min(second.Length, third.Length));
             //
             // Components in the material axes of each element have no common frame to plot in
             if (_resultFieldOutputs.ContainsKey(fieldData.Name) &&
@@ -3304,13 +3472,15 @@ namespace CaeResults
                 _mesh.CoordinateSystems.TryGetValue(transform.CoordinateSystemName, out coordinateSystem);
             }
             //
-            vectors = new double[globalNodeIds.Length][];
-            magnitudes = new float[globalNodeIds.Length];
+            if (!flat) vectors = new double[globalNodeIds.Length][];
+            int next = 0;
+            if (!flat || keepMagnitudes) magnitudes = new float[globalNodeIds.Length];
             for (int i = 0; i < globalNodeIds.Length; i++)
             {
-                double c0 = completeVector || selectedComponent == 0 ? componentValues[0][i] : 0;
-                double c1 = completeVector || selectedComponent == 1 ? componentValues[1][i] : 0;
-                double c2 = completeVector || selectedComponent == 2 ? componentValues[2][i] : 0;
+                if (!TryGetResultNodeId(globalNodeIds[i], out int index) || index >= limit) return false;
+                double c0 = completeVector || selectedComponent == 0 ? first[index] : 0;
+                double c1 = completeVector || selectedComponent == 1 ? second[index] : 0;
+                double c2 = completeVector || selectedComponent == 2 ? third[index] : 0;
                 double x;
                 double y;
                 double z;
@@ -3331,8 +3501,17 @@ namespace CaeResults
                     z = c2;
                 }
                 //
-                vectors[i] = new double[] { x, y, z };
-                magnitudes[i] = (float)Math.Sqrt(x * x + y * y + z * z);
+                if (!flat) vectors[i] = new double[] { x, y, z };
+                else if (selected == null || (next < selected.Length && selected[next] == i))
+                {
+                    coordinates[3 * next] = x;
+                    coordinates[3 * next + 1] = y;
+                    coordinates[3 * next + 2] = z;
+                    next++;
+                }
+                float magnitude = (float)Math.Sqrt(x * x + y * y + z * z);
+                if (magnitudes != null) magnitudes[i] = magnitude;
+                else if (float.IsFinite(magnitude) && magnitude > maximum) maximum = magnitude;
             }
             return true;
         }
@@ -3361,22 +3540,56 @@ namespace CaeResults
         public bool GetTensorPlotValues(FieldData fieldData, int[] globalNodeIds, out double[][] directions,
                                         out float[] values)
         {
+            return GetTensorPlotValues(fieldData, globalNodeIds, null, out directions, out values, out _);
+        }
+        public bool GetTensorPlotValues(FieldData fieldData, int[] globalNodeIds, Func<float[], int[]> sample,
+                                        out double[][] directions, out float[] values, out double maximum)
+        {
+            return GetTensorPlotValues(fieldData, globalNodeIds, sample, false, out directions, out _, out values, out maximum);
+        }
+        public bool GetPackedTensorPlot(FieldData fieldData, int[] globalNodeIds, Func<float[], int[]> sample,
+                                        out double[] packed, out float[] values, out double maximum)
+        {
+            return GetTensorPlotValues(fieldData, globalNodeIds, sample, true, out _, out packed, out values, out maximum);
+        }
+        private bool GetTensorPlotValues(FieldData fieldData, int[] globalNodeIds, Func<float[], int[]> sample, bool flat,
+                                         out double[][] directions, out double[] packed, out float[] values, out double maximum)
+        {
+            packed = null;
             directions = null;
             values = null;
+            maximum = 0;
             if (globalNodeIds == null || !IsTensorPlotComponent(fieldData)) return false;
             if (_resultFieldOutputs.TryGetValue(fieldData.Name, out ResultFieldOutput resultFieldOutput) &&
                 resultFieldOutput is ResultFieldOutputShellPlaneStress)
-                return GetShellPlaneStressPlotValues(fieldData, globalNodeIds, out directions, out values);
+            {
+                if (!GetShellPlaneStressPlotValues(fieldData, globalNodeIds, out directions, out values)) return false;
+                for (int i = 0; i < values.Length; i++)
+                    if (directions[i] != null && float.IsFinite(values[i])) maximum = Math.Max(maximum, Math.Abs(values[i]));
+                int[] rows = sample?.Invoke(values);
+                if (flat)
+                {
+                    int count = rows?.Length ?? values.Length;
+                    packed = new double[checked(3 * count)];
+                    for (int j = 0; j < count; j++)
+                    {
+                        double[] direction = directions[rows == null ? j : rows[j]];
+                        if (direction != null) direction.CopyTo(packed, 3 * j);
+                    }
+                }
+                return true;
+            }
             //
             Field field = GetFieldForPlot(fieldData);
             if (!TryGetTensorComponentNames(field, out string[] componentNames)) return false;
             values = GetValues(fieldData, globalNodeIds);
             if (values == null) return false;
-            if (fieldData.StepId == 1 && fieldData.StepIncrementId == 0)
-            {
-                directions = new double[globalNodeIds.Length][];
-                return true;
-            }
+            int[] selected = sample?.Invoke(values);
+            int next = 0;
+            // Zero triples preserve invalid directions without dropping the scalar-colored node.
+            if (flat) packed = new double[checked(3 * (selected?.Length ?? globalNodeIds.Length))];
+            else directions = new double[globalNodeIds.Length][];
+            if (fieldData.StepId == 1 && fieldData.StepIncrementId == 0) return true;
             //
             bool principal = fieldData.Component == FOComponentNames.PrincipalMax ||
                              fieldData.Component == FOComponentNames.PrincipalMid ||
@@ -3386,10 +3599,16 @@ namespace CaeResults
             int normalId = Array.IndexOf(componentNames, fieldData.Component);
             //
             float[][] tensorValues = null;
+            int limit = int.MaxValue;
             if (principal)
             {
-                tensorValues = GetComponentValues(field, componentNames, globalNodeIds, fieldData);
-                if (tensorValues == null) return false;
+                tensorValues = new float[componentNames.Length][];
+                for (int j = 0; j < componentNames.Length; j++)
+                {
+                    tensorValues[j] = field.GetComponentValues(componentNames[j]);
+                    if (tensorValues[j] == null) return false;
+                    limit = Math.Min(limit, tensorValues[j].Length);
+                }
             }
             //
             // Components in the material axes are drawn along the material axes of the node
@@ -3407,9 +3626,8 @@ namespace CaeResults
                 _mesh.CoordinateSystems.TryGetValue(transform.CoordinateSystemName, out coordinateSystem);
             }
             //
-            double[,] tensor = principal ? new double[3, 3] : null;
-            double[,] eigenvectors = principal ? new double[3, 3] : null;
-            directions = new double[globalNodeIds.Length][];
+            Span<double> tensor = stackalloc double[9];
+            Span<double> eigenvectors = stackalloc double[9];
             for (int i = 0; i < globalNodeIds.Length; i++)
             {
                 double lx;
@@ -3435,12 +3653,18 @@ namespace CaeResults
                 }
                 else
                 {
-                    if (float.IsNaN(values[i]) || float.IsInfinity(values[i]) ||
-                        !GetPrincipalDirection(tensorValues[0][i], tensorValues[1][i], tensorValues[2][i],
-                                               tensorValues[3][i], tensorValues[4][i], tensorValues[5][i],
+                    if (!TryGetResultNodeId(globalNodeIds[i], out int index) || index >= limit) return false;
+                    // An omitted point only matters if a valid principal direction could raise the scale.
+                    if (selected != null)
+                    {
+                        while (next < selected.Length && selected[next] < i) next++;
+                        if ((next == selected.Length || selected[next] != i) && Math.Abs(values[i]) <= maximum) continue;
+                    }
+                    if (!float.IsFinite(values[i]) ||
+                        !GetPrincipalDirection(tensorValues[0][index], tensorValues[1][index], tensorValues[2][index],
+                                               tensorValues[3][index], tensorValues[4][index], tensorValues[5][index],
                                                principalId, tensor, eigenvectors, out lx, out ly, out lz))
                     {
-                        directions[i] = null;
                         continue;
                     }
                 }
@@ -3452,7 +3676,6 @@ namespace CaeResults
                 {
                     if (!nodeElements.TryGetValue(globalNodeIds[i], out ShellResultElement[] elements))
                     {
-                        directions[i] = null;
                         continue;
                     }
                     double[] global = GetGlobalDirection(elements[0], lx, ly, lz);
@@ -3477,10 +3700,22 @@ namespace CaeResults
                 }
                 //
                 double length = Math.Sqrt(x * x + y * y + z * z);
-                if (double.IsNaN(length) || double.IsInfinity(length) || length <= 0)
-                    directions[i] = null;
-                else
-                    directions[i] = new double[] { x / length, y / length, z / length };
+                if (!double.IsFinite(length) || length <= 0) continue;
+                if (float.IsFinite(values[i])) maximum = Math.Max(maximum, Math.Abs(values[i]));
+                // A skipped or invalid direction must not change the global glyph scale or shift the sample.
+                if (selected != null)
+                {
+                    while (next < selected.Length && selected[next] < i) next++;
+                    if (next == selected.Length || selected[next] != i) continue;
+                }
+                if (flat)
+                {
+                    int start = 3 * (selected == null ? i : next);
+                    packed[start] = x / length;
+                    packed[start + 1] = y / length;
+                    packed[start + 2] = z / length;
+                }
+                else directions[i] = new double[] { x / length, y / length, z / length };
             }
             return true;
         }
@@ -3598,8 +3833,8 @@ namespace CaeResults
             return false;
         }
         private static bool GetPrincipalDirection(double s11, double s22, double s33, double s12, double s23,
-                                                  double s13, int principalId, double[,] tensor,
-                                                  double[,] eigenvectors, out double x, out double y, out double z)
+                                                  double s13, int principalId, Span<double> tensor,
+                                                  Span<double> eigenvectors, out double x, out double y, out double z)
         {
             x = y = z = 0;
             if (double.IsNaN(s11) || double.IsInfinity(s11) ||
@@ -3609,16 +3844,16 @@ namespace CaeResults
                 double.IsNaN(s23) || double.IsInfinity(s23) ||
                 double.IsNaN(s13) || double.IsInfinity(s13)) return false;
             //
-            tensor[0, 0] = s11;
-            tensor[1, 1] = s22;
-            tensor[2, 2] = s33;
-            tensor[0, 1] = tensor[1, 0] = s12;
-            tensor[1, 2] = tensor[2, 1] = s23;
-            tensor[0, 2] = tensor[2, 0] = s13;
+            tensor[0] = s11;
+            tensor[4] = s22;
+            tensor[8] = s33;
+            tensor[1] = tensor[3] = s12;
+            tensor[5] = tensor[7] = s23;
+            tensor[2] = tensor[6] = s13;
             //
             for (int i = 0; i < 3; i++)
             {
-                for (int j = 0; j < 3; j++) eigenvectors[i, j] = i == j ? 1 : 0;
+                for (int j = 0; j < 3; j++) eigenvectors[3 * i + j] = i == j ? 1 : 0;
             }
             //
             double matrixScale = Math.Max(Math.Max(Math.Abs(s11), Math.Abs(s22)), Math.Abs(s33));
@@ -3630,53 +3865,48 @@ namespace CaeResults
             {
                 int p = 0;
                 int q = 1;
-                double largest = Math.Abs(tensor[0, 1]);
-                if (Math.Abs(tensor[0, 2]) > largest)
+                double largest = Math.Abs(tensor[1]);
+                if (Math.Abs(tensor[2]) > largest)
                 {
                     p = 0;
                     q = 2;
-                    largest = Math.Abs(tensor[0, 2]);
+                    largest = Math.Abs(tensor[2]);
                 }
-                if (Math.Abs(tensor[1, 2]) > largest)
+                if (Math.Abs(tensor[5]) > largest)
                 {
                     p = 1;
                     q = 2;
-                    largest = Math.Abs(tensor[1, 2]);
+                    largest = Math.Abs(tensor[5]);
                 }
                 if (largest <= offDiagonalTolerance) break;
                 //
-                double app = tensor[p, p];
-                double aqq = tensor[q, q];
-                double apq = tensor[p, q];
+                double app = tensor[3 * p + p];
+                double aqq = tensor[3 * q + q];
+                double apq = tensor[3 * p + q];
                 double angle = 0.5 * Math.Atan2(2 * apq, aqq - app);
-                double c = Math.Cos(angle);
-                double s = Math.Sin(angle);
+                (double s, double c) = Math.SinCos(angle);
+                //
+                int other = 3 - p - q;
+                double akp = tensor[3 * other + p];
+                double akq = tensor[3 * other + q];
+                tensor[3 * other + p] = tensor[3 * p + other] = c * akp - s * akq;
+                tensor[3 * other + q] = tensor[3 * q + other] = s * akp + c * akq;
+                tensor[3 * p + p] = c * c * app - 2 * s * c * apq + s * s * aqq;
+                tensor[3 * q + q] = s * s * app + 2 * s * c * apq + c * c * aqq;
+                tensor[3 * p + q] = tensor[3 * q + p] = 0;
                 //
                 for (int k = 0; k < 3; k++)
                 {
-                    if (k == p || k == q) continue;
-                    //
-                    double akp = tensor[k, p];
-                    double akq = tensor[k, q];
-                    tensor[k, p] = tensor[p, k] = c * akp - s * akq;
-                    tensor[k, q] = tensor[q, k] = s * akp + c * akq;
-                }
-                tensor[p, p] = c * c * app - 2 * s * c * apq + s * s * aqq;
-                tensor[q, q] = s * s * app + 2 * s * c * apq + c * c * aqq;
-                tensor[p, q] = tensor[q, p] = 0;
-                //
-                for (int k = 0; k < 3; k++)
-                {
-                    double vkp = eigenvectors[k, p];
-                    double vkq = eigenvectors[k, q];
-                    eigenvectors[k, p] = c * vkp - s * vkq;
-                    eigenvectors[k, q] = s * vkp + c * vkq;
+                    double vkp = eigenvectors[3 * k + p];
+                    double vkq = eigenvectors[3 * k + q];
+                    eigenvectors[3 * k + p] = c * vkp - s * vkq;
+                    eigenvectors[3 * k + q] = s * vkp + c * vkq;
                 }
             }
             //
-            double e0 = tensor[0, 0];
-            double e1 = tensor[1, 1];
-            double e2 = tensor[2, 2];
+            double e0 = tensor[0];
+            double e1 = tensor[4];
+            double e2 = tensor[8];
             int direction0 = 0;
             int direction1 = 1;
             int direction2 = 2;
@@ -3704,9 +3934,9 @@ namespace CaeResults
                 (principalId == 2 && Math.Abs(e1 - e2) <= repeatedValueTolerance)) return false;
             //
             int directionId = principalId == 0 ? direction0 : principalId == 1 ? direction1 : direction2;
-            x = eigenvectors[0, directionId];
-            y = eigenvectors[1, directionId];
-            z = eigenvectors[2, directionId];
+            x = eigenvectors[directionId];
+            y = eigenvectors[3 + directionId];
+            z = eigenvectors[6 + directionId];
             double length = Math.Sqrt(x * x + y * y + z * z);
             if (double.IsNaN(length) || double.IsInfinity(length) || length <= 0) return false;
             //
@@ -3785,44 +4015,61 @@ namespace CaeResults
                 if (values == null) return null; // the field became Valid = false during computation
                 //
                 basePart = _mesh.Parts[partName];
-                // Initialize
-                nodesData.Values[0] = float.MaxValue;
-                nodesData.Values[1] = -float.MaxValue;
-                // Get first value
-                if (TryGetResultNodeId(basePart.NodeLabels[0], out id) && id < values.Length)
+                int[] labels = basePart.NodeLabels;
+                DisplayExtrema cache = null;
+                if (labels.Length >= 1024 && labels.Length <= 524288 && _nodeIdsLookUp?.IsCompact == true)
                 {
-                    value = values[id];
-                    if (!float.IsNaN(value))
-                    {
-                        firstNaN = false;
-                        nodesData.Values[0] = value;
-                        nodesData.Values[1] = value;
-                    }
-                    minId = basePart.NodeLabels[0];
-                    maxId = basePart.NodeLabels[0];
+                    if (_displayExtrema == null) _displayExtrema = new ConditionalWeakTable<BasePart, DisplayExtrema>();
+                    cache = _displayExtrema.GetOrCreateValue(basePart);
                 }
-                //
-                foreach (var nodeId in basePart.NodeLabels)
+                if (cache == null || !cache.TryRead(_nodeIdsLookUp, labels, values, nodesData.Values, out minId, out maxId,
+                                                    out firstNaN))
                 {
-                    if (TryGetResultNodeId(nodeId, out id) && id < values.Length)
+                    int start = int.MaxValue;
+                    int end = -1;
+                    // Initialize
+                    nodesData.Values[0] = float.MaxValue;
+                    nodesData.Values[1] = -float.MaxValue;
+                    // Get first value
+                    if (TryGetResultNodeId(basePart.NodeLabels[0], out id) && id < values.Length)
                     {
                         value = values[id];
                         if (!float.IsNaN(value))
                         {
-                            if (value < nodesData.Values[0])
+                            firstNaN = false;
+                            nodesData.Values[0] = value;
+                            nodesData.Values[1] = value;
+                        }
+                        minId = basePart.NodeLabels[0];
+                        maxId = basePart.NodeLabels[0];
+                    }
+                    //
+                    foreach (var nodeId in basePart.NodeLabels)
+                    {
+                        if (TryGetResultNodeId(nodeId, out id))
+                        {
+                            start = Math.Min(start, id);
+                            end = Math.Max(end, id);
+                            if (id >= values.Length) continue;
+                            value = values[id];
+                            if (!float.IsNaN(value))
                             {
-                                nodesData.Values[0] = value;
-                                minId = nodeId;
-                            }
-                            else if (value > nodesData.Values[1])
-                            {
-                                nodesData.Values[1] = value;
-                                maxId = nodeId;
+                                if (value < nodesData.Values[0])
+                                {
+                                    nodesData.Values[0] = value;
+                                    minId = nodeId;
+                                }
+                                else if (value > nodesData.Values[1])
+                                {
+                                    nodesData.Values[1] = value;
+                                    maxId = nodeId;
+                                }
                             }
                         }
                     }
+                    //
+                    cache?.Store(_nodeIdsLookUp, labels, values, start, end, nodesData.Values, minId, maxId, firstNaN);
                 }
-                //
                 if (relativeScale < 0)  // swap min and max
                 {
                     int tmp = minId;
@@ -3836,8 +4083,8 @@ namespace CaeResults
                 nodesData.Ids[0] = minId;
                 nodesData.Ids[1] = maxId;
                 // Coordinates
-                nodesData.Coor[0] = _mesh.Nodes[minId].Coor;
-                nodesData.Coor[1] = _mesh.Nodes[maxId].Coor;
+                nodesData.Coor[0] = _mesh.GetDisplayNode(minId).Coor;
+                nodesData.Coor[1] = _mesh.GetDisplayNode(maxId).Coor;
                 // Values
                 if (firstNaN && minId == maxId) // all values are NaN
                 {
@@ -7095,6 +7342,30 @@ namespace CaeResults
             PartExchangeData pData = new PartExchangeData();
             _mesh.GetVisualizationNodesAndCells(part, out pData.Nodes.Ids, out pData.Nodes.Coor, out pData.Cells.Ids,
                                                 out pData.Cells.CellNodeIds, out pData.Cells.Types);
+            SetVisualizationValues(part, fData, pData);
+            return pData;
+        }
+        public PartExchangeData GetDisplayValues(BasePart part, FieldData field, int[] existing = null)
+        {
+            PartExchangeData data = new PartExchangeData();
+            data.Nodes.Ids = _mesh.GetVisualizationNodeIds(part, existing);
+            // The retained actor can read its displayed component directly from its directional field.
+            ResultFieldExchangeData result = GetResultFieldExchangeData(field, data.Nodes.Ids);
+            data.Nodes.ResultField = result;
+            data.Nodes.Values = result != null && result.ValueMode == ResultFieldValueModeEnum.Direct
+                                ? result.ComponentValues[result.ComponentIndex] : GetValues(field, data.Nodes.Ids);
+            data.ExtremeNodes = GetScaledExtremeValues(part.Name, field, 1);
+            return data;
+        }
+        public PartExchangeData GetVisualizationValues(BasePart part, FieldData fData)
+        {
+            PartExchangeData pData = new PartExchangeData();
+            pData.Nodes.Ids = _mesh.GetVisualizationNodeIds(part);
+            SetVisualizationValues(part, fData, pData);
+            return pData;
+        }
+        private void SetVisualizationValues(BasePart part, FieldData fData, PartExchangeData pData)
+        {
             if (!fData.Valid) pData.Nodes.Values = null;
             else
             {
@@ -7102,7 +7373,6 @@ namespace CaeResults
                 pData.Nodes.ResultField = GetResultFieldExchangeData(fData, pData.Nodes.Ids);
                 pData.ExtremeNodes = GetScaledExtremeValues(part.Name, fData, 1);
             }
-            return pData;
         }
         public PartExchangeData GetEdgesNodesAndCells(FeGroup elementSet, FieldData fData)  // must use fData
         {
@@ -7150,9 +7420,226 @@ namespace CaeResults
             _mesh.Nodes = tmp;
         }
         // Animation        
+        private void InitializeFrameSource(AnimationFrameSource source, NodesExchangeData nodes, int frames, bool scaleValues)
+        {
+            if (source == null) return;
+            int[] indices = new int[nodes.Ids.Length];
+            for (int i = 0; i < indices.Length; i++)
+            {
+                if (!TryGetResultNodeId(nodes.Ids[i], out indices[i])) indices[i] = -1;
+            }
+            source.Initialize(nodes.Coor, indices, frames, scaleValues ? nodes.Values : null);
+        }
+        public AnimationFrameSource GetHarmonicFrameSource(BasePart part, NodesExchangeData nodes, FieldData field,
+                                                            float scale, float[] angles)
+        {
+            if (nodes == null || scale == 0 || angles.Length == 0 || _complexResultType != ComplexResultTypeEnum.RealAtAngle)
+                return null;
+            string name = GetInternalDeformationFieldOutputName(field.StepId, field.StepIncrementId);
+            string[] names = ComplexFieldNames.FirstOrDefault(group => group[0] == name);
+            if (names == null || GetField(new FieldData(name, "", field.StepId, field.StepIncrementId), false)?.Complex != true)
+                return null;
+            Field magnitude = GetField(new FieldData(names[3], "", field.StepId, field.StepIncrementId), false);
+            Field phase = GetField(new FieldData(names[4], "", field.StepId, field.StepIncrementId), false);
+            if (magnitude == null || phase == null) return null;
+            string[] components = GetDeformationFieldOutputComponentNames(name);
+            float[][] magnitudes = new float[3][];
+            float[][] phases = new float[3][];
+            for (int i = 0; i < 3; i++)
+            {
+                if (!magnitude.ContainsComponent(components[i]) || !phase.ContainsComponent(components[i])) return null;
+                magnitudes[i] = magnitude.GetComponentValues(components[i]);
+                phases[i] = phase.GetComponentValues(components[i]);
+            }
+            //
+            double[] offset = part.Offset ?? new double[3];
+            // Pack in display order once. Surface and edge frames then read sequential xyz triples.
+            double[] coordinates = new double[3 * nodes.Ids.Length];
+            float[] amplitudes = new float[coordinates.Length];
+            float[] offsets = new float[coordinates.Length];
+            for (int i = 0; i < nodes.Ids.Length; i++)
+            {
+                int id = nodes.Ids[i];
+                FeNode node = _undeformedNodes[id];
+                coordinates[3 * i] = node.X + offset[0];
+                coordinates[3 * i + 1] = node.Y + offset[1];
+                coordinates[3 * i + 2] = node.Z + offset[2];
+                if (!TryGetResultNodeId(id, out int index)) continue;
+                for (int j = 0; j < 3; j++)
+                {
+                    amplitudes[3 * i + j] = magnitudes[j][index];
+                    offsets[3 * i + j] = phases[j][index];
+                }
+            }
+            AnimationFrameSource source = AnimationFrameSource.CreateHarmonic(coordinates, amplitudes, offsets, angles, scale);
+            // Shared nodes in exploded views can have another part's offset. Keep their original snapshots.
+            float[] first = source.GetCoordinates(0, null);
+            for (int i = 0; i < nodes.Ids.Length; i++)
+                for (int j = 0; j < 3; j++)
+                    if (first[3 * i + j] != (float)nodes.Coor[i][j]) return null;
+            if (nodes.ResultField != null && angles.Length > 3)
+                source.ResultFieldProvider = GetHarmonicFieldProvider(nodes, field, angles);
+            return source;
+        }
+        private Func<int, ResultFieldExchangeData> GetHarmonicFieldProvider(NodesExchangeData nodes, FieldData field,
+                                                                            float[] angles)
+        {
+            // Freeze the two polar fields in display order. Later angle changes replace the active result field.
+            ResultFieldExchangeData template = nodes.ResultField;
+            Field current = GetFieldForPlot(field);
+            if (current?.Complex != true || template.ValueMode != ResultFieldValueModeEnum.Direct) return null;
+            string[] names = ComplexFieldNames.FirstOrDefault(group => group[0] == field.Name);
+            if (names == null) return null;
+            Field magnitude = GetField(new FieldData(names[3], "", field.StepId, field.StepIncrementId), false);
+            Field phase = GetField(new FieldData(names[4], "", field.StepId, field.StepIncrementId), false);
+            if (magnitude == null || phase == null) return null;
+            string[] components;
+            if (template.Type == ResultFieldTypeEnum.Vector)
+                components = current.GetComponentNames().Where(name => !current.IsComponentInvariant(name)).ToArray();
+            else if (!TryGetTensorComponentNames(current, out components)) return null;
+            if (components.Length != template.ComponentValues.Length) return null;
+            foreach (string component in components)
+                if (!magnitude.ContainsComponent(component) || !phase.ContainsComponent(component)) return null;
+            float[][] amplitudes = GetComponentValues(magnitude, components, nodes.Ids, field);
+            float[][] offsets = GetComponentValues(phase, components, nodes.Ids, field);
+            if (amplitudes == null || offsets == null) return null;
+            //
+            return frame =>
+            {
+                if (frame == 0) return template;
+                ResultFieldExchangeData result = new ResultFieldExchangeData(template, false);
+                result.ComponentValues = new float[amplitudes.Length][];
+                for (int i = 0; i < amplitudes.Length; i++)
+                {
+                    float[] values = new float[amplitudes[i].Length];
+                    EvaluateHarmonicComponent(amplitudes[i], offsets[i], angles[frame], values);
+                    result.ComponentValues[i] = values;
+                }
+                return result;
+            };
+        }
+        // A direct displacement component needs only one scalar per label and the three displacements
+        // at the two extrema. Gather the polar inputs once, including interior nodes absent from the surface.
+        public bool TryFillHarmonicFrames(BasePart part, FieldData field, PartExchangeData geometry, float[] angles, float scale)
+        {
+            string name = GetInternalDeformationFieldOutputName(field.StepId, field.StepIncrementId);
+            if (field.Name != name || !field.Valid || field.StepIncrementId == 0) return false;
+            string[] components = GetDeformationFieldOutputComponentNames(name);
+            int selected = Array.IndexOf(components, field.Component);
+            if (selected < 0) return false;
+            string[] names = ComplexFieldNames.FirstOrDefault(group => group[0] == name);
+            if (names == null) return false;
+            Field magnitude = GetField(new FieldData(names[3], "", field.StepId, field.StepIncrementId), false);
+            Field phase = GetField(new FieldData(names[4], "", field.StepId, field.StepIncrementId), false);
+            if (magnitude == null || phase == null) return false;
+            float[][] amplitudes = new float[3][];
+            float[][] phases = new float[3][];
+            for (int j = 0; j < 3; j++)
+            {
+                amplitudes[j] = magnitude.GetComponentValues(components[j]);
+                phases[j] = phase.GetComponentValues(components[j]);
+            }
+            int[] labels = part.NodeLabels;
+            if (labels.Length == 0) return false;
+            for (int i = 1; i < labels.Length; i++)
+                if (labels[i] <= labels[i - 1]) return false;
+            float[][] inputs = new float[2][];
+            if (!GatherComponents(labels, field, new float[][] { amplitudes[selected], phases[selected] }, inputs))
+                return false;
+            int[] surface = new int[geometry.Nodes.Ids.Length];
+            for (int i = 0; i < surface.Length; i++)
+            {
+                surface[i] = Array.BinarySearch(labels, geometry.Nodes.Ids[i]);
+                if (surface[i] < 0) return false;
+            }
+            //
+            float[] values = new float[labels.Length];
+            for (int frame = 1; frame < angles.Length - 1; frame++)
+            {
+                EvaluateHarmonicComponent(inputs[0], inputs[1], angles[frame], values);
+                // Preserve the legacy handling of a missing first result and its tie ordering.
+                if (float.IsNaN(values[0])) return false;
+                GetFrameExtremeIndices(values, 1, out int min, out int max, out float low, out float high);
+                float[] displayed = new float[surface.Length];
+                for (int i = 0; i < surface.Length; i++) displayed[i] = values[surface[i]];
+                geometry.NodesAnimation[frame] = new NodesExchangeData { Values = displayed };
+                int[] ids = new int[] { labels[min], labels[max] };
+                double[][] coordinates = new double[2][];
+                for (int i = 0; i < 2; i++)
+                {
+                    if (!TryGetResultNodeId(ids[i], out int index)) return false;
+                    coordinates[i] = _undeformedNodes[ids[i]].Coor;
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float delta = Tools.GetComplexRealAtAngleFromMagAndPha(amplitudes[j][index], phases[j][index],
+                                                                               angles[frame]);
+                        coordinates[i][j] += part.Offset?[j] ?? 0;
+                        coordinates[i][j] += scale * delta;
+                    }
+                }
+                geometry.ExtremeNodesAnimation[frame] = new NodesExchangeData
+                {
+                    Ids = ids, Coor = coordinates, Values = new float[] { low, high }
+                };
+            }
+            return true;
+        }
+        public void SetHarmonicFrame(BasePart part, FieldData field, PartExchangeData geometry, PartExchangeData edges,
+                                     int frame, bool compact)
+        {
+            SetHarmonicFrame(part, field, geometry, edges, frame, compact, true, false);
+        }
+        public void SetHarmonicFrame(BasePart part, FieldData field, PartExchangeData geometry, PartExchangeData edges,
+                                     int frame, bool compact, bool meshDeformed, bool deferField)
+        {
+            // The first angle fixes connectivity and point order for the animation.
+            int[] ids = geometry.Nodes.Ids;
+            if (deferField) geometry.NodesAnimation[frame] = new NodesExchangeData { Values = GetValues(field, ids) };
+            else
+                geometry.NodesAnimation[frame] = GetAnimationFrameNodes(ids, field, compact ? null : GetCurrentFrameCoordinates(ids));
+            geometry.ExtremeNodesAnimation[frame] = field.Valid ? GetScaledExtremeValues(part.Name, field, 1) : null;
+            NodesExchangeData extremes = geometry.ExtremeNodesAnimation[frame];
+            if (!meshDeformed && extremes != null)
+            {
+                float[][] deformation = GetNodalMeshDeformations(field.StepId, field.StepIncrementId);
+                for (int i = 0; i < extremes.Ids.Length; i++)
+                {
+                    int id = extremes.Ids[i];
+                    FeNode node = _undeformedNodes[id];
+                    double[] point = node.Coor;
+                    if (part.Offset != null)
+                        for (int j = 0; j < 3; j++) point[j] += part.Offset[j];
+                    if (deformation != null && TryGetResultNodeId(id, out int index))
+                        for (int j = 0; j < 3; j++) point[j] += _scale * deformation[j][index];
+                    extremes.Coor[i] = point;
+                }
+            }
+            if (edges != null && !compact)
+                edges.NodesAnimation[frame] = new NodesExchangeData { FlatCoor = GetCurrentFrameCoordinates(edges.Nodes.Ids) };
+        }
+        private float[] GetCurrentFrameCoordinates(int[] ids)
+        {
+            float[] coordinates = new float[3 * ids.Length];
+            for (int i = 0; i < ids.Length; i++)
+            {
+                FeNode node = _mesh.Nodes[ids[i]];
+                coordinates[3 * i] = (float)node.X;
+                coordinates[3 * i + 1] = (float)node.Y;
+                coordinates[3 * i + 2] = (float)node.Z;
+            }
+            return coordinates;
+        }
         public void GetScaleFactorAnimationData(BasePart part, FieldData fData, float scale, int numFrames,
                                                 out PartExchangeData modelResultData,
                                                 out PartExchangeData modelEdgesResultData)
+        {
+            GetScaleFactorAnimationData(part, fData, scale, numFrames, out modelResultData, out modelEdgesResultData,
+                                        null, null);
+        }
+        public void GetScaleFactorAnimationData(BasePart part, FieldData fData, float scale, int numFrames,
+                                                out PartExchangeData modelResultData,
+                                                out PartExchangeData modelEdgesResultData,
+                                                AnimationFrameSource source, AnimationFrameSource edgeSource)
         {
             modelEdgesResultData = null;
             bool modelEdges = part.PartType.HasEdges() && part.Visualization.EdgeCells != null;
@@ -7188,6 +7675,8 @@ namespace CaeResults
                 partValues = GetValues(fData, partNodeIds);
             }
             // Animation
+            InitializeFrameSource(source, modelResultData.Nodes, numFrames, true);
+            if (modelEdges) InitializeFrameSource(edgeSource, modelEdgesResultData.Nodes, numFrames, false);
             modelResultData.NodesAnimation = new NodesExchangeData[numFrames];
             modelResultData.ExtremeNodesAnimation = new NodesExchangeData[numFrames];
             if (modelEdges) modelEdgesResultData.NodesAnimation = new NodesExchangeData[numFrames];
@@ -7203,18 +7692,23 @@ namespace CaeResults
                 float absoluteScale = relativeScale * scale;
                 // Only the visible nodes and edges need coordinates for each frame.
                 modelResultData.NodesAnimation[i] = new NodesExchangeData();
-                modelResultData.NodesAnimation[i].FlatCoor =
-                    GetFrameCoordinates(part, modelResultData.Nodes.Ids, absoluteScale, deformations);
+                if (source == null)
+                    modelResultData.NodesAnimation[i].FlatCoor =
+                        GetFrameCoordinates(part, modelResultData.Nodes.Ids, absoluteScale, deformations);
                 if (modelEdges)
                 {
-                    modelEdgesResultData.NodesAnimation[i] = new NodesExchangeData();
-                    modelEdgesResultData.NodesAnimation[i].FlatCoor =
-                        GetFrameCoordinates(part, modelEdgesResultData.Nodes.Ids, absoluteScale, deformations);
+                    if (edgeSource != null) edgeSource.SetFrame(i, deformations, absoluteScale, 0);
+                    else
+                    {
+                        modelEdgesResultData.NodesAnimation[i] = new NodesExchangeData();
+                        modelEdgesResultData.NodesAnimation[i].FlatCoor =
+                            GetFrameCoordinates(part, modelEdgesResultData.Nodes.Ids, absoluteScale, deformations);
+                    }
                 }
                 // Scale values
                 if (invariant) relativeScale = Math.Abs(relativeScale);
-                // Model
-                ScaleValues(relativeScale, modelResultData.Nodes.Values, out modelResultData.NodesAnimation[i].Values);
+                if (source != null) source.SetFrame(i, deformations, absoluteScale, relativeScale);
+                else ScaleValues(relativeScale, modelResultData.Nodes.Values, out modelResultData.NodesAnimation[i].Values);
                 if (modelResultData.Nodes.ResultField != null)
                     modelResultData.NodesAnimation[i].ResultField =
                         modelResultData.Nodes.ResultField.WithScaleFactor(relativeScale);
@@ -7228,6 +7722,14 @@ namespace CaeResults
         public void GetTimeIncrementAnimationData(BasePart part, FieldData fData, float scale,
                                                   out PartExchangeData modelResultData,
                                                   out PartExchangeData modelEdgesResultData)
+        {
+            GetTimeIncrementAnimationData(part, fData, scale, out modelResultData, out modelEdgesResultData,
+                                          null, null);
+        }
+        public void GetTimeIncrementAnimationData(BasePart part, FieldData fData, float scale,
+                                                  out PartExchangeData modelResultData,
+                                                  out PartExchangeData modelEdgesResultData,
+                                                  AnimationFrameSource source, AnimationFrameSource edgeSource)
         {
             modelEdgesResultData = null;
             bool modelEdges = part.PartType.HasEdges() && part.Visualization.EdgeCells != null;
@@ -7243,11 +7745,22 @@ namespace CaeResults
             int numFrames = 0;
             foreach (var entry in existingStepIncrementIds) numFrames += entry.Value.Length;
             // Create animation frames
+            InitializeFrameSource(source, modelResultData.Nodes, numFrames, false);
+            if (modelEdges) InitializeFrameSource(edgeSource, modelEdgesResultData.Nodes, numFrames, false);
             modelResultData.NodesAnimation = new NodesExchangeData[numFrames];
             modelResultData.ExtremeNodesAnimation = new NodesExchangeData[numFrames];
             if (modelEdges) modelEdgesResultData.NodesAnimation = new NodesExchangeData[numFrames];
             //
             FieldData tmpFieldData = new FieldData(fData);  // create a copy
+            // Only transformed copies need the other components. Keep complex angles as snapshots.
+            FieldData[] deferred = null;
+            if (source != null && fData.Valid && modelResultData.Nodes.ResultField != null &&
+                GetFieldForPlot(fData)?.Complex == false)
+            {
+                deferred = new FieldData[numFrames];
+                int[] pointIds = modelResultData.Nodes.Ids;
+                source.ResultFieldProvider = frame => GetResultFieldExchangeData(deferred[frame], pointIds);
+            }
             int count = 0;
             foreach (var entry in existingStepIncrementIds)
             {
@@ -7257,11 +7770,19 @@ namespace CaeResults
                     tmpFieldData.StepIncrementId = incrementId;
                     float[][] deformations = scale == 0 ? null : GetNodalMeshDeformations(entry.Key, incrementId);
                     int[] ids = modelResultData.Nodes.Ids;
-                    float[] coordinates = GetFrameCoordinates(part, ids, scale, deformations);
-                    modelResultData.NodesAnimation[count] = GetAnimationFrameNodes(ids, tmpFieldData, coordinates);
+                    float[] coordinates = null;
+                    if (source != null) source.SetFrame(count, deformations, scale, 0);
+                    else coordinates = GetFrameCoordinates(part, ids, scale, deformations);
+                    if (deferred != null)
+                    {
+                        deferred[count] = new FieldData(tmpFieldData);
+                        modelResultData.NodesAnimation[count] = new NodesExchangeData { Values = GetValues(tmpFieldData, ids) };
+                    }
+                    else modelResultData.NodesAnimation[count] = GetAnimationFrameNodes(ids, tmpFieldData, coordinates);
                     modelResultData.ExtremeNodesAnimation[count] =
                         GetDeformedExtremeValues(part, tmpFieldData, scale, deformations);
-                    if (modelEdges)
+                    if (modelEdges && edgeSource != null) edgeSource.SetFrame(count, deformations, scale, 0);
+                    else if (modelEdges)
                     {
                         modelEdgesResultData.NodesAnimation[count] = new NodesExchangeData();
                         modelEdgesResultData.NodesAnimation[count].FlatCoor =
@@ -7434,43 +7955,14 @@ namespace CaeResults
             else
             {
                 scaledValues = new float[values.Length];
-                if (scale != 0)
-                {
-                    for (int i = 0; i < values.Length; i++)
-                    {
-                        scaledValues[i] = values[i] * scale;
-                    }
-                }
+                if (scale != 0) AnimationFrameSource.ScaleValues(values, scale, scaledValues);
             }
         }
         private NodesExchangeData GetFrameExtremes(BasePart part, int[] nodeIds, float[] values, float scale,
                                                    float deformationScale, float[][] deformations)
         {
             if (values == null || values.Length == 0) return null;
-            // Compare rounded products in label order. Even distinct values can tie after scaling.
-            int minIndex = -1;
-            int maxIndex = -1;
-            float minValue = 0;
-            float maxValue = 0;
-            if (scale != 0)
-            {
-                for (int i = 0; i < values.Length; i++)
-                {
-                    float value = values[i] * scale;
-                    if (float.IsNaN(value)) continue;
-                    if (minIndex < 0 || value < minValue)
-                    {
-                        minIndex = i;
-                        minValue = value;
-                    }
-                    if (maxIndex < 0 || value > maxValue)
-                    {
-                        maxIndex = i;
-                        maxValue = value;
-                    }
-                }
-            }
-            if (minIndex < 0) minIndex = maxIndex = 0;
+            GetFrameExtremeIndices(values, scale, out int minIndex, out int maxIndex, out float minValue, out float maxValue);
             int[] ids = new int[] { nodeIds[minIndex], nodeIds[maxIndex] };
             float[] coordinates = GetFrameCoordinates(part, ids, deformationScale, deformations);
             return new NodesExchangeData
@@ -7479,6 +7971,44 @@ namespace CaeResults
                 Coor = new double[][] { GetFlatCoordinate(coordinates, 0), GetFlatCoordinate(coordinates, 1) },
                 Values = new float[] { minValue, maxValue }
             };
+        }
+        private static void GetFrameExtremeIndices(float[] values, float scale, out int minIndex, out int maxIndex,
+                                                   out float minValue, out float maxValue)
+        {
+            // Compare rounded products in label order. Even distinct values can tie after scaling.
+            minIndex = maxIndex = -1;
+            minValue = maxValue = 0;
+            if (scale != 0)
+            {
+                // Reject blocks without a new extreme. Scan candidates in order to preserve the first rounded tie.
+                int width = Vector.IsHardwareAccelerated ? Vector<float>.Count : 1;
+                for (int start = 0; start < values.Length; start += width)
+                {
+                    if (width > 1 && minIndex >= 0 && start <= values.Length - width)
+                    {
+                        Vector<float> block = new Vector<float>(values, start) * scale;
+                        if (!Vector.LessThanAny(block, new Vector<float>(minValue)) &&
+                            !Vector.GreaterThanAny(block, new Vector<float>(maxValue))) continue;
+                    }
+                    int end = Math.Min(start + width, values.Length);
+                    for (int i = start; i < end; i++)
+                    {
+                        float value = values[i] * scale;
+                        if (float.IsNaN(value)) continue;
+                        if (minIndex < 0 || value < minValue)
+                        {
+                            minIndex = i;
+                            minValue = value;
+                        }
+                        if (maxIndex < 0 || value > maxValue)
+                        {
+                            maxIndex = i;
+                            maxValue = value;
+                        }
+                    }
+                }
+            }
+            if (minIndex < 0) minIndex = maxIndex = 0;
         }
         private static double[] GetFlatCoordinate(float[] flatCoordinates, int index)
         {
@@ -7490,6 +8020,58 @@ namespace CaeResults
             return GetAnimationFrameNodes(nodeIds, fData,
                                           GetDeformedFlatCoor(part, nodeIds, scale, fData.StepId,
                                                               fData.StepIncrementId));
+        }
+        // A section consumes only positions and scalar values. Round both endpoints before blending,
+        // exactly as when building and interpolating two separate animation frames.
+        public void FillScaledSectionNodes(BasePart part, int[] ids, FieldData field, float scale, float first, float second,
+                                           float weight, NodesExchangeData nodes)
+        {
+            float a = first * scale;
+            float b = second * scale;
+            float[][] deformation = a == 0 && b == 0 ? null : GetNodalMeshDeformations(field.StepId, field.StepIncrementId);
+            double[] offset = part.Offset;
+            float[] values = null;
+            bool zero = field.StepId == 1 && field.StepIncrementId == 0;
+            if (field.Valid)
+            {
+                if (IsComponentInvariant(field))
+                {
+                    first = Math.Abs(first);
+                    second = Math.Abs(second);
+                }
+                if (!zero) values = GetField(field).GetComponentValues(field.Component);
+            }
+            nodes.Ids = ids;
+            if (nodes.FlatCoor?.Length != 3 * ids.Length) nodes.FlatCoor = new float[3 * ids.Length];
+            if (!field.Valid || !zero && values == null) nodes.Values = null;
+            else if (nodes.Values?.Length != ids.Length) nodes.Values = new float[ids.Length];
+            //
+            for (int i = 0; i < ids.Length; i++)
+            {
+                FeNode node = _undeformedNodes[ids[i]];
+                bool found = TryGetResultNodeId(ids[i], out int index);
+                bool deform = found && deformation != null;
+                nodes.FlatCoor[3 * i] = Coordinate(node.X + (offset?[0] ?? 0), deform ? deformation[0][index] : 0);
+                nodes.FlatCoor[3 * i + 1] = Coordinate(node.Y + (offset?[1] ?? 0), deform ? deformation[1][index] : 0);
+                nodes.FlatCoor[3 * i + 2] = Coordinate(node.Z + (offset?[2] ?? 0), deform ? deformation[2][index] : 0);
+                if (nodes.Values == null) continue;
+                if (zero) nodes.Values[i] = 0;
+                else if (!found || index >= values.Length) nodes.Values = null;
+                else
+                {
+                    float left = first == 0 ? 0 : first * values[index];
+                    float right = second == 0 ? 0 : second * values[index];
+                    nodes.Values[i] = weight == 0 ? left : (1 - weight) * left + weight * right;
+                }
+            }
+            //
+            float Coordinate(double origin, float displacement)
+            {
+                float left = a == 0 ? (float)origin : (float)(origin + a * displacement);
+                if (weight == 0) return left;
+                float right = b == 0 ? (float)origin : (float)(origin + b * displacement);
+                return (1 - weight) * left + weight * right;
+            }
         }
         public NodesExchangeData GetScaledDeformedNodes(BasePart part, int[] nodeIds, FieldData fData, float scale,
                                                         float relativeScale)

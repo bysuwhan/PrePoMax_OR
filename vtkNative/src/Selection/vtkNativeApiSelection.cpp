@@ -27,9 +27,10 @@ extern "C"
     vtkn_status VTKN_CALL vtkn_view_pick_point(vtkn_view view, int32_t x, int32_t y, int32_t selection_distance,
                                                int32_t limit_distance, const char* selectable_parts,
                                                vtkn_point_pick* pick, char* part_name, int32_t capacity,
-                                               int32_t* required)
+                                               int32_t* required, int32_t* face10)
     {
         return GuardVtk([&]() {
+            if (face10) face10[0] = 0;
             Require(pick != nullptr, "The argument 'pick' must not be null.");
             std::set<std::string> selectable;
             if (selectable_parts != nullptr)
@@ -41,7 +42,7 @@ extern "C"
             int cellId = -1;
             bool hit = View::FromHandle(view)->PickPoint(x, y, selection_distance, limit_distance != 0,
                                                          selectable_parts != nullptr ? &selectable : nullptr,
-                                                         pick->point, pick->direction, name, cellId);
+                                                         pick->point, pick->direction, name, cellId, face10);
             pick->hit = hit ? 1 : 0;
             pick->cell_id = cellId;
             return CopyOut(name, part_name, capacity, required);
@@ -142,6 +143,14 @@ extern "C"
         });
     }
 
+    vtkn_status VTKN_CALL vtkn_view_update_volume_points(vtkn_view view, const char* name, const double* xyz, int32_t count)
+    {
+        return GuardVtk([&]() {
+            View::FromHandle(view)->UpdateVolumePoints(ToName(name, "name"), xyz, count);
+            return VTKN_OK;
+        });
+    }
+
     vtkn_status VTKN_CALL vtkn_view_set_volume_grid(vtkn_view view, const char* name, const vtkn_mesh* grid)
     {
         return GuardVtk([&]() {
@@ -161,13 +170,27 @@ extern "C"
             Require(point_count != nullptr && cell_count != nullptr, "The counts must not be null.");
             std::vector<int> pointIds;
             std::vector<int> cellIds;
-            View::FromHandle(view)->GetIdsInsideFrustum(ToName(name, "name"), planes, plane_count, pointIds, cellIds);
+            bool nodesOnly = cell_capacity == -1;
+            View::FromHandle(view)->GetIdsInsideFrustum(ToName(name, "name"), planes, plane_count, pointIds, cellIds, nodesOnly);
+            if (nodesOnly) cell_capacity = 0;
             *point_count = static_cast<int32_t>(pointIds.size());
             *cell_count = static_cast<int32_t>(cellIds.size());
             if (point_ids == nullptr || cell_ids == nullptr || point_capacity < *point_count ||
                 cell_capacity < *cell_count) return VTKN_ERROR_BUFFER_TOO_SMALL;
             std::copy(pointIds.begin(), pointIds.end(), point_ids);
             std::copy(cellIds.begin(), cellIds.end(), cell_ids);
+            return VTKN_OK;
+        });
+    }
+
+    vtkn_status VTKN_CALL vtkn_view_visit_frustum(vtkn_view view, const char* name, const double* planes,
+                                                   int32_t plane_count, int32_t nodes_only, vtkn_frustum_ids receive)
+    {
+        return GuardVtk([&]() {
+            Require(planes && receive, "The planes and result callback must be supplied.");
+            std::vector<int> points, cells;
+            View::FromHandle(view)->GetIdsInsideFrustum(ToName(name, "name"), planes, plane_count, points, cells, nodes_only != 0);
+            receive(points.data(), static_cast<int32_t>(points.size()), cells.data(), static_cast<int32_t>(cells.size()));
             return VTKN_OK;
         });
     }
@@ -179,6 +202,29 @@ extern "C"
             Require(mesh != nullptr, "The argument 'mesh' must not be null.");
             Require(style != nullptr, "The argument 'style' must not be null.");
             View::FromHandleOfActors(view)->AddHighlight(*mesh, *style);
+            return VTKN_OK;
+        });
+    }
+
+    vtkn_status VTKN_CALL vtkn_view_highlight_grid_nodes(vtkn_view view, const char* name, const int32_t* ids,
+                                                          int32_t count, const vtkn_highlight_style* style, int32_t* drawn)
+    {
+        return GuardVtk([&]() {
+            Require(ids && count > 0 && style && drawn, "Invalid grid highlight arguments.");
+            *drawn = View::FromHandleOfActors(view)->HighlightGridNodes(ToName(name, "name"), ids, count, *style) ? 1 : 0;
+            return VTKN_OK;
+        });
+    }
+
+    vtkn_status VTKN_CALL vtkn_view_highlight_grid_elements(vtkn_view view, const char* name, const int32_t* nodes,
+                                                             int32_t node_count, const int32_t* cells, int32_t cell_count,
+                                                             const vtkn_highlight_style* style, int32_t* drawn)
+    {
+        return GuardVtk([&]() {
+            Require(style && drawn && node_count >= 0 && cell_count >= 0 && (!node_count || nodes) && (!cell_count || cells),
+                    "Invalid grid highlight arguments.");
+            *drawn = View::FromHandleOfActors(view)->HighlightGridElements(ToName(name, "name"), nodes, node_count,
+                                                                           cells, cell_count, *style) ? 1 : 0;
             return VTKN_OK;
         });
     }
