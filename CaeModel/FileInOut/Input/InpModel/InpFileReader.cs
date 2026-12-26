@@ -168,6 +168,47 @@ namespace FileInOut.Input
                                                                                            "*SURFACE BEHAVIOR"
         };
 
+        // The options the reader takes over, by keyword; any other option of these keywords is reported as not imported
+        private static readonly Dictionary<string, string[]> _readOptions = new Dictionary<string, string[]>
+        {
+            { "*NSET", new string[] { "NSET", "GENERATE" } },
+            { "*ELSET", new string[] { "ELSET", "GENERATE" } },
+            { "*SURFACE", new string[] { "NAME", "TYPE" } },
+            { "*RIGID BODY", new string[] { "NSET", "REF NODE", "ROT NODE" } },
+            { "*MATERIAL", new string[] { "NAME" } },
+            { "*DENSITY", new string[] { } },
+            { "*SLIP WEAR", new string[] { } },
+            { "*ELASTIC", new string[] { "TYPE" } },
+            { "*PLASTIC", new string[] { } },
+            { "*EXPANSION", new string[] { "ZERO" } },
+            { "*CONDUCTIVITY", new string[] { } },
+            { "*SPECIFIC HEAT", new string[] { } },
+            { "*SOLID SECTION", new string[] { "ELSET", "MATERIAL" } },
+            { "*SHELL SECTION", new string[] { "ELSET", "MATERIAL", "OFFSET" } },
+            { "*AMPLITUDE", new string[] { "NAME", "TIME", "SHIFTX", "SHIFTY" } },
+            { "*SURFACE INTERACTION", new string[] { "NAME" } },
+            { "*STEP", new string[] { "NAME", "NLGEOM", "INC", "PERTURBATION" } },
+            { "*STATIC", new string[] { "SOLVER", "DIRECT" } },
+            { "*FREQUENCY", new string[] { "SOLVER", "STORAGE" } },
+            { "*BUCKLE", new string[] { "SOLVER" } },
+            { "*DYNAMIC", new string[] { "SOLVER", "ALPHA", "EXPLICIT", "DIRECT" } },
+            { "*HEAT TRANSFER", new string[] { "SOLVER", "DELTMX", "DIRECT", "STEADY STATE" } },
+            { "*UNCOUPLED TEMPERATURE-DISPLACEMENT", new string[] { "SOLVER", "DELTMX", "DIRECT", "STEADY STATE" } },
+            { "*COUPLED TEMPERATURE-DISPLACEMENT", new string[] { "SOLVER", "DELTMX", "DIRECT", "STEADY STATE" } },
+            { "*OUTPUT", new string[] { "FREQUENCY" } },
+            { "*BOUNDARY", new string[] { "AMPLITUDE" } },
+            { "*CLOAD", new string[] { "AMPLITUDE" } },
+            { "*DLOAD", new string[] { "AMPLITUDE" } },
+            { "*NODE FILE", new string[] { } },
+            { "*EL FILE", new string[] { } },
+            { "*CONTACT FILE", new string[] { } },
+            { "*NODE PRINT", new string[] { "NSET", "TOTALS" } },
+            { "*EL PRINT", new string[] { "ELSET", "TOTALS" } },
+            { "*CONTACT PRINT", new string[] { "MASTER", "SLAVE", "TOTALS" } }
+        };
+        private static readonly HashSet<string> _meshKeywords = new HashSet<string> { "*HEADING", "*INCLUDE", "*NODE",
+                                                                                      "*ELEMENT", "*END STEP" };
+
         // Callbacks                                                                                                                
         private static Action<string> WriteDataToOutputStatic;
 
@@ -228,6 +269,8 @@ namespace FileInOut.Input
                 CaeGlobals.OrderedDictionary<string, Amplitude> amplitudes = new CaeGlobals.OrderedDictionary<string, Amplitude>("Amplitudes", sc);
                 CaeGlobals.OrderedDictionary<string, Step> steps = new CaeGlobals.OrderedDictionary<string, Step>("Steps", sc);
                 List<CalculixUserKeyword> userKeywords = new List<CalculixUserKeyword>();
+                //
+                foreach (string[] keywordDataSet in dataSets) CheckReadOptions(keywordDataSet[0]);
                 //
                 for (int i = 0; i < dataSets.Length; i++)
                 {
@@ -307,6 +350,8 @@ namespace FileInOut.Input
                         userKeyword.Parent = "Model";
                         userKeywords.Add(userKeyword);
                     }
+                    else if (!_meshKeywords.Contains(keyword))
+                        AddWarning("The keyword was not imported at this place of the file: " + dataSet[0]);
                 }
                 //
                 if (elementsToImport != ElementsToImport.All)
@@ -370,11 +415,18 @@ namespace FileInOut.Input
                 {
                     indexStack.Clear();
                     indices = GetKeywordIndices(userKeyword, keywords, indexStack);
+                    // A model keyword is placed before the first step, or at the end of a file without steps
+                    if (indices == null && userKeyword.Parent is string)
+                    {
+                        userKeyword.Parent = null;
+                        indices = new int[] { keywords.Count };
+                    }
                     if (indices != null)
                     {
                         Output.CalculixFileWriter.AddUserKeywordByIndices(keywords, indices, userKeyword);
                         indexedUserKeywords.Add(indices, userKeyword);
                     }
+                    else AddWarning("The keyword was not imported: " + userKeyword.FirstLine);
                 }
 
 
@@ -2021,7 +2073,7 @@ namespace FileInOut.Input
                     {
                         dataSetId = i;
                         dataSet = dataSets[i];
-                        keyword = dataSet[0].Split(_splitter, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
+                        keyword = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
                         //
                         if (_surfaceInteractionKeywords.Contains(keyword))
                         {
@@ -2142,8 +2194,9 @@ namespace FileInOut.Input
                     }
                     else if (record2.Length == 1) 
                     {
-                        if (record2[0] == "NLGEOM") nlgeom = true;      // Look for Calculix stye "NLGEOM"
-                        else if (record2[0] == "PERTURBATION") perturbation = true;
+                        string option = record2[0].Trim().ToUpper();
+                        if (option == "NLGEOM") nlgeom = true;          // Look for Calculix stye "NLGEOM"
+                        else if (option == "PERTURBATION") perturbation = true;
                     }
                 }
                 // Go to the next keyword in Step
@@ -2710,6 +2763,8 @@ namespace FileInOut.Input
                         //
                         GravityLoad gLoad = new GravityLoad(name, regionName, RegionTypeEnum.ElementSetName,
                                                             0, 0, 0, false, false, 0);
+                        // Amplitude
+                        if (amplitudeName != null) gLoad.AmplitudeName = amplitudeName;
                         //
                         gLoad.F1.SetEquationFromValue(double.Parse(recordDL[3]) * gValue, true);
                         gLoad.F2.SetEquationFromValue(double.Parse(recordDL[4]) * gValue, true);
@@ -3267,6 +3322,18 @@ namespace FileInOut.Input
             }
         }
         //
+        private static void CheckReadOptions(string keywordLine)
+        {
+            string[] record = keywordLine.Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
+            if (!_readOptions.TryGetValue(record[0].Trim().ToUpper(), out string[] readOptions)) return;
+            //
+            for (int i = 1; i < record.Length; i++)
+            {
+                string option = record[i].Split('=')[0].Trim();
+                if (option.Length > 0 && !readOptions.Contains(option.ToUpper()))
+                    AddWarning("The option '" + option + "' was not imported: " + keywordLine);
+            }
+        }
         private static void AddError(string error)
         {
             Errors.Add(error);
