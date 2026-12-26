@@ -24,6 +24,7 @@ namespace PrePoMax.Python.Journal
         {
             List<string> arguments = new List<string> { PythonValueFormatter.Text(step.Name) };
             string method = "add_" + AddTypeArguments(arguments, step);
+            if (step is DynamicStep { OpenRadioss: true }) arguments.Add("open_radioss=True");
             AddCommonValues(arguments, step);
             arguments.Add("copy_bcs_and_loads=" + PythonValueFormatter.Format(copyBoundaryConditionsAndLoads));
             //
@@ -73,6 +74,11 @@ namespace PrePoMax.Python.Journal
                               PythonValueFormatter.Text(dynamic.SolutionProcedure.ToString()));
                 arguments.Add("relative_to_absolute=" + PythonValueFormatter.Format(dynamic.RelativeToAbsolute));
                 arguments.Add("damping=" + GetDamping(dynamic.Damping));
+                if (dynamic.HasStepTimeControl)
+                {
+                    arguments.Add("target_step=" + PythonValueFormatter.Number(dynamic.TargetStep));
+                    arguments.Add("step_factor=" + PythonValueFormatter.Number(dynamic.StepFactor));
+                }
                 arguments.Add("output_mode=" + PythonValueFormatter.Format(dynamic.OutputMode));
                 arguments.Add("output_intervals=" + PythonValueFormatter.Format(dynamic.OutputIntervals));
                 if (dynamic.OutputTimeInterval > 0)

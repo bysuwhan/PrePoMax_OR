@@ -27,6 +27,8 @@ namespace FileInOut.Output
         }
 
         private readonly double animationInterval;
+        private readonly double targetStep;
+        private readonly double stepFactor;
 
         private RadiossFileWriter(FeModel model, RadiossOptions options)
         {
@@ -37,6 +39,8 @@ namespace FileInOut.Output
             var steps = model.StepCollection.StepsList.Where(s => s.Active).ToArray();
             Require(steps.Length == 1 && steps[0] is DynamicStep, "Use a single dynamic step.");
             step = (DynamicStep)steps[0];
+            targetStep = step.HasStepTimeControl ? step.TargetStep : options.TargetStep;
+            stepFactor = step.HasStepTimeControl ? step.StepFactor : options.StepFactor;
             Require(step.SolutionProcedure == SolutionProcedureEnum.ExplicitExplicit &&
                     step.TimePeriod > 0 && step.Damping.DampingType == DampingTypeEnum.Off,
                     "Use Explicit/Explicit with a positive duration and no damping.");
@@ -53,8 +57,8 @@ namespace FileInOut.Output
                 StepOutputMode.Increments => step.TimePeriod / options.Frames,
                 _ => throw new NotSupportedException()
             };
-            Require(double.IsFinite(animationInterval) && animationInterval > 0 && options.HistoryInterval > 0 && options.TargetStep >= 0 &&
-                    options.StepFactor > 0 && options.StepFactor <= 1 && options.Idel is 0 or 1 or 2,
+            Require(double.IsFinite(animationInterval) && animationInterval > 0 && double.IsFinite(targetStep) && targetStep >= 0 &&
+                    stepFactor > 0 && stepFactor <= 1 && options.Idel is 0 or 1 or 2,
                     "Invalid output intervals, time step, scale factor or Idel.");
         }
 
@@ -329,12 +333,15 @@ namespace FileInOut.Output
                 "/ANIM/ELEM/EPSP", "/ANIM/ELEM/ENER", "/ANIM/ELEM/VONM", "/ANIM/NODA/DT", "/ANIM/NODA/DMAS"
             };
             if (options.DeletionTime) lines.Add("/ANIM/BRICK/TDEL");
-            if (options.TargetStep > 0)
+            if (targetStep > 0 || step.HasStepTimeControl)
             {
-                lines.Add("/DT/NODA/CST/0");
-                lines.Add(Number(options.StepFactor) + " " + Number(options.TargetStep));
+                // The Engine requires both values even for automatic stepping (zero minimum).
+                lines.Add(targetStep > 0 ? "/DT/NODA/CST/0" : "/DT");
+                lines.Add(Number(stepFactor) + " " + Number(targetStep));
             }
-            lines.AddRange(new[] { "/DT1TET10", "/STOP", "0 0 0 1 1", "/TFILE/4", Number(options.HistoryInterval), "/TH/TITLE" });
+            // /TFILE takes a time interval. A negligible positive interval requests every
+            // completed cycle, including when the stable step varies (Altair Engine troubleshooting).
+            lines.AddRange(new[] { "/DT1TET10", "/STOP", "0 0 0 1 1", "/TFILE/4", "1e-30", "/TH/TITLE" });
             return string.Join(Environment.NewLine, lines) + Environment.NewLine;
         }
     }

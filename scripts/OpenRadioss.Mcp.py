@@ -26,13 +26,15 @@ pmx.view.set_navigation(invert_zoom=not original[0], shift_zoom=not original[1])
 assert pmx.view.invert_zoom != original[0] and pmx.view.shift_zoom != original[1]
 pmx.view.set_navigation(*original)
 pmx.model.materials.add('TestSteel', [pmx.create.plastic([[250,0,0],[300,0.1,0]], hardening="Combined", c_hard=0.65, rtcl=True, epscal=0.71)])
-step = pmx.model.steps.add_dynamic('TestStep', solution_procedure='ExplicitExplicit', output_intervals=8)
+step = pmx.model.steps.add_dynamic('TestStep', open_radioss=True, output_intervals=8)
+assert step.get_value('open_radioss') and step.get_value('solution_procedure') == 'ExplicitExplicit'
 assert step.get_value('output_mode') == 'EqualIntervals'
-step = pmx.model.steps.replace_dynamic('TestStep', output_time_interval=0.02)
+assert step.get_value('target_step') == 0 and step.get_value('step_factor') == 0.9
+step = pmx.model.steps.replace_dynamic('TestStep', output_time_interval=0.02, target_step=2e-6, step_factor=0.75)
 assert step.get_value('output_mode') == 'TimeInterval' and step.get_value('output_time_interval') == 0.02
 job = pmx.jobs.add('Shear', fem_solver='OpenRadioss', failure_material='S185', epscal=0.75,
                    idel=1, target_step=1e-5, step_factor=0.9, rigid_body='Rigid_Body-1',
-                   components='FX,FY,MZ', history_interval=0.0001, history_name='Force1', deletion_time=False)
+                   components='FX,FY,MZ', history_name='Force1', deletion_time=False)
 job = pmx.jobs.replace('Shear', epscal=0.8, idel=2)
 assert job.epscal == 0.8 and job.idel == 2 and job.history_name == 'Force1' and not job.deletion_time
 """)
@@ -43,18 +45,29 @@ assert job.epscal == 0.8 and job.idel == 2 and job.history_name == 'Force1' and 
     model = endpoint.json_tool("read_model")
     assert model["jobs"][0]["epscal"] == 0.8 and model["jobs"][0]["idel"] == 2
     assert model["rtcl_materials"]["TestSteel"]["epscal"] == 0.71
+    assert model["steps_detail"][0]["open_radioss"]
+    assert model["steps_detail"][0]["target_step"] == 2e-6 and model["steps_detail"][0]["step_factor"] == 0.75
     assert model["steps_detail"][0]["output_mode"] == "TimeInterval"
     journal = endpoint.json_tool("get_history", {"include_journal": True})["journal"]
     assert not journal["refusals"]
     run("pmx.jobs.remove(['Shear'])\npmx.model.steps.remove(['TestStep'])\npmx.model.materials.remove(['TestSteel'])")
     run(journal["source"])
+    run("assert pmx.model.steps['TestStep'].get_value('open_radioss')")
+    endpoint.failing_python("pmx.model.steps.replace_dynamic('TestStep', output_mode='Increments')")
     run("assert pmx.model.materials['TestSteel'].rtcl and pmx.model.materials['TestSteel'].epscal == 0.71")
     run("assert pmx.model.materials['TestSteel'].get_properties()[0].get_values()['c_hard'] == 0.65")
     for invalid in (0, 1, -0.2, 1.1):
         endpoint.failing_python(f"pmx.create.plastic([[250,0,0]], hardening='Combined', c_hard={invalid})")
     endpoint.failing_python("pmx.create.plastic([[250,0,0]], rtcl=True, epscal=0)")
     run("assert pmx.jobs['Shear'].epscal == 0.8 and pmx.model.steps['TestStep'].get_value('output_mode') == 'TimeInterval'")
-    print("MCP settings, discovery, validation and journal replay passed.")
+    test_project = Path(session.directory) / "Dynamic.pmxor"
+    run(f"pmx.save({str(test_project)!r})")
+    run(f"pmx.open({str(test_project)!r}, discard_changes=True)")
+    run("s = pmx.model.steps['TestStep']\nassert s.get_value('open_radioss') and s.get_value('output_time_interval') == 0.02")
+    run("assert s.get_value('target_step') == 2e-6 and s.get_value('step_factor') == 0.75")
+    endpoint.failing_python("pmx.model.steps.replace_dynamic('TestStep', step_factor=1.1)")
+    endpoint.failing_python("pmx.model.steps.replace_dynamic('TestStep', target_step=-1)")
+    print("OpenRadioss step round trip, MCP settings, discovery, validation and journal replay passed.")
 
     fixture = ROOT / "ref/mrs15_ori/SHEAR_SIM.pmx"
     deck = Path(session.directory) / "Short_0000.rad"
@@ -70,7 +83,7 @@ for i, prop in enumerate(props):
 pmx.model.materials.replace('S185', properties=props)
 job = pmx.jobs.add('Short', fem_solver='OpenRadioss', work_directory={session.directory!r},
                    target_step=1e-5, rigid_body='Rigid_Body-1',
-                   history_interval=0.0001, components='FX,FY,MZ', number_of_cpus=4)
+                   components='FX,FY,MZ', number_of_cpus=4)
 job.export_rad({str(deck)!r})
 """)
     project = Path(session.directory) / "Shear test.pmxor"

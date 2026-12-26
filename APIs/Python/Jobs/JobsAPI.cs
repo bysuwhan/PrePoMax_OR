@@ -41,7 +41,7 @@ namespace APIs.Python
                                "idel: int = None, target_step: float = None, " +
                                "step_factor: float = None, rigid_body: str = None, " +
                                "components: str = None, history_name: str = None, " +
-                               "history_interval: float = None, deletion_time: bool = None", Returns = "Job",
+                               "deletion_time: bool = None", Returns = "Job",
                    Example = "job = pmx.jobs.add('Job-1')")]
         public JobAPI add(object name, object fem_solver = null, object executable = null,
                           object argument = null, object work_directory = null,
@@ -50,14 +50,14 @@ namespace APIs.Python
                               object idel = null, object target_step = null,
                               object step_factor = null, object rigid_body = null,
                               object components = null, object history_name = null,
-                              object history_interval = null, object deletion_time = null)
+                              object deletion_time = null)
         {
             string nameText = PythonValueConverter.ToText(name, "name", false);
             _service.ValidateName(nameText, null);
             AnalysisJob job = _service.Build(nameText, fem_solver, executable, argument, work_directory,
                                              compatibility_mode, number_of_cpus, environment_variables);
             JobService.ApplyRadioss(job, failure_material, epscal, idel, target_step, step_factor,
-                                     rigid_body, components, history_name, history_interval, deletion_time);
+                                     rigid_body, components, history_name, deletion_time);
             _service.Add(job);
             //
             return this[nameText];
@@ -80,7 +80,7 @@ namespace APIs.Python
                               object idel = null, object target_step = null,
                               object step_factor = null, object rigid_body = null,
                               object components = null, object history_name = null,
-                              object history_interval = null, object deletion_time = null)
+                              object deletion_time = null)
         {
             string oldName = PythonValueConverter.ToText(old_name, "old_name", false);
             string nameText = PythonValueConverter.ToText(name, "name", true);
@@ -90,7 +90,7 @@ namespace APIs.Python
                                                         inherit_work_directory, inherit_number_of_cpus,
                                                         inherit_environment_variables);
             JobService.ApplyRadioss(job, failure_material, epscal, idel, target_step, step_factor,
-                                     rigid_body, components, history_name, history_interval, deletion_time);
+                                     rigid_body, components, history_name, deletion_time);
             _service.Replace(oldName, job);
             return this[job.Name];
         }

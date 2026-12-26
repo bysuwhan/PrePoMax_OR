@@ -136,12 +136,14 @@ namespace PrePoMax.Forms
             CheckName(_stepToEditName, Step.Name, _stepNames, "step");
             if (Step is FrequencyStep frequencyStep && IsCyclicSymmetryActive(out _))
                 ValidateCyclicSymmetryModes(frequencyStep);
+            if (_viewStep is ViewDynamicStep { MassScaling: true, MinimumStep: <= 0 })
+                throw new CaeException(UiText.Get("The mass scaling time step must be positive."));
             if (_stepToEditName == null || _propertyItemChanged) ValidateStepValues(Step);
             // Create
             if (_stepToEditName == null)
             {
                 bool copyBCsAndLoads = true;
-                if (Step is BoundaryDisplacementStep) copyBCsAndLoads = false;
+                if (Step is BoundaryDisplacementStep or DynamicStep { OpenRadioss: true }) copyBCsAndLoads = false;
                 //
                 _controller.AddStepCommand(Step, copyBCsAndLoads);
                 _controller.AddDefaultJobCommand();
@@ -185,7 +187,8 @@ namespace PrePoMax.Forms
                 int selectedId = 0;
                 foreach (ListViewItem item in lvTypes.Items)
                 {
-                    if (item.Tag != null && item.Tag.GetType() == _viewStep.GetType())
+                    if (item.Tag is ViewStep candidate && candidate.GetType() == _viewStep.GetType() &&
+                        (candidate.GetBase() is not DynamicStep dynamic || dynamic.OpenRadioss == ((DynamicStep)Step).OpenRadioss))
                     {
                         lvTypes.Items[selectedId].Tag = _viewStep;
                         _preselectIndex = selectedId;
@@ -355,6 +358,10 @@ namespace PrePoMax.Forms
                     dynamicStep.SolverType = defaultSolverType;
                     item.Tag = new ViewDynamicStep(dynamicStep);
                     lvTypes.Items.Add(item);
+
+                    item = new ListViewItem("Dynamic Step (OpenRadioss)");
+                    item.Tag = new ViewDynamicStep(DynamicStep.CreateOpenRadioss(GetStepName()));
+                    lvTypes.Items.Add(item);
                 }
                 if (addHeatTransferStep)
                 {
@@ -482,7 +489,9 @@ namespace PrePoMax.Forms
         // journal of every step the dialog accepts replays
         private void ValidateStepValues(Step step)
         {
-            if (step is BuckleStep buckleStep)
+            if (step is DynamicStep { OpenRadioss: true } radioss)
+                radioss.ValidateOpenRadioss();
+            else if (step is BuckleStep buckleStep)
             {
                 if (!(buckleStep.Accuracy > 0) || double.IsInfinity(buckleStep.Accuracy))
                     throw new CaeException("The accuracy of the buckle step must be a positive finite number.");

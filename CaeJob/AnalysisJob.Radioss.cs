@@ -22,10 +22,13 @@ namespace CaeJob
         [NonSerialized] private volatile int _radiossPercent;
         public int RadiossPercent => _radiossPercent;
 
-        public string PrepareRadiossRun(double endTime)
+        [NonSerialized] private bool _massScalingEnabled;
+
+        public string PrepareRadiossRun(double endTime, double? stepTarget = null)
         {
             if (_jobStatus == JobStatus.Running) throw new CaeException("OpenRadioss is already running.");
             _endTimeRadioss = endTime;
+            _massScalingEnabled = (stepTarget ?? Radioss.TargetStep) > 0;
             if (!OnlyCheckModel && !File.Exists(EnginePath)) throw new CaeException("Missing " + EnginePath);
             if (NumCPUs < 1) throw new CaeException("OpenRadioss: invalid CPU count.");
             // Isolate restart files and animation sequences, including interrupted runs.
@@ -43,7 +46,7 @@ namespace CaeJob
             {
                 AppendDataToOutput(RadiossDirectory);
                 AppendDataToOutput(UiText.Get("OpenRadioss uses its own animation outputs and TYPE24 contact stiffness."));
-                if (Radioss.TargetStep > 0)
+                if (_massScalingEnabled)
                     AppendDataToOutput(UiText.Get("Mass scaling is enabled. Check added mass in the Engine listing."));
                 RunStage("Starter", Executable, "_0000", GetArgument());
                 if (!OnlyCheckModel)

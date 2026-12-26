@@ -85,7 +85,7 @@ function Test-OutputSchedule($mode, $expected) {
     $history = [Array]::IndexOf($engine, '/TFILE/4')
     if ($anim -lt 0 -or $history -lt 0 -or
         [Math]::Abs([double]($engine[$anim+1].Split(' ')[1]) - $expected) -gt 1e-14 -or
-        [double]$engine[$history+1] -ne $job.Radioss.HistoryInterval) { throw "Invalid $mode schedule." }
+        [double]$engine[$history+1] -ne 1e-30) { throw "Invalid $mode schedule." }
 }
 $job.Radioss.Frames = 9 # Simulate a saved job from before step-level output settings.
 Test-OutputSchedule Increments ($step.TimePeriod / 9)
@@ -109,6 +109,61 @@ foreach ($suffix in '_0000.out','_0001.out','T01','A001') {
 $titles = Get-Content -LiteralPath "$($prefix)T01_TITLES" -Raw
 if ($titles -notmatch '(?s)FX.*FY.*MZ') { throw 'Missing rigid body reaction channels.' }
 Write-Output "Starter and Engine passed in $($job.RadiossDirectory)"
+
+function Test-CycleHistory([string]$prefix) {
+    $log = Get-Content -LiteralPath "$($prefix)_0001.out" -Raw
+    if ($log -notmatch 'TOTAL NUMBER OF CYCLES\s*:\s*(\d+)') { throw 'Missing cycle count.' }
+    $cycles = [int]$Matches[1]
+    Push-Location (Split-Path $prefix)
+    try {
+        & (Join-Path (Split-Path $Starter) 'th_to_csv_win64.exe') ShearT01 | Out-Null
+        $rows = @(Import-Csv -LiteralPath 'ShearT01.csv')
+        # The Engine can count a final cycle beyond /RUN. Check the actual time
+        # sequence through the requested duration, allowing for CSV rounding.
+        if ($rows.Count -lt 2 -or [double]$rows[0].time -ne 0) { throw 'Missing initial history.' }
+        foreach ($i in 0..($rows.Count - 2)) {
+            $dt = [double]$rows[$i].'TIME STEP'
+            $elapsed = [double]$rows[$i+1].time - [double]$rows[$i].time
+            if ($dt -le 0 -or [Math]::Abs($elapsed - $dt) -gt $dt * 1e-4) {
+                throw "History gap at cycle $i."
+            }
+        }
+        if ([double]$rows[-1].time + [double]$rows[-1].'TIME STEP' -lt $step.TimePeriod * 0.999999) {
+            throw 'History ended early.'
+        }
+        Write-Output "Cycles=$cycles T01 rows=$($rows.Count) first=$($rows[0].time) last=$($rows[-1].time) dt=$($rows[0].'TIME STEP')"
+    }
+    finally { Pop-Location }
+}
+Test-CycleHistory $prefix
+# Deliberately retain a conflicting job setting to verify step precedence.
+$dedicated = [CaeModel.DynamicStep]::CreateOpenRadioss($step.Name)
+foreach ($bc in $step.BoundaryConditions.Values) { [void]$dedicated.AddBoundaryCondition($bc) }
+$model.StepCollection.StepsList[0] = $dedicated
+$editor = [PrePoMax.ViewDynamicStep]::new($dedicated)
+$editor.OutputIntervals = 3
+$editor.StepFactor = 0.8
+$step = $dedicated
+foreach ($scaled in $false,$true) {
+    $editor.MassScaling = $scaled
+    $step.TimePeriod = 2e-6
+    if ($scaled) {
+        $editor.MinimumStep = 5e-6
+        $step.TimePeriod = 0.0001
+    }
+    $prefix = $job.PrepareRadiossRun($step.TimePeriod, $step.TargetStep)
+    [FileInOut.Output.RadiossFileWriter]::Write($prefix, $model, $job.Radioss)
+    $engine = Get-Content -LiteralPath "$($prefix)_0001.rad"
+    $card = if ($scaled) { '/DT/NODA/CST/0' } else { '/DT' }
+    $index = [Array]::IndexOf($engine, $card)
+    $argsLine = $engine[$index+1].Split(' ')
+    if ($index -lt 0 -or $argsLine.Count -ne 2 -or [double]$argsLine[0] -ne 0.8 -or [double]$argsLine[1] -ne $step.TargetStep) {
+        throw "Unexpected time control for $card"
+    }
+    $job.Submit(1, 1, $false, 120000)
+    if ($job.JobStatus -ne 'OK') { throw $job.GetAllOutputData() }
+    Test-CycleHistory $prefix
+}
 
 $bad = $job.PrepareRadiossRun($step.TimePeriod)
 'Invalid deck' | Set-Content -LiteralPath "$($bad)_0000.rad"

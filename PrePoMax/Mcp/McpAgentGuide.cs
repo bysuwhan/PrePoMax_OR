@@ -116,8 +116,8 @@ job.export_rad('Shear.rad')
 ```
 
 Use actual model names. Set `output_time_interval` instead for fixed time spacing. Configure RTCL
-per material with `pmx.create.plastic(rows, rtcl=True, epscal=0.8)`, and reactions with `rigid_body`, `components` and
-`history_interval`. A positive `target_step` enables mass scaling. Review added mass after a run.
+per material with `pmx.create.plastic(rows, rtcl=True, epscal=0.8)`, and reactions with `rigid_body` and `components`.
+History is recorded every solver cycle. For dedicated OpenRadioss steps set `step_factor` and `target_step` on the step. Zero target selects automatic stepping. A positive target enables mass scaling. Review added mass after a run.
 Export is optional. It writes both RAD files without running. Use `run_job` and poll `get_job` for
 the run folder. The .out file is a solver listing. OpenRadioss field results require external
 postprocessing.

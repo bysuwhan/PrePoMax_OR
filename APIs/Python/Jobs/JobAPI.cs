@@ -39,8 +39,6 @@ namespace APIs.Python
         public string components => Resolve().Radioss.Components;
         [PythonAPI("OpenRadioss. Rigid body history title.", Returns = "str")]
         public string history_name => Resolve().Radioss.HistoryName;
-        [PythonAPI("OpenRadioss. Positive time interval for history output.", Returns = "float")]
-        public double history_interval => Resolve().Radioss.HistoryInterval;
         [PythonAPI("OpenRadioss. Include element deletion time in field output.", Returns = "bool")]
         public bool deletion_time => Resolve().Radioss.DeletionTime;
         [PythonAPI("OpenRadioss run folder, or work directory before a run.", Returns = "str")]

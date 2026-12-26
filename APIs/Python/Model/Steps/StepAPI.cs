@@ -136,7 +136,9 @@ namespace APIs.Python.Model
                 ModelItemValueReader.AddArguments(names, "steady_state", "relative_error", "modal_damping");
             else if (step is DynamicStep)
                 ModelItemValueReader.AddArguments(names, "alpha", "solution_procedure", "relative_to_absolute",
-                                                  "damping", "output_mode", "output_intervals", "output_time_interval");
+                                                  "damping", "output_mode", "output_intervals", "output_time_interval", "open_radioss");
+            if (step is DynamicStep { OpenRadioss: true })
+                ModelItemValueReader.AddArguments(names, "target_step", "step_factor");
             else if (step is HeatTransferStep) ModelItemValueReader.AddArguments(names, "steady_state", "deltmx");
             // The step types that take the arguments of add_static derive from the static step
             if (step is StaticStep)

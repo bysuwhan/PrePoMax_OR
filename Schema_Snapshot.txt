@@ -2258,6 +2258,9 @@ F 3232.3 #3224 _damping
 F 3232.4 #3293 _outputMode
 F 3232.5 System.Double _outputTimeInterval
 F 3232.6 System.Int32 _outputIntervals
+F 3232.7 System.Boolean _openRadioss
+F 3232.8 System.Double _stepFactor
+F 3232.9 System.Double _targetStep
 T 3233 enum CaeModel.ContactFieldVariable
 E 3233.1 member CDIS
 E 3233.2 member CSTR

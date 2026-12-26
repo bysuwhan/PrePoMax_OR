@@ -158,16 +158,11 @@ namespace PrePoMax.Forms
             set { _job.Radioss.HistoryName = value; }
         }
 
-        [Category("OpenRadioss"), Id(12, 3)]
-        [OrderedDisplayName(11, 20, "History time interval")]
-        public double HistoryInterval
-        {
-            get { return _job.Radioss.HistoryInterval; }
-            set { _job.Radioss.HistoryInterval = value; }
-        }
+        [NonSerialized] private bool _stepControlsTime;
 
-        public void SetRadiossChoices(string[] bodies)
+        public void SetRadiossChoices(string[] bodies, bool stepControlsTime = false)
         {
+            _stepControlsTime = stepControlsTime;
             _dctd.PopulateProperty(nameof(RigidBody), bodies.Prepend("").ToArray());
             UpdateVisibility();
         }
@@ -175,13 +170,15 @@ namespace PrePoMax.Forms
         private void UpdateVisibility()
         {
             bool radioss = FEMSolver == FEMSolverEnum.OpenRadioss;
+            _dctd.GetProperty(nameof(TargetStep)).SetIsBrowsable(radioss && !_stepControlsTime);
+            _dctd.GetProperty(nameof(StepFactor)).SetIsBrowsable(radioss && !_stepControlsTime);
             _dctd.GetProperty(nameof(Argument)).SetIsBrowsable(!radioss);
             _dctd.GetProperty(nameof(CompatibilityMode)).SetIsBrowsable(!radioss);
             foreach (var property in new[]
             {
                 nameof(Threads), nameof(Idel),
-                nameof(TargetStep), nameof(StepFactor), nameof(DeletionTime),
-                nameof(RigidBody), nameof(Components), nameof(HistoryName), nameof(HistoryInterval)
+                nameof(DeletionTime),
+                nameof(RigidBody), nameof(Components), nameof(HistoryName)
             })
                 _dctd.GetProperty(property).SetIsBrowsable(radioss);
         }

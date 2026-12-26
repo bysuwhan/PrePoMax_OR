@@ -120,11 +120,11 @@ namespace APIs.Python
                               object idel, object target_step,
                               object step_factor, object rigid_body,
                               object components, object history_name,
-                              object history_interval, object deletion_time)
+                              object deletion_time)
         {
             if (failure_material == null && epscal == null && idel == null && target_step == null &&
                 step_factor == null && rigid_body == null && components == null && history_name == null &&
-                history_interval == null && deletion_time == null) return;
+                deletion_time == null) return;
             if (job.FEMSolver != FEMSolverEnum.OpenRadioss)
                 throw new PythonAPIException("OpenRadioss settings require fem_solver='OpenRadioss'.");
             var options = job.Radioss;
@@ -136,12 +136,11 @@ namespace APIs.Python
             if (rigid_body != null) options.RigidBody = PythonValueConverter.ToText(rigid_body, "rigid_body", false);
             if (components != null) options.Components = PythonValueConverter.ToText(components, "components", false);
             if (history_name != null) options.HistoryName = PythonValueConverter.ToText(history_name, "history_name", false);
-            if (history_interval != null) options.HistoryInterval = PythonValueConverter.ToFiniteDouble(history_interval, "history_interval");
             if (deletion_time != null) options.DeletionTime = PythonValueConverter.ToBool(deletion_time, "deletion_time");
             if (options.EpsCal <= 0 || options.Idel is < 0 or > 2 || options.TargetStep < 0 ||
-                options.StepFactor is <= 0 or > 1 || options.HistoryInterval <= 0)
+                options.StepFactor is <= 0 or > 1)
                 throw new PythonAPIException("Require epscal > 0, idel in 0..2, target_step >= 0, " +
-                                             "0 < step_factor <= 1 and history_interval > 0.");
+                                             "0 < step_factor <= 1.");
             var fields = options.Components.ToUpperInvariant().Split(',', StringSplitOptions.TrimEntries);
             if (fields.Distinct().Count() != fields.Length ||
                 fields.Any(f => f is not ("FX" or "FY" or "FZ" or "MX" or "MY" or "MZ")))

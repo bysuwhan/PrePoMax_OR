@@ -1237,6 +1237,7 @@ namespace PrePoMax
             if (document.Jobs != null)
             {
                 _jobs = document.Jobs;
+                MigrateRadiossTimeControl();
                 MigrateRadiossFailure();
                 ResetUnfinishedJobStatuses();
             }
@@ -24270,6 +24271,9 @@ namespace PrePoMax
             string inputFileName = GetCalculiXInpFileName(jobName);
             bool useBackgroundWorker = asynchronous;
             AnalysisJob job = _jobs[jobName];
+            if (job.FEMSolver != FEMSolverEnum.OpenRadioss &&
+                _model.StepCollection.StepsList.Any(s => s.Active && s is DynamicStep { OpenRadioss: true }))
+                throw new CaeException(UiText.Get("Select OpenRadioss in Edit Analysis for the active OpenRadioss step."));
             string workDirectory = Path.GetDirectoryName(inputFileName);
             if (workDirectory == null || !Directory.Exists(workDirectory))
                 throw new CaeException("The work directory '" + workDirectory + "' of the analysis does not exist.");
@@ -24606,8 +24610,11 @@ namespace PrePoMax
             if (job.FEMSolver == FEMSolverEnum.Calculix) ExportToCalculix(inputFileName);
             else if (job.FEMSolver == FEMSolverEnum.Abaqus) ExportToAbaqus(inputFileName);
             else if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
-                RadiossFileWriter.Write(job.PrepareRadiossRun(_model.StepCollection.StepsList
-                    .OfType<DynamicStep>().FirstOrDefault(s => s.Active)?.TimePeriod ?? 0), _model, job.Radioss);
+            {
+                var step = _model.StepCollection.StepsList.OfType<DynamicStep>().FirstOrDefault(s => s.Active);
+                string prefix = job.PrepareRadiossRun(step?.TimePeriod ?? 0, step?.HasStepTimeControl == true ? step.TargetStep : null);
+                RadiossFileWriter.Write(prefix, _model, job.Radioss);
+            }
             else if (job.FEMSolver == FEMSolverEnum.FEMaster) ExportToCalculix(inputFileName, null, false);
             else throw new NotSupportedException();
             //
@@ -24813,6 +24820,23 @@ namespace PrePoMax
                 if (entry.Value.JobStatus == JobStatus.Running) KillJob(entry.Key);
             }
         }
+        private void MigrateRadiossTimeControl()
+        {
+            if (_model == null) return;
+            var settings = _jobs.Values.Where(j => j.FEMSolver == FEMSolverEnum.OpenRadioss)
+                .Select(j => (j.Radioss.TargetStep, j.Radioss.StepFactor)).Distinct().ToArray();
+            // Keep conflicting legacy job settings separate until the user edits the step controls.
+            if (settings.Length != 1) return;
+            var (target, factor) = settings[0];
+            if (!double.IsFinite(target) || target < 0 || !(factor > 0 && factor <= 1)) return;
+            foreach (var step in _model.StepCollection.StepsList.OfType<DynamicStep>())
+            {
+                if (!step.OpenRadioss || step.HasStepTimeControl) continue;
+                step.StepFactor = target > 0 ? factor : 0.9;
+                step.TargetStep = target;
+            }
+        }
+
         private void MigrateRadiossFailure()
         {
             // Different legacy jobs can prescribe different failures for the same model.

@@ -119,6 +119,8 @@ namespace PrePoMax.Forms
             {
                 Job = new AnalysisJob(GetJobName(), _controller.Settings.Solver.CalculixExe, GetJobName(),
                                       _controller.Settings.GetWorkDirectory());
+                if (_controller.GetAllSteps().Where(s => s.Active).ToArray() is [CaeModel.DynamicStep { OpenRadioss: true }])
+                    Job.FEMSolver = FEMSolverEnum.OpenRadioss;
             }
             else
             {
@@ -136,7 +138,8 @@ namespace PrePoMax.Forms
                                                            _controller.Settings.GetWorkDirectory(),
                                                            _controller.Settings.GetWorkDirectory()});
             _viewJob.SetRadiossChoices(
-                _controller.Model.Constraints.Values.OfType<CaeModel.RigidBody>().Where(r => r.Active).Select(r => r.Name).ToArray());
+                _controller.Model.Constraints.Values.OfType<CaeModel.RigidBody>().Where(r => r.Active).Select(r => r.Name).ToArray(),
+                _controller.GetAllSteps().Any(s => s.Active && s is CaeModel.DynamicStep { HasStepTimeControl: true }));
             //
             propertyGrid.SelectedObject = _viewJob;
             //

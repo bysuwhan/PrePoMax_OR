@@ -14,7 +14,8 @@ namespace CaeGlobals
         public const int DefaultIntervals = 121;
         // Compatibility with jobs saved before output scheduling moved to DynamicStep.
         [PmxKey(5)] public int Frames = DefaultIntervals;
-        [PmxKey(6)] public double HistoryInterval = 0.0001;
+        // Retain the storage slot for older PMXOR files. The writer ignores this value.
+        [PmxKey(6)] internal double HistoryInterval = 0.0001;
         [PmxKey(7)] public string RigidBody = "";
         [PmxKey(8)] public string Components = "FX,FY,MZ";
         [PmxKey(9)] public string HistoryName = "Reaction";

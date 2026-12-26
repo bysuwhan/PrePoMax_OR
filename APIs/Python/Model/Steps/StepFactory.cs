@@ -316,6 +316,14 @@ namespace APIs.Python.Model
             else if (intervals != null) step.OutputMode = StepOutputMode.EqualIntervals;
         }
 
+        public static void ApplyTimeControl(DynamicStep step, object target, object factor)
+        {
+            if (target == null && factor == null) return;
+            if (!step.OpenRadioss) throw new PythonAPIException("Time step controls require an OpenRadioss step.");
+            if (target != null) step.TargetStep = PythonValueConverter.ToFiniteDouble(target, "target_step");
+            if (factor != null) step.StepFactor = PythonValueConverter.ToFiniteDouble(factor, "step_factor");
+        }
+
         public static void ApplyDynamicValues(DynamicStep step, object alpha, object solutionProcedure,
                                               object relativeToAbsolute, object damping)
         {

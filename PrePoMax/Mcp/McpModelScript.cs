@@ -82,7 +82,10 @@ namespace PrePoMax.Mcp
             "        step = pmx.model.steps[step_name]\n" +
             "        entry = {'name': step_name, 'type': value(step, 'item_type', step_name + '.item_type')}\n" +
             "        if entry['type'] == 'dynamic':\n" +
-            "            for key in ('output_mode', 'output_time_interval', 'output_intervals'):\n" +
+            "            keys = ['open_radioss', 'output_mode', 'output_time_interval', 'output_intervals']\n" +
+            "            if step.get_value('open_radioss'):\n" +
+            "                keys.extend(['target_step', 'step_factor'])\n" +
+            "            for key in keys:\n" +
             "                try:\n" +
             "                    entry[key] = step.get_value(key)\n" +
             "                except Exception as reason:\n" +
@@ -127,7 +130,7 @@ namespace PrePoMax.Mcp
             "            entry[key] = value(job, key, job_name + '.' + key)\n" +
             "        if entry['fem_solver'] == 'OpenRadioss':\n" +
             "            for key in ('failure_material', 'epscal', 'idel', 'target_step', 'step_factor',\n" +
-            "                        'rigid_body', 'components', 'history_name', 'history_interval',\n" +
+            "                        'rigid_body', 'components', 'history_name',\n" +
             "                        'deletion_time', 'radioss_directory'):\n" +
             "                entry[key] = value(job, key, job_name + '.' + key)\n" +
             "            if not entry['failure_material']:\n" +

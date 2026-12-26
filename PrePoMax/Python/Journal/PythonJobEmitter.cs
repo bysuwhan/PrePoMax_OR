@@ -75,7 +75,6 @@ namespace PrePoMax.Python.Journal
             arguments.Add("rigid_body=" + PythonValueFormatter.Format(options.RigidBody));
             arguments.Add("components=" + PythonValueFormatter.Format(options.Components));
             arguments.Add("history_name=" + PythonValueFormatter.Format(options.HistoryName));
-            arguments.Add("history_interval=" + PythonValueFormatter.Format(options.HistoryInterval));
             arguments.Add("deletion_time=" + PythonValueFormatter.Format(options.DeletionTime));
         }
 
