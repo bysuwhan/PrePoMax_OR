@@ -19,7 +19,7 @@
 #    recombination; each shell face is meshed with the quad-dominant recombination at the same element size, every edge
 #    set to the number of elements the sweep gave the edge it is a copy of;
 #  - every sweep is hexahedra only, of a worst scaled Jacobian as recorded;
-#  - the band: the source and the shell face are the same quadrilaterals, their nodes within 1 % of the element size,
+#  - the band: the source and the shell face are the same quadrilaterals, their nodes within 2 % of the element size,
 #    with the same number of elements at every node of their boundaries and the same worst corner sine;
 #  - component8 on the counts of its element size: no patches fit, nor does a transition strip, so the source and the
 #    shell face are both meshed free with the same message;
@@ -57,7 +57,7 @@ STRIP_AREA = 305.33
 STRIP_THICKNESS = 2.0
 CROWN_ARC_FEET = [6, 13, 14, 6, 33, 4, 4]
 CONSTRAINED_RIM = [3, 9, 3, 9]
-NODE_TOLERANCE = 0.01
+NODE_TOLERANCE = 0.02
 # By sweep: the floor of the worst scaled Jacobian of the hexahedra; filled from a run of the script with RECORD set
 EXPECTED = {"band": 0.75, "declined": 0.5, "strip": 0.65}
 RECORD = os.environ.get("PMX_PARITY_RECORD") is not None

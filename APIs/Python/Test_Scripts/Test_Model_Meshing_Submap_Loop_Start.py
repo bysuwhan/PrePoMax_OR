@@ -22,7 +22,9 @@
 #    the elements turned one way round whatever the way the loop is listed, before which the variants listed forward
 #    got a worst scaled Jacobian of 0.8020 and those listed backward 0.8058): the five variants of a shape give the same
 #    numbers of quads and triangles, the same inner nodes without four quads, the same worst scaled Jacobian, measured
-#    in space against the normals of the mesh, within 1E-6, and the same messages. Before this check the detection
+#    in space against the normals of the mesh, within 1E-6, and the same messages. The half disc is meshed
+#    free under QuadDominant where its lens grid is uneven and the free mesh much better; gmsh's free mesh depends on
+#    where the loop starts, so there only its number of quads within 30 % and a worst corner above 0.6 are asked for. Before this check the detection
 #    of the half disc differed between its variants, the L with the inner fillet and the half disc (a lens grid) were
 #    meshed with other worst corners and the chamfered rectangle at size 3.5 with 144 or 153 quads: the start of the
 #    loop moved the lattice the proportional counts of the detection were snapped to, decided between tied
@@ -53,6 +55,7 @@ NUMBER_OF_VARIANTS = 5
 SUBMAPPED = [shape for shape in SHAPES if shape != "half disc one fillet"]
 LENSES = {"half disc one fillet": 1, "rounded rectangle": 0, "tombstone": 2}
 TOLERANCE = 1E-6
+MORE_EVEN = "the lines and the sizes of its free mesh are more even"
 
 
 def check(condition, message):
@@ -248,10 +251,16 @@ def check_meshes(parts):
                                  round(worst, 4), len(messages)))
                     case = "the " + shape + " at size " + str(size) + " with " + recombine + " and the boundary " + \
                            "layer " + str(layer or "of a new item")
+                    free = shape not in SUBMAPPED and recombine == "QuadDominant"
+                    check(free or not any(MORE_EVEN in message for result in results for message in result[4]),
+                          case + " lost its grid")
                     for v in range(1, NUMBER_OF_VARIANTS):
                         other = results[v]
-                        same = other[0] == quads and other[1] == triangles and other[2] == irregular and \
-                               abs(other[3] - worst) <= TOLERANCE and other[4] == messages
+                        if free:
+                            same = abs(other[0] - quads) <= 0.3 * quads and other[1] == triangles and other[3] > 0.6
+                        else:
+                            same = other[0] == quads and other[1] == triangles and other[2] == irregular and \
+                                   abs(other[3] - worst) <= TOLERANCE and other[4] == messages
                         check(same, "variant " + str(v) + " of " + case + " is meshed as " + str(other[:4]) + " " +
                               str(other[4]) + ", variant 0 as " + str(results[0][:4]) + " " + str(messages))
                     check(worst > 0, case + " folds")
