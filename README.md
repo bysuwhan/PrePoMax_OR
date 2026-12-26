@@ -46,13 +46,16 @@ Start the compilation and execution of the project by pressing the Start button.
 ## Build from the command line
 The projects are SDK style projects targeting .NET 10 (`net10.0-windows`), with their NuGet packages as `PackageReference`
 items. Visual Studio restores the packages by itself; on the command line `-restore` does it, once after a clone or a
-package change and harmlessly on every build. Use the MSBuild of Visual Studio, not `dotnet build`:
+package change and harmlessly on every build. The MSBuild of Visual Studio and `dotnet build` give the same output
+(`dotnet build` restores by itself). Both build vtkNative with the C++ and CMake tools of Visual Studio, which must be
+installed:
 
 ```
+dotnet build PrePoMax.sln -c Debug -p:Platform=x64
 "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe" PrePoMax.sln -restore -p:Configuration=Debug -p:Platform=x64 -m
 ```
 
-Use `-p:Configuration=Release` for a release build. The output is `PrePoMax\bin\x64\<Configuration>`:
+Use `-p:Configuration=Release` (`-c Release` with `dotnet build`) for a release build. The output is `PrePoMax\bin\x64\<Configuration>`:
 `PrePoMax.exe` and `PrePoMax.com` beside `Help`, `Meshers` and `lib`, every assembly in `lib`. `PrePoMax.exe` and
 `PrePoMax.com` are small hosts that start `lib\PrePoMax.dll`, the first as a window application and the second as a
 console application for command line runs, which keeps the shell waiting and returns the exit code; they need the .NET 10 Windows Desktop runtime (x64) installed.
@@ -71,6 +74,17 @@ be copied by hand for meshing to work. The 3MF library `lib3mf.dll` is vendored 
 The rest of the base folder (Models, Solver, Python, Tools, Help) still has to be taken from the
 latest released version of PrePoMax's base folder. Then set the working folder and the solver
 (CalculiX) executable file name in Settings -> Calculix.
+
+## Tests
+The C# unit tests are in [PrePoMax.Tests/](PrePoMax.Tests/) (xUnit). They need no solver and no base folder:
+
+```
+dotnet test PrePoMax.Tests\PrePoMax.Tests.csproj -c Debug -p:Platform=x64
+```
+
+GitHub Actions builds the solution in Debug and runs these tests on every push and pull request
+([.github/workflows/build.yml](.github/workflows/build.yml)). The scripts in `APIs/Python/Test_Scripts`, which run
+PrePoMax itself, are not part of it.
 
 # License
 
@@ -157,7 +171,7 @@ port, and the pipe the same server also keeps for a client that speaks its proto
 
 # Structure
 
-The PrePoMax is a solution which consists of 15 projects:
+The PrePoMax is a solution which consists of 17 projects:
 *  APIs: classes for interfacing with PrePoMax from other programs (Python, ...)
 *  CadKernel: C# wrapper of the C API of the geometry kernel, cadNative.dll, which PrePoMax loads to ask
    the CAD geometry of a part questions and to read the package of the kernel's worker process
@@ -169,7 +183,10 @@ The PrePoMax is a solution which consists of 15 projects:
 *  GmshCaller: a stand alone executable used for running the Gmsh routines
 *  GmshCommon: C# wrapper of the C API of the Gmsh mesher, after the C++/CLI wrapper of
    https://github.com/tsvilans/gmsh_common
+*  PmxTool: a stand alone executable that prints .pmx, .pmh and settings files and checks the numbers of the stored types
 *  PrePoMax: classes for user interface
+*  PrePoMax.LegacyImport: classes for reading the files of older versions
+*  PrePoMax.Tests: C# unit tests
 *  STL: classes for stl geometry import
 *  ThreeMF: classes for 3MF geometry export
 *  UserControls: classes for more complex user controls, as model tree view...
