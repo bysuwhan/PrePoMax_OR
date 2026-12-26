@@ -546,7 +546,7 @@ namespace UserControls
             // 
             // tsmiShowOnly
             // 
-            this.tsmiShowOnly.Image = global::UserControls.Properties.Resources.Show;
+            this.tsmiShowOnly.Image = global::UserControls.Properties.Resources.ShowOnly;
             this.tsmiShowOnly.Name = "tsmiShowOnly";
             this.tsmiShowOnly.Size = new System.Drawing.Size(208, 22);
             this.tsmiShowOnly.Text = "Show Only";

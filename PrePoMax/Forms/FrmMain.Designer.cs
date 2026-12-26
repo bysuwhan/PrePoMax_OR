@@ -2418,7 +2418,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyGeometryParts
             // 
-            this.tsmiShowOnlyGeometryParts.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyGeometryParts.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyGeometryParts.Name = "tsmiShowOnlyGeometryParts";
             this.tsmiShowOnlyGeometryParts.Size = new System.Drawing.Size(211, 22);
             this.tsmiShowOnlyGeometryParts.Text = "Show Only";
@@ -3008,7 +3008,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyModelParts
             // 
-            this.tsmiShowOnlyModelParts.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyModelParts.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyModelParts.Name = "tsmiShowOnlyModelParts";
             this.tsmiShowOnlyModelParts.Size = new System.Drawing.Size(163, 22);
             this.tsmiShowOnlyModelParts.Text = "Show Only";
@@ -3273,7 +3273,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyModelReferencePoint
             // 
-            this.tsmiShowOnlyModelReferencePoint.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyModelReferencePoint.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyModelReferencePoint.Name = "tsmiShowOnlyModelReferencePoint";
             this.tsmiShowOnlyModelReferencePoint.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyModelReferencePoint.Text = "Show Only";
@@ -3353,7 +3353,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyModelCoordinateSystem
             // 
-            this.tsmiShowOnlyModelCoordinateSystem.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyModelCoordinateSystem.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyModelCoordinateSystem.Name = "tsmiShowOnlyModelCoordinateSystem";
             this.tsmiShowOnlyModelCoordinateSystem.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyModelCoordinateSystem.Text = "Show Only";
@@ -4613,7 +4613,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyResultParts
             // 
-            this.tsmiShowOnlyResultParts.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyResultParts.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyResultParts.Name = "tsmiShowOnlyResultParts";
             this.tsmiShowOnlyResultParts.Size = new System.Drawing.Size(208, 22);
             this.tsmiShowOnlyResultParts.Text = "Show Only";
@@ -4750,7 +4750,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyResultReferencePoint
             // 
-            this.tsmiShowOnlyResultReferencePoint.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyResultReferencePoint.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyResultReferencePoint.Name = "tsmiShowOnlyResultReferencePoint";
             this.tsmiShowOnlyResultReferencePoint.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyResultReferencePoint.Text = "Show Only";
@@ -4828,6 +4828,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyResultCoordinateSystem
             // 
+            this.tsmiShowOnlyResultCoordinateSystem.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyResultCoordinateSystem.Name = "tsmiShowOnlyResultCoordinateSystem";
             this.tsmiShowOnlyResultCoordinateSystem.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyResultCoordinateSystem.Text = "Show Only";
