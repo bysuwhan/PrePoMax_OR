@@ -39,6 +39,7 @@ namespace UserControls
         private readonly HorizontalLine _zeroLineY2;
         private string _fontFamily;
         private float _fontSize;
+        private int _dpi;
         private bool _zooming;
         private bool _panning;
         private Point _mouseDownLocation;
@@ -74,7 +75,7 @@ namespace UserControls
         public ContextMenuStrip PlotMenu { get { return cmsPlot; } }
         internal float FigureWidth { get { return ClientSize.Width; } }
         private PlotAxis[] AllAxes { get { return new PlotAxis[] { _xAxis, _yAxis, _y2Axis }; } }
-        private float DpiScale { get { return DeviceDpi / 96F; } }
+        private float DpiScale { get { return _dpi / 96F; } }
 
 
         // Events                                                                                                                   
@@ -103,6 +104,7 @@ namespace UserControls
             _zeroLineY2.Axes.YAxis = Plot.Axes.Right;
             _fontFamily = "Arial";
             _fontSize = 12;
+            _dpi = DeviceDpi;
             //
             Plot.Add.Plottable(_plotLegend);
             Plot.Axes.AddPanel(_plotLegend);
@@ -277,15 +279,18 @@ namespace UserControls
         {
             base.OnHandleCreated(e);
             // The constructor of the base class already creates the handle
-            if (_plotLegend == null) return;
-            //
-            UpdateFonts();
-            UpdateCurveStyles();
+            if (_plotLegend != null) UpdateDpi(DeviceDpi);
         }
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
             base.OnDpiChangedAfterParent(e);
             //
+            UpdateDpi(DeviceDpi);
+        }
+        // Also called for a plot view outside of the control tree, which does not learn of a change
+        public void UpdateDpi(int dpi)
+        {
+            _dpi = dpi;
             UpdateFonts();
             UpdateCurveStyles();
             Refresh();

@@ -134,8 +134,8 @@ namespace UserControls
             double step = 0;
             if (dataMin > dataMax)
             {
-                dataMin = IsLogarithmic ? 1 : 0;
-                dataMax = IsLogarithmic ? 10 : 1;
+                dataMin = FixedMin ?? (IsLogarithmic ? 1 : 0);
+                dataMax = IsLogarithmic ? 10 * dataMin : dataMin + 1;
             }
             bool minAuto = MinAuto && !FixedMin.HasValue;
             if (MinAuto && FixedMin.HasValue) min = FixedMin.Value;
@@ -171,8 +171,8 @@ namespace UserControls
                     min -= extension;
                     max += extension;
                 }
-                else if (MaxAuto) max = min + extension;
-                else min = max - extension;
+                else if (MaxAuto) max = min + Math.Max(1, extension);
+                else min = max - Math.Max(1, extension);
             }
             if (minAuto && min > 0 && min / (max - min) < _zeroLever) min = 0;
             if (MaxAuto && max < 0 && Math.Abs(max / (max - min)) < _zeroLever) max = 0;
@@ -232,7 +232,7 @@ namespace UserControls
         private double GetLogarithmicStep(double range)
         {
             if (range >= LogarithmicStep) return LogarithmicStep;
-            else if (range >= 2) return 1;
+            else if (range >= 1 - 1E-9) return 1;
             else return GetStep(range, _targetMajorStepCount);
         }
         public void Regenerate(CoordinateRange range, Edge edge, PixelLength size, Paint paint, LabelStyle labelStyle)
