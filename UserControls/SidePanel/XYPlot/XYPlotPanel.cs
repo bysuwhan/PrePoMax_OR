@@ -25,6 +25,8 @@ namespace UserControls
         private int _columnCount;
         private bool _sharedXValues;
         private bool _splitterDistanceInitialized;
+        private bool _splitterMovedByUser;
+        private float _dataHeight;
         private int _maxCurveCount;
         private List<XYPlot> _plots;
         private XYPlot _selectedPlot;
@@ -92,6 +94,7 @@ namespace UserControls
             InitializeToolTips();
             //
             splitContainer.SizeChanged += splitContainer_SizeChanged;
+            splitContainer.SplitterMoving += splitContainer_SplitterMoving;
             splitContainer.SplitterMoved += splitContainer_SplitterMoved;
             dgvData.ColumnHeaderMouseClick += dgvData_ColumnHeaderMouseClick;
             dgvData.ColumnHeaderMouseDoubleClick += dgvData_ColumnHeaderMouseDoubleClick;
@@ -204,9 +207,19 @@ namespace UserControls
         private void splitContainer_SizeChanged(object sender, EventArgs e)
         {
             InitializeSplitterDistance();
+            ApplyDataHeight();
+        }
+        private void splitContainer_SplitterMoving(object sender, SplitterCancelEventArgs e)
+        {
+            _splitterMovedByUser = true;
         }
         private void splitContainer_SplitterMoved(object sender, SplitterEventArgs e)
         {
+            if (_splitterMovedByUser)
+            {
+                _splitterMovedByUser = false;
+                StoreDataHeight();
+            }
             OnStateChanged();
         }
         private void dgvData_ColumnHeaderMouseClick(object sender, DataGridViewCellMouseEventArgs e)
@@ -240,7 +253,7 @@ namespace UserControls
         }
         private void InitializeSplitterDistance()
         {
-            if (_splitterDistanceInitialized || !Visible || !IsHandleCreated) return;
+            if (_splitterDistanceInitialized || !Visible || !IsHandleCreated || Dock != DockStyle.Fill) return;
             //
             int distance = splitContainer.Height / 2;
             if (distance < splitContainer.Panel1MinSize ||
@@ -248,6 +261,37 @@ namespace UserControls
             //
             splitContainer.SplitterDistance = distance;
             _splitterDistanceInitialized = true;
+            StoreDataHeight();
+        }
+        // The height of the data is kept in the units of 100 % scale, since the split container loses it when the panel
+        // is scaled to another display
+        private void StoreDataHeight()
+        {
+            _dataHeight = splitContainer.Panel2.Height * 96F / DeviceDpi;
+        }
+        private void ApplyDataHeight()
+        {
+            if (!_splitterDistanceInitialized || _dataHeight <= 0 || !Visible || !IsHandleCreated) return;
+            //
+            int dataHeight = (int)Math.Round(_dataHeight * DeviceDpi / 96F);
+            int distance = splitContainer.Height - splitContainer.SplitterWidth - dataHeight;
+            int maximum = splitContainer.Height - splitContainer.Panel2MinSize - splitContainer.SplitterWidth;
+            if (maximum < splitContainer.Panel1MinSize) return;
+            //
+            distance = Math.Max(splitContainer.Panel1MinSize, Math.Min(maximum, distance));
+            if (splitContainer.SplitterDistance != distance) splitContainer.SplitterDistance = distance;
+        }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            BeginInvoke(new Action(ApplyDataHeight));
+        }
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            //
+            if (IsHandleCreated) BeginInvoke(new Action(ApplyDataHeight));
         }
         public XYPlot AddPlot()
         {
@@ -422,6 +466,7 @@ namespace UserControls
             distance = Math.Max(splitContainer.Panel1MinSize, Math.Min(maximum, distance));
             splitContainer.SplitterDistance = distance;
             _splitterDistanceInitialized = true;
+            StoreDataHeight();
         }
         private void OnStateChanged()
         {

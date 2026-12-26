@@ -184,6 +184,13 @@ namespace UserControls
             }
             return true;
         }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            UpdateFonts();
+            UpdateCurveStyles();
+        }
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
             base.OnDpiChangedAfterParent(e);

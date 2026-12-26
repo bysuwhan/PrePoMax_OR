@@ -1703,6 +1703,9 @@ namespace PrePoMax
             {
                 if (item is ToolStripDropDownItem dropDownItem && dropDownItem.HasDropDownItems)
                 {
+                    // A drop down that gets its handle on a display of another scale is scaled once more and is not scaled
+                    // back later, so it gets it here, where it is not yet placed on that display
+                    IntPtr handle = dropDownItem.DropDown.Handle;
                     dropDownItem.DropDown.Font = font;
                     SetDropDownFonts(dropDownItem.DropDownItems, font);
                 }
@@ -11730,7 +11733,7 @@ namespace PrePoMax
         #region Help menu  #########################################################################################################
         private void tsmiHomePage_Click(object sender, EventArgs e)
         {
-            System.Diagnostics.Process.Start(Globals.HomePage);
+            Tools.OpenLink(Globals.HomePage);
         }
         private void tsmiAbout_Click(object sender, EventArgs e)
         {

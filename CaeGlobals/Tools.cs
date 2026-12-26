@@ -115,6 +115,10 @@ namespace CaeGlobals
         //
         // The folder of the executable, as Application.StartupPath gives it on .NET Framework. On .NET it is the folder of the
         // main assembly, which is lib, with a trailing separator
+        public static void OpenLink(string link)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true });
+        }
         public static string GetStartupPath()
         {
             return Path.GetDirectoryName(Environment.ProcessPath);
