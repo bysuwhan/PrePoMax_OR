@@ -8,7 +8,8 @@
        crossgen2 is the pack of the runtime the SDK carries, downloaded by a PackageDownload of a Release build, and
        compiles against that runtime; without either the IL is left as it is. Debug stays IL, so that the edit-build
        loop does not wait for it.
-       Left out: msvcm90, a mixed-mode C++/CLI assembly crossgen2 cannot compile, and System.Management, whose assembly in
+       Left out: msvcm90, a mixed-mode C++/CLI assembly crossgen2 cannot compile, SkiaSharp.Views.WindowsForms and OpenTK,
+       which are .NET Framework assemblies, and System.Management, whose assembly in
        lib is the stub for other systems - the runtime loads the one of lib\runtimes\win. -->
   <PropertyGroup>
     <PrePoMaxReadyToRun Condition="'$(PrePoMaxReadyToRun)' == '' and '$(Configuration)' == 'Release'">true</PrePoMaxReadyToRun>
@@ -16,7 +17,7 @@
     <PrePoMaxReadyToRunCoreFolder>$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))shared\Microsoft.NETCore.App\$(BundledNETCoreAppPackageVersion)</PrePoMaxReadyToRunCoreFolder>
     <PrePoMaxReadyToRunDesktopFolder>$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))shared\Microsoft.WindowsDesktop.App\$(BundledNETCoreAppPackageVersion)</PrePoMaxReadyToRunDesktopFolder>
     <_PrePoMaxReadyToRunAvailable Condition="Exists('$(PrePoMaxReadyToRunTool)') and Exists('$(PrePoMaxReadyToRunCoreFolder)') and Exists('$(PrePoMaxReadyToRunDesktopFolder)')">true</_PrePoMaxReadyToRunAvailable>
-    <PrePoMaxReadyToRunNames>$(AssemblyName);APIs;CaeGlobals;CaeJob;CaeMesh;CaeModel;CaeResults;GmshCommon;PrePoMax.LegacyImport;ThreeMF;UserControls;vtkControl;UnitsNet;FastColoredTextBox;ZedGraph;CommandLine;NCalc;NCalc.Core;NCalc.Domain;NCalc.Parser;Microsoft.Extensions.Logging.Abstractions;Microsoft.Extensions.DependencyInjection.Abstractions;Python.Runtime;MessagePack;MessagePack.Annotations;ZstdSharp;QuantumConcepts.Formats.StereoLithography;Microsoft.NET.StringTools</PrePoMaxReadyToRunNames>
+    <PrePoMaxReadyToRunNames>$(AssemblyName);APIs;CaeGlobals;CaeJob;CaeMesh;CaeModel;CaeResults;GmshCommon;PrePoMax.LegacyImport;ThreeMF;UserControls;vtkControl;UnitsNet;FastColoredTextBox;ScottPlot;ScottPlot.WinForms;SkiaSharp;SkiaSharp.HarfBuzz;SkiaSharp.Views.Desktop.Common;HarfBuzzSharp;CommandLine;NCalc;NCalc.Core;NCalc.Domain;NCalc.Parser;Microsoft.Extensions.Logging.Abstractions;Microsoft.Extensions.DependencyInjection.Abstractions;Python.Runtime;MessagePack;MessagePack.Annotations;ZstdSharp;QuantumConcepts.Formats.StereoLithography;Microsoft.NET.StringTools</PrePoMaxReadyToRunNames>
   </PropertyGroup>
 
   <!-- Selected before the incremental clean, so that the images and their stamps are files of the build that Clean deletes -->
