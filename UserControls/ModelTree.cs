@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Linq;
 using System.Reflection;
@@ -495,13 +494,6 @@ namespace UserControls
                 {
                     Rectangle bounds = new Rectangle(Point.Empty, image.Size);
                     graphics.DrawImage(image, bounds, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
-                    // Clear a gap around the slash so the tree background shows through, including on selected rows.
-                    graphics.ScaleTransform(image.Width / 16F, image.Height / 16F);
-                    graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                    graphics.CompositingMode = CompositingMode.SourceCopy;
-                    using (Pen gap = new Pen(Color.Transparent, 3.8F)) graphics.DrawLine(gap, 1, 15, 15, 1);
-                    graphics.CompositingMode = CompositingMode.SourceOver;
-                    using (Pen slash = new Pen(Color.FromArgb(137, 144, 153), 1.6F)) graphics.DrawLine(slash, 1, 15, 15, 1);
                 }
                 SvgIcons.AddToImageList(ilIcons, HiddenImagePrefix + key, faded);
             }
