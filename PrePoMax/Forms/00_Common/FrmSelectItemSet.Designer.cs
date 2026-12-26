@@ -98,7 +98,7 @@ namespace PrePoMax
             this.gbFEMesh.Controls.Add(this.rbPart);
             this.gbFEMesh.Controls.Add(this.rbElement);
             this.gbFEMesh.Controls.Add(this.rbNode);
-            this.gbFEMesh.Location = new System.Drawing.Point(191, 12);
+            this.gbFEMesh.Location = new System.Drawing.Point(199, 12);
             this.gbFEMesh.Name = "gbFEMesh";
             this.gbFEMesh.Size = new System.Drawing.Size(161, 271);
             this.gbFEMesh.TabIndex = 8;
@@ -243,7 +243,7 @@ namespace PrePoMax
             this.rbGeometry.Checked = true;
             this.rbGeometry.Location = new System.Drawing.Point(6, 18);
             this.rbGeometry.Name = "rbGeometry";
-            this.rbGeometry.Size = new System.Drawing.Size(172, 19);
+            this.rbGeometry.Size = new System.Drawing.Size(180, 19);
             this.rbGeometry.TabIndex = 13;
             this.rbGeometry.TabStop = true;
             this.rbGeometry.Text = "Surfaces, edges and vertices";
@@ -252,7 +252,7 @@ namespace PrePoMax
             // 
             // btnClearSelection
             // 
-            this.btnClearSelection.Location = new System.Drawing.Point(121, 223);
+            this.btnClearSelection.Location = new System.Drawing.Point(129, 223);
             this.btnClearSelection.Name = "btnClearSelection";
             this.btnClearSelection.Size = new System.Drawing.Size(60, 23);
             this.btnClearSelection.TabIndex = 9;
@@ -263,7 +263,7 @@ namespace PrePoMax
             // btnInvertSelection
             // 
             this.btnInvertSelection.Enabled = false;
-            this.btnInvertSelection.Location = new System.Drawing.Point(358, 57);
+            this.btnInvertSelection.Location = new System.Drawing.Point(366, 57);
             this.btnInvertSelection.Name = "btnInvertSelection";
             this.btnInvertSelection.Size = new System.Drawing.Size(60, 23);
             this.btnInvertSelection.TabIndex = 10;
@@ -274,7 +274,7 @@ namespace PrePoMax
             // btnSelectAll
             // 
             this.btnSelectAll.Enabled = false;
-            this.btnSelectAll.Location = new System.Drawing.Point(358, 28);
+            this.btnSelectAll.Location = new System.Drawing.Point(366, 28);
             this.btnSelectAll.Name = "btnSelectAll";
             this.btnSelectAll.Size = new System.Drawing.Size(60, 23);
             this.btnSelectAll.TabIndex = 11;
@@ -293,7 +293,7 @@ namespace PrePoMax
             this.gbGeometry.Controls.Add(this.rbGeometry);
             this.gbGeometry.Location = new System.Drawing.Point(6, 12);
             this.gbGeometry.Name = "gbGeometry";
-            this.gbGeometry.Size = new System.Drawing.Size(179, 175);
+            this.gbGeometry.Size = new System.Drawing.Size(187, 175);
             this.gbGeometry.TabIndex = 13;
             this.gbGeometry.TabStop = false;
             this.gbGeometry.Text = "Geometry based selection";
@@ -304,7 +304,7 @@ namespace PrePoMax
             this.panel1.Controls.Add(this.rbSelectionByLocation);
             this.panel1.Location = new System.Drawing.Point(1, 120);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(177, 53);
+            this.panel1.Size = new System.Drawing.Size(185, 53);
             this.panel1.TabIndex = 16;
             // 
             // rbSelectionByID
@@ -345,7 +345,7 @@ namespace PrePoMax
             // tbGeometrySurfaceAngle
             // 
             this.tbGeometrySurfaceAngle.Enabled = false;
-            this.tbGeometrySurfaceAngle.Location = new System.Drawing.Point(115, 91);
+            this.tbGeometrySurfaceAngle.Location = new System.Drawing.Point(123, 91);
             this.tbGeometrySurfaceAngle.Name = "tbGeometrySurfaceAngle";
             this.tbGeometrySurfaceAngle.Size = new System.Drawing.Size(58, 23);
             this.tbGeometrySurfaceAngle.TabIndex = 17;
@@ -368,7 +368,7 @@ namespace PrePoMax
             // tbGeometryEdgeAngle
             // 
             this.tbGeometryEdgeAngle.Enabled = false;
-            this.tbGeometryEdgeAngle.Location = new System.Drawing.Point(115, 66);
+            this.tbGeometryEdgeAngle.Location = new System.Drawing.Point(123, 66);
             this.tbGeometryEdgeAngle.Name = "tbGeometryEdgeAngle";
             this.tbGeometryEdgeAngle.Size = new System.Drawing.Size(58, 23);
             this.tbGeometryEdgeAngle.TabIndex = 15;
@@ -390,7 +390,7 @@ namespace PrePoMax
             // 
             // btnUndoSelection
             // 
-            this.btnUndoSelection.Location = new System.Drawing.Point(121, 194);
+            this.btnUndoSelection.Location = new System.Drawing.Point(129, 194);
             this.btnUndoSelection.Name = "btnUndoSelection";
             this.btnUndoSelection.Size = new System.Drawing.Size(60, 23);
             this.btnUndoSelection.TabIndex = 12;
@@ -400,7 +400,7 @@ namespace PrePoMax
             // 
             // btnMoreLess
             // 
-            this.btnMoreLess.Location = new System.Drawing.Point(121, 252);
+            this.btnMoreLess.Location = new System.Drawing.Point(129, 252);
             this.btnMoreLess.Name = "btnMoreLess";
             this.btnMoreLess.Size = new System.Drawing.Size(60, 23);
             this.btnMoreLess.TabIndex = 14;
@@ -422,7 +422,7 @@ namespace PrePoMax
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(425, 286);
+            this.ClientSize = new System.Drawing.Size(433, 286);
             this.Controls.Add(this.btnUndoSelection);
             this.Controls.Add(this.btnSelectAll);
             this.Controls.Add(this.btnInvertSelection);

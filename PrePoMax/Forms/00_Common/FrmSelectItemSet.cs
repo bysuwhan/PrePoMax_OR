@@ -38,8 +38,8 @@ namespace PrePoMax
         private ItemSetData _itemSetData;
         private Controller _controller;
         private SelectionType _prevSelectionType;
-        private const int _collapsedClientWidth = 191;
-        private const int _expandedClientWidth = 425;
+        private const int _collapsedClientWidth = 199;
+        private const int _expandedClientWidth = 433;
         private const int _clientHeight = 286;
         private PointF _btnUndoPosition;
         private PointF _btnClearPosition;
