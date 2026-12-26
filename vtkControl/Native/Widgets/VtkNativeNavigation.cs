@@ -12,6 +12,7 @@ namespace vtkControl.Native
     // Mirrors vtkn_navigation of vtkNativeWidgets.h: the navigation calls of the interaction style
     public enum VtkNativeNavigation
     {
+        SetShiftZoom = 10001, // OR extensions start at 10001
         RotateByDisplayDelta = 0,
         PanByDisplayDelta = 1,
         ZoomAtPoint = 2,
@@ -27,7 +28,6 @@ namespace vtkControl.Native
         SetAnimating = 12,
         SetOwnerBoxZoom = 13,
         Wheel = 14,
-        WheelWithCtrl = 15,
-        SetShiftZoom = 10001
+        WheelWithCtrl = 15
     }
 }

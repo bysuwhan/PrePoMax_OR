@@ -24310,9 +24310,7 @@ namespace PrePoMax
             string inputFileName = GetCalculiXInpFileName(jobName);
             bool useBackgroundWorker = asynchronous;
             AnalysisJob job = _jobs[jobName];
-            if (job.FEMSolver != FEMSolverEnum.OpenRadioss &&
-                _model.StepCollection.StepsList.Any(s => s.Active && s is DynamicStep { OpenRadioss: true }))
-                throw new CaeException(UiText.Get("Select OpenRadioss in Edit Analysis for the active OpenRadioss step."));
+            ValidateRadiossSolver(job);
             string workDirectory = Path.GetDirectoryName(inputFileName);
             if (workDirectory == null || !Directory.Exists(workDirectory))
                 throw new CaeException("The work directory '" + workDirectory + "' of the analysis does not exist.");
@@ -24324,12 +24322,7 @@ namespace PrePoMax
             //
             if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
             {
-                if (!File.Exists(job.Executable))
-                    throw new CaeException(UiText.Get("Select starter_win64.exe in solver settings."));
-                if (_model.Properties.ModelType != ModelType.GeneralModel)
-                    throw new CaeException("OpenRadioss: use a general model.");
-                if (!CheckModelBeforeJobRun(job.FEMSolver)) return false;
-                return RunJob(inputFileName, job, useBackgroundWorker, timeoutMilliseconds);
+                return RunRadiossJob(inputFileName, job, useBackgroundWorker, timeoutMilliseconds);
             }
             if (File.Exists(job.Executable))
             {
@@ -24650,9 +24643,7 @@ namespace PrePoMax
             else if (job.FEMSolver == FEMSolverEnum.Abaqus) ExportToAbaqus(inputFileName);
             else if (job.FEMSolver == FEMSolverEnum.OpenRadioss)
             {
-                var step = _model.StepCollection.StepsList.OfType<DynamicStep>().FirstOrDefault(s => s.Active);
-                string prefix = job.PrepareRadiossRun(step?.TimePeriod ?? 0, step?.HasStepTimeControl == true ? step.TargetStep : null);
-                RadiossFileWriter.Write(prefix, _model, job.Radioss);
+                ExportToRadioss(job);
             }
             else if (job.FEMSolver == FEMSolverEnum.FEMaster) ExportToCalculix(inputFileName, null, false);
             else throw new NotSupportedException();
@@ -24859,43 +24850,6 @@ namespace PrePoMax
                 if (entry.Value.JobStatus == JobStatus.Running) KillJob(entry.Key);
             }
         }
-        private void MigrateRadiossTimeControl()
-        {
-            if (_model == null) return;
-            var settings = _jobs.Values.Where(j => j.FEMSolver == FEMSolverEnum.OpenRadioss)
-                .Select(j => (j.Radioss.TargetStep, j.Radioss.StepFactor)).Distinct().ToArray();
-            // Keep conflicting legacy job settings separate until the user edits the step controls.
-            if (settings.Length != 1) return;
-            var (target, factor) = settings[0];
-            if (!double.IsFinite(target) || target < 0 || !(factor > 0 && factor <= 1)) return;
-            foreach (var step in _model.StepCollection.StepsList.OfType<DynamicStep>())
-            {
-                if (!step.OpenRadioss || step.HasStepTimeControl) continue;
-                step.StepFactor = target > 0 ? factor : 0.9;
-                step.TargetStep = target;
-            }
-        }
-
-        private void MigrateRadiossFailure()
-        {
-            // Different legacy jobs can prescribe different failures for the same model.
-            // Keep those job-specific settings intact when a single material cannot represent them.
-            var options = _jobs.Values.Where(j => j.FEMSolver == FEMSolverEnum.OpenRadioss)
-                                      .Select(j => j.Radioss).ToArray();
-            if (options.Length == 0 || _model == null) return;
-            var first = options[0];
-            if (string.IsNullOrEmpty(first.FailureMaterial) || !double.IsFinite(first.EpsCal) || first.EpsCal <= 0 ||
-                options.Any(o => o.FailureMaterial != first.FailureMaterial || o.EpsCal != first.EpsCal) ||
-                !_model.Materials.TryGetValue(first.FailureMaterial, out var material) ||
-                material.GetProperty<Plastic>() is not Plastic plastic) return;
-            if (!plastic.Rtcl)
-            {
-                plastic.Rtcl = true;
-                plastic.EpsCal = first.EpsCal;
-            }
-            foreach (var option in options) option.FailureMaterial = "";
-        }
-
         private void ResetUnfinishedJobStatuses()
         {
             foreach (var entry in _jobs)

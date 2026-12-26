@@ -86,6 +86,7 @@ typedef enum vtkn_input_event
 /* The navigation calls of the style that the touchpad, the trackpad and the host use */
 typedef enum vtkn_navigation
 {
+    VTKN_NAVIGATE_SET_SHIFT_ZOOM = 10001,       /* OR: Shift zoom and Ctrl pan on middle drag */
     VTKN_NAVIGATE_ROTATE_BY_DISPLAY_DELTA = 0, /* a, b: dx, dy; c: 1 to leave the drawing to the next call */
     VTKN_NAVIGATE_PAN_BY_DISPLAY_DELTA = 1,    /* a, b: dx, dy; c: 1 to leave the drawing to the next call */
     VTKN_NAVIGATE_ZOOM_AT_POINT = 2,           /* a: the parallel scale factor, b, c: x, y */
@@ -101,8 +102,7 @@ typedef enum vtkn_navigation
     VTKN_NAVIGATE_SET_ANIMATING = 12,          /* a: 1 while an animation runs; the style takes no input */
     VTKN_NAVIGATE_SET_OWNER_BOX_ZOOM = 13,     /* a: 1 when the owner zooms to the box of a box zoom */
     VTKN_NAVIGATE_WHEEL = 14,                  /* a: wheel notches, also parts of one; b, c: display point */
-    VTKN_NAVIGATE_WHEEL_WITH_CTRL = 15         /* the same with the slower zoom of the ctrl key */,
-    VTKN_NAVIGATE_SET_SHIFT_ZOOM = 10001          /* a: 1 for Shift zoom and Ctrl pan on middle drag */
+    VTKN_NAVIGATE_WHEEL_WITH_CTRL = 15         /* the same with the slower zoom of the ctrl key */
 } vtkn_navigation;
 
 /* The settings of the style (the mouse settings of PrePoMax) */

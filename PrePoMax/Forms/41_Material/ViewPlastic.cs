@@ -20,44 +20,12 @@ using CaeGlobals;
 namespace PrePoMax
 {
     [PmxType(10375)]
-    public class ViewPlastic : ViewMaterialProperty
+    public partial class ViewPlastic : ViewMaterialProperty
     {
         // Variables                                                                                                                
         [PmxKey(0)] private List<PlasticDataPoint> _points;
         [PmxKey(1)] private PlasticHardening _hardening;
 
-
-        [PmxKey(2)] private bool _rtcl;
-        [PmxKey(3)] private double _epsCal;
-
-        [PmxKey(4)] private double _combinedHardening;
-
-        [Category("OpenRadioss")]
-        [DisplayName("Combined hardening (C_hard)")]
-        [Description("Enter a value above 0 and below 1. Values closer to 1 give more weight to kinematic hardening.")]
-        public double CombinedHardening
-        {
-            get => _combinedHardening;
-            set => _combinedHardening = Plastic.ValidateCombinedHardening(value);
-        }
-
-        [Category("OpenRadioss")]
-        [DisplayName("RTCL failure")]
-        [Description("Enable the RTCL failure model for this plastic material in OpenRadioss.")]
-        [RefreshProperties(RefreshProperties.All)]
-        public bool Rtcl
-        {
-            get => _rtcl;
-            set
-            {
-                _rtcl = value;
-                DynamicCustomTypeDescriptor.GetProperty(nameof(EpsCal)).SetIsBrowsable(value);
-            }
-        }
-        [Category("OpenRadioss")]
-        [DisplayName("EPScal")]
-        [Description("Equivalent plastic strain at failure in uniaxial tension for RTCL. Enter a positive dimensionless value.")]
-        public double EpsCal { get => _epsCal; set => _epsCal = Plastic.ValidateEpsCal(value); }
 
         // Properties                                                                                                               
         public override string Name

@@ -26,45 +26,12 @@ namespace CaeModel
     }
 
     [PmxType(3183)]
-    public class Plastic : MaterialProperty
+    public partial class Plastic : MaterialProperty
     {
         // Variables                                                                                                                
         [PmxKey(0)] private EquationContainer[][] _stressStrainTemp;        //ISerializable
         [PmxKey(1)] private PlasticHardening _hardening;                    //ISerializable
 
-
-        [PmxKey(2)] private bool _rtcl;
-        [PmxKey(3)] private double _epsCal;
-
-        [PmxKey(4)] private double _combinedHardening;
-
-        public const double DefaultCombinedHardening = 0.5;
-        public double CombinedHardening
-        {
-            // Older projects lack this field. The endpoints belong to the two pure hardening rules.
-            get => _combinedHardening == 0 ? DefaultCombinedHardening : _combinedHardening;
-            set => _combinedHardening = ValidateCombinedHardening(value);
-        }
-        public static double ValidateCombinedHardening(double value)
-        {
-            if (!(value > 0 && value < 1))
-                throw new CaeException("Combined hardening requires C_hard strictly between 0 and 1.");
-            return value;
-        }
-
-        public bool Rtcl { get => _rtcl; set => _rtcl = value; }
-        public double EpsCal
-        {
-            // Earlier PMX files have no EPScal field.
-            get => _epsCal == 0 ? 0.8 : _epsCal;
-            set => _epsCal = ValidateEpsCal(value);
-        }
-        public static double ValidateEpsCal(double value)
-        {
-            if (!double.IsFinite(value) || value <= 0)
-                throw new CaeException("EPScal must be a positive finite number.");
-            return value;
-        }
 
         // Properties                                                                                                               
         public EquationContainer[][] StressStrainTemp { get { return _stressStrainTemp; } set { SetStressStrainTemp(value); } }

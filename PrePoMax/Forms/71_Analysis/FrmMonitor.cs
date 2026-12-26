@@ -205,16 +205,7 @@ namespace PrePoMax.Forms
                 {
                     pbAnalysisStatus.Style = ProgressBarStyle.Marquee;
                     labAnalysisStatus.Text = "      " + UiText.Get("Running");
-                    if (_job.FEMSolver == FEMSolverEnum.OpenRadioss)
-                    {
-                        int percent = _job.RadiossPercent;
-                        labAnalysisStatus.Text = percent < 0 ? "      Starter" : $"      Engine {percent}%";
-                        if (percent >= 0)
-                        {
-                            pbAnalysisStatus.Style = ProgressBarStyle.Blocks;
-                            pbAnalysisStatus.Value = percent;
-                        }
-                    }
+                    UpdateRadiossProgress();
                     labAnalysisStatus.Image = GetStatusImage(Properties.Resources.Running);
                 }
                 else if (_job.JobStatus == JobStatus.OK)

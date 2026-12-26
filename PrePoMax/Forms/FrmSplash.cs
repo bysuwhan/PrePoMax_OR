@@ -76,12 +76,11 @@ namespace PrePoMax.Forms
         public FrmSplash()
         {
             InitializeComponent();
+            InitializeForkControls();
             //
             ShowHelp = false;
             Text = Globals.DisplayTitle;
             labProgramName.Text = Globals.ForkTitle;
-            labBaseVersion.Text = Globals.BaseTitle;
-            llRepository.Text = Globals.ForkRepository;
             // Select the image
             Random rand = new Random(DateTime.Now.Millisecond);
             int splashId = rand.Next(2) + 1;
@@ -151,13 +150,6 @@ namespace PrePoMax.Forms
         private void llClose_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
             this.Close();
-        }
-        private void llRepository_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Globals.ForkRepository)
-            {
-                UseShellExecute = true
-            });
         }
         private void llHomePage_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
