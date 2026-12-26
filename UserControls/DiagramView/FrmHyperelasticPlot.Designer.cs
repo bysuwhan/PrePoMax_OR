@@ -47,7 +47,7 @@ namespace UserControls
             this.lStress = new System.Windows.Forms.Label();
             this.cbTest = new System.Windows.Forms.ComboBox();
             this.lTest = new System.Windows.Forms.Label();
-            this.zedGraph = new ZedGraph.ZedGraphControl();
+            this.plotView = new UserControls.PlotView();
             this.btnClose = new System.Windows.Forms.Button();
             this.pSettings.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.nudStretchTo)).BeginInit();
@@ -192,21 +192,14 @@ namespace UserControls
             this.lTest.TabIndex = 8;
             this.lTest.Text = "Test";
             //
-            // zedGraph
+            // plotView
             //
-            this.zedGraph.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.zedGraph.Location = new System.Drawing.Point(0, 36);
-            this.zedGraph.Name = "zedGraph";
-            this.zedGraph.ScrollGrace = 0D;
-            this.zedGraph.ScrollMaxX = 0D;
-            this.zedGraph.ScrollMaxY = 0D;
-            this.zedGraph.ScrollMaxY2 = 0D;
-            this.zedGraph.ScrollMinX = 0D;
-            this.zedGraph.ScrollMinY = 0D;
-            this.zedGraph.ScrollMinY2 = 0D;
-            this.zedGraph.Size = new System.Drawing.Size(584, 425);
-            this.zedGraph.TabIndex = 5;
-            this.zedGraph.UseExtendedPrintDialog = true;
+            this.plotView.BackColor = System.Drawing.Color.White;
+            this.plotView.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.plotView.Location = new System.Drawing.Point(0, 36);
+            this.plotView.Name = "plotView";
+            this.plotView.Size = new System.Drawing.Size(584, 425);
+            this.plotView.TabIndex = 5;
             //
             // btnClose
             //
@@ -225,7 +218,7 @@ namespace UserControls
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.btnClose;
             this.ClientSize = new System.Drawing.Size(584, 461);
-            this.Controls.Add(this.zedGraph);
+            this.Controls.Add(this.plotView);
             this.Controls.Add(this.pSettings);
             this.Controls.Add(this.btnClose);
             this.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(238)));
@@ -257,7 +250,7 @@ namespace UserControls
         private System.Windows.Forms.NumericUpDown nudStretchFrom;
         private System.Windows.Forms.Label lTo;
         private System.Windows.Forms.NumericUpDown nudStretchTo;
-        private ZedGraph.ZedGraphControl zedGraph;
+        private UserControls.PlotView plotView;
         private System.Windows.Forms.Button btnClose;
     }
 }

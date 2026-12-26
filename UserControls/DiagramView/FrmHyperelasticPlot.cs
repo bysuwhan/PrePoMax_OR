@@ -15,7 +15,6 @@ using System.Globalization;
 using System.Windows.Forms;
 using CaeGlobals;
 using CaeModel;
-using ZedGraph;
 
 namespace UserControls
 {
@@ -47,6 +46,8 @@ namespace UserControls
         {
             InitializeComponent();
             UserControls.FormDpiScaler.Attach(this);
+            plotView.SetFont("Arial", 14);
+            plotView.PlotLegend.ShowBorder = true;
             //
             _stressUnit = "";
             _temperatureUnit = "";
@@ -110,42 +111,29 @@ namespace UserControls
         }
         private void PlotCurves()
         {
-            GraphPane pane = zedGraph.GraphPane;
-            pane.CurveList.Clear();
-            pane.Title.IsVisible = false;
+            plotView.ClearCurves();
             string message = _message;
             if (_hyperelastic != null && cbTest.SelectedIndex >= 0 && cbStress.SelectedIndex >= 0)
             {
                 try
                 {
-                    AddCurves(pane);
+                    AddCurves();
                 }
                 catch (Exception ex)
                 {
-                    pane.CurveList.Clear();
+                    plotView.ClearCurves();
                     message = ex.Message;
                 }
             }
-            if (message != null)
-            {
-                pane.Title.Text = message;
-                pane.Title.FontSpec.Size = 12;
-                pane.Title.FontSpec.FontColor = Color.Red;
-                pane.Title.IsVisible = true;
-            }
+            plotView.SetMessage(message);
             //
             string stressName = cbStress.SelectedIndex == 1 ? "True stress" : "Nominal stress";
-            pane.XAxis.Title.Text = "Stretch λ";
-            pane.YAxis.Title.Text = stressName + (_stressUnit.Length > 0 ? " [" + _stressUnit + "]" : "");
-            pane.XAxis.MajorGrid.IsVisible = true;
-            pane.YAxis.MajorGrid.IsVisible = true;
-            pane.YAxis.MajorGrid.IsZeroLine = true;
-            pane.Legend.Position = LegendPos.TopCenter;
-            pane.Legend.IsVisible = pane.CurveList.Count > 0;
-            zedGraph.AxisChange();
-            zedGraph.Invalidate();
+            plotView.XAxis.Title = "Stretch λ";
+            plotView.YAxis.Title = stressName + (_stressUnit.Length > 0 ? " [" + _stressUnit + "]" : "");
+            plotView.UpdateAutoLimits();
+            plotView.Refresh();
         }
-        private void AddCurves(GraphPane pane)
+        private void AddCurves()
         {
             double minStretch = (double)nudStretchFrom.Value;
             double maxStretch = (double)nudStretchTo.Value;
@@ -162,9 +150,9 @@ namespace UserControls
                     double tensionLimit;
                     _hyperelastic.GetStabilityLimits(mode, rowId, minStretch, maxStretch, out compressionLimit,
                                                      out tensionLimit);
-                    PointPairList compressionUnstable = new PointPairList();
-                    PointPairList stable = new PointPairList();
-                    PointPairList tensionUnstable = new PointPairList();
+                    List<double[]> compressionUnstable = new List<double[]>();
+                    List<double[]> stable = new List<double[]>();
+                    List<double[]> tensionUnstable = new List<double[]>();
                     double[] stretches = GetStretches(minStretch, maxStretch, compressionLimit, tensionLimit).ToArray();
                     double[] stresses = _hyperelastic.GetTestStresses(mode, stretches, rowId, trueStress);
                     for (int i = 0; i < stretches.Length; i++)
@@ -174,16 +162,17 @@ namespace UserControls
                         if (double.IsNaN(stress) || double.IsInfinity(stress)) continue;
                         //
                         if (!double.IsNaN(compressionLimit) && stretch <= compressionLimit)
-                            compressionUnstable.Add(stretch, stress);
-                        if (!double.IsNaN(tensionLimit) && stretch >= tensionLimit) tensionUnstable.Add(stretch, stress);
+                            compressionUnstable.Add(new double[] { stretch, stress });
+                        if (!double.IsNaN(tensionLimit) && stretch >= tensionLimit)
+                            tensionUnstable.Add(new double[] { stretch, stress });
                         if ((double.IsNaN(compressionLimit) || stretch >= compressionLimit) &&
                             (double.IsNaN(tensionLimit) || stretch <= tensionLimit))
-                            stable.Add(stretch, stress);
+                            stable.Add(new double[] { stretch, stress });
                     }
                     Color color = _colors[curveId++ % _colors.Length];
-                    AddCurve(pane, GetCurveName(mode, rowId, compressionLimit, tensionLimit), stable, color, false);
-                    AddCurve(pane, "", compressionUnstable, color, true);
-                    AddCurve(pane, "", tensionUnstable, color, true);
+                    AddCurve(GetCurveName(mode, rowId, compressionLimit, tensionLimit), stable, color, false);
+                    AddCurve("", compressionUnstable, color, true);
+                    AddCurve("", tensionUnstable, color, true);
                 }
             }
         }
@@ -200,20 +189,25 @@ namespace UserControls
             //
             return stretches;
         }
-        private static void AddCurve(GraphPane pane, string name, PointPairList points, Color color, bool unstable)
+        private void AddCurve(string name, List<double[]> points, Color color, bool unstable)
         {
             if (points.Count < 2) return;
             //
-            LineItem curve = pane.AddCurve(name, points, color, SymbolType.None);
-            curve.Line.Width = 2;
-            curve.Line.IsAntiAlias = true;
+            double[] stretches = new double[points.Count];
+            double[] stresses = new double[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                stretches[i] = points[i][0];
+                stresses[i] = points[i][1];
+            }
+            PlotCurve curve = new PlotCurve(name, stretches, stresses, color);
+            curve.LineWidth = 2;
             if (unstable)
             {
-                curve.Line.Style = DashStyle.Dash;
-                curve.Line.IsSmooth = true;
-                curve.Line.SmoothTension = 0;
-                curve.Label.IsVisible = false;
+                curve.DashStyle = DashStyle.Dash;
+                curve.ShowInLegend = false;
             }
+            plotView.AddCurve(curve);
         }
         private string GetCurveName(HyperelasticTestMode mode, int rowId, double compressionLimit, double tensionLimit)
         {
