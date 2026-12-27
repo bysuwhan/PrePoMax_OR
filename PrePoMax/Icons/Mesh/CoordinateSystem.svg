@@ -5,5 +5,5 @@
   <path d="M6.5 0 8.5 3.5H4.5Z" fill="#1eaf00"/>
   <path d="M6.5 9.5H13" fill="none" stroke="#e41a1a" stroke-linejoin="round"/>
   <path d="M16 9.5 12.5 7.5V11.5Z" fill="#e41a1a"/>
-  <rect x="6" y="9" width="1" height="1" fill="#000"/>
+  <circle cx="6.5" cy="9.5" r="1.5" fill="#000" data-dark-fill="#D7DEE8"/>
 </svg>
