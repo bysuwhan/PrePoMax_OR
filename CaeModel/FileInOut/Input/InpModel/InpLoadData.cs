@@ -55,6 +55,7 @@ namespace FileInOut.Input
             _keyword = keyword;
             _type = type;
             Values = new double[numOfValues];
+            Reached = new double[numOfValues];
         }
 
 
@@ -63,6 +64,7 @@ namespace FileInOut.Input
         {
             InpLoadData clone = (InpLoadData)MemberwiseClone();
             clone.Values = Values.ToArray();
+            clone.Reached = Reached.ToArray();
             if (IsGiven != null) clone.IsGiven = IsGiven.ToArray();
             return clone;
         }
@@ -76,8 +78,17 @@ namespace FileInOut.Input
                 if (!components[i]) continue;
                 clone.IsGiven[i] = false;
                 clone.Values[i] = 0;
+                clone.Reached[i] = 0;
             }
             return clone.IsGiven.Any(given => given) ? clone : null;
+        }
+        public void AddReached(InpLoadData previous, bool isSameRegion)
+        {
+            for (int i = 0; i < Reached.Length; i++)
+            {
+                if (IsGiven != null && (!IsGiven[i] || (previous.IsGiven != null && !previous.IsGiven[i]))) continue;
+                Reached[i] += isSameRegion && previous.Type == _type ? previous.Reached[i] : double.NaN;
+            }
         }
         public string GetFamily()
         {

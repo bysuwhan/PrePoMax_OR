@@ -9,6 +9,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CaeGlobals;
 using CaeJob;
@@ -212,6 +213,7 @@ namespace FileInOut.Input
                 if (InpConditionReader.IsConditionKeyword(keyword)) _conditions.Read(dataSet);
                 else SetOutputFrequency(dataSet[0]);
             }
+            _conditions.EndKeptStep(GetKeptTimePeriod(stepDataSets));
             // The boundary conditions given before the steps hold also in a step before the first step of the model
             if (_previousStep == null)
             {
@@ -226,6 +228,18 @@ namespace FileInOut.Input
             _userKeywords.Add(userKeyword);
             InpFileReader.AddWarning("The step has no counterpart in the model and was kept as a user keyword: " +
                                      (stepDataSets.Length > 1 ? stepDataSets[1][0] : stepDataSets[0][0]));
+        }
+        private static double GetKeptTimePeriod(string[][] stepDataSets)
+        {
+            foreach (var dataSet in stepDataSets)
+            {
+                if (InpKeywordLine.Normalize(dataSet[0].Split(',')[0]) != "*VISCO") continue;
+                double period;
+                string[] fields = dataSet.Length > 1 ? InpKeywordLine.SplitDataLine(dataSet[1]) : new string[0];
+                if (!HasValue(fields, 1)) return 1;
+                return double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out period) ? period : double.NaN;
+            }
+            return double.NaN;
         }
         private void KeepModelKeyword(string text)
         {

@@ -43,6 +43,7 @@ namespace FileInOut.Input
             _region = region;
             _ranges = new List<string>();
             _values = Enumerable.Repeat(double.NaN, 6).ToArray();
+            Reached = new double[6];
         }
 
 
@@ -64,6 +65,14 @@ namespace FileInOut.Input
             else if (_type == typeof(SubmodelBC)) return "Submodel";
             else if (_type == typeof(FixedBC)) return "Fixed";
             else return "Displacement_rotation";
+        }
+        public void SetReached(InpBoundaryData previous, bool isSameRegion)
+        {
+            for (int i = 0; i < _values.Length; i++)
+            {
+                if (_type != typeof(TemperatureBC) && (double.IsNaN(_values[i]) || double.IsNaN(previous.Values[i]))) continue;
+                Reached[i] = isSameRegion ? previous.Reached[i] : double.NaN;
+            }
         }
         public bool RemoveValues(InpBoundaryData boundary)
         {

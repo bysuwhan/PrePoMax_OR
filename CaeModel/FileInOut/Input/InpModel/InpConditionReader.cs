@@ -63,6 +63,7 @@ namespace FileInOut.Input
         private readonly List<InpKeptBlock> _keptBlocks;
         private readonly List<Step> _bodyFluxEndSteps;
         private Step _step;
+        private double _totalTime;
         private bool _temperaturesGiven;
         private bool _temperaturesCleared;
         private bool _bodyFluxCleared;
@@ -170,6 +171,7 @@ namespace FileInOut.Input
         }
         public void EndStep(Step step, List<CalculixUserKeyword> userKeywords)
         {
+            CheckReachedValues(step);
             foreach (var boundary in _boundaries)
             {
                 BoundaryCondition boundaryCondition = boundary.Create(_twoD, step is SteadyStateDynamicsStep);
@@ -200,6 +202,120 @@ namespace FileInOut.Input
             {
                 if (block.IsNew || IsKeptBlockRepeated(block.Keyword, step)) AddUserKeyword(block.Text, step, userKeywords);
             }
+            // The solver does not solve the other steps in time and keeps the values of the step before
+            double timePeriod = step is StaticStep staticStep ? staticStep.TimePeriod : 0;
+            HoldReachedValues(timePeriod, step is StaticStep && !(step is ModalDynamicsStep),
+                              step is BuckleStep && step.Perturbation);
+        }
+        // A step kept as a user keyword, its time period is NaN when it is not known
+        public void EndKeptStep(double timePeriod)
+        {
+            HoldReachedValues(timePeriod, true, false);
+        }
+        private void CheckReachedValues(Step step)
+        {
+            foreach (InpConditionData condition in _boundaries.Concat<InpConditionData>(_loads))
+            {
+                if (!condition.IsReachedUnknown || condition.IsNew ||
+                    (condition is InpLoadData load && !step.IsLoadTypeSupported(load.Type))) continue;
+                condition.IsReachedUnknown = false;
+                InpFileReader.AddWarning("The solver keeps the value '" + condition.Name + "' has at the end of the previous " +
+                                         "step also in the step '" + step.Name + "'. The value could not be computed, so its " +
+                                         "amplitude starts again.");
+            }
+            foreach (var block in _keptBlocks)
+            {
+                InpKeywordLine keywordLine = new InpKeywordLine(block.Text.Split('\n')[0]);
+                if (block.IsNew || block.Keyword == "*TEMPERATURE" || !IsKeptBlockRepeated(block.Keyword, step) ||
+                    !new string[] { "AMPLITUDE", "FILM AMPLITUDE", "RADIATION AMPLITUDE" }.Any(
+                        option => IsStepTimeAmplitude(keywordLine.Get(option)))) continue;
+                InpFileReader.AddWarning("The solver keeps the values of the end of the previous step also in the step '" +
+                                         step.Name + "', but the amplitude of the kept user keyword starts again: " +
+                                         keywordLine.Line);
+            }
+        }
+        // The solver applies an amplitude in step time only in its own step. The next steps keep the value reached at its end.
+        private void HoldReachedValues(double timePeriod, bool isSolvedInTime, bool isWithoutHold)
+        {
+            _totalTime += timePeriod;
+            foreach (var boundary in _boundaries.ToArray())
+            {
+                if (boundary.Type == typeof(SubmodelBC)) continue;
+                double[] values = boundary.Type == typeof(TemperatureBC) ? new double[] { boundary.Temperature } : boundary.Values;
+                bool isUnknown = false;
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (double.IsNaN(values[i]) || double.IsInfinity(values[i])) continue;
+                    if (isSolvedInTime) boundary.Reached[i] = values[i] * GetEndFactor(boundary.AmplitudeName, timePeriod);
+                    if (double.IsNaN(boundary.Reached[i]) || boundary.PhaseDeg != 0) isUnknown = true;
+                }
+                if (isWithoutHold || !IsStepTimeAmplitude(boundary.AmplitudeName)) continue;
+                if (isUnknown) boundary.IsReachedUnknown = true;
+                else
+                {
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        if (!double.IsNaN(values[i]) && !double.IsInfinity(values[i])) values[i] = boundary.Reached[i];
+                    }
+                    if (boundary.Type == typeof(TemperatureBC)) boundary.Temperature = values[0];
+                    boundary.AmplitudeName = null;
+                }
+            }
+            foreach (var load in _loads.ToArray())
+            {
+                bool isHeld = false;
+                bool isUnknown = false;
+                double[] values = load.Values.ToArray();
+                for (int i = 0; i < values.Length; i++)
+                {
+                    // The film coefficient and the emissivity have an amplitude of their own
+                    bool isSecond = i == 1 && (load.Type == typeof(FilmHeatTransfer) || load.Type == typeof(RadiationHeatTransfer));
+                    string amplitudeName = isSecond ? load.SecondAmplitudeName : load.AmplitudeName;
+                    if (isSolvedInTime) load.Reached[i] = values[i] * GetEndFactor(amplitudeName, timePeriod);
+                    if (isWithoutHold || !IsStepTimeAmplitude(amplitudeName)) continue;
+                    isHeld = true;
+                    values[i] = load.Reached[i];
+                    if (double.IsNaN(values[i]) || load.PhaseDeg != 0) isUnknown = true;
+                }
+                if (!isHeld) continue;
+                if (isUnknown || (load.Type == typeof(CentrifLoad) && values[0] < 0))
+                {
+                    load.IsReachedUnknown = true;
+                    continue;
+                }
+                load.Values = values;
+                if (IsStepTimeAmplitude(load.AmplitudeName)) load.AmplitudeName = null;
+                if (IsStepTimeAmplitude(load.SecondAmplitudeName)) load.SecondAmplitudeName = null;
+                if (values.All(value => value == 0) && load.Type != typeof(FilmHeatTransfer) &&
+                    load.Type != typeof(RadiationHeatTransfer)) _loads.Remove(load);
+            }
+        }
+        private bool IsStepTimeAmplitude(string name)
+        {
+            return name != null && _amplitudes.TryGetValue(name, out Amplitude amplitude) &&
+                   amplitude.TimeSpan == AmplitudeTimeSpanEnum.StepTime;
+        }
+        private double GetEndFactor(string amplitudeName, double timePeriod)
+        {
+            if (amplitudeName == null) return 1;
+            Amplitude amplitude;
+            if (!_amplitudes.TryGetValue(amplitudeName, out amplitude) || amplitude.TimeAmplitude.Length == 0) return double.NaN;
+            //
+            double time = amplitude.TimeSpan == AmplitudeTimeSpanEnum.TotalTime ? _totalTime : timePeriod;
+            if (double.IsNaN(time)) return double.NaN;
+            // Outside of its points the amplitude is constant
+            time -= amplitude.ShiftX;
+            double[][] points = amplitude.TimeAmplitude;
+            int last = Array.FindLastIndex(points, point => point[0] <= time);
+            double value;
+            if (last < 0) value = points[0][1];
+            else if (last == points.Length - 1) value = points[last][1];
+            else
+            {
+                double ratio = (time - points[last][0]) / (points[last + 1][0] - points[last][0]);
+                value = points[last][1] + ratio * (points[last + 1][1] - points[last][1]);
+            }
+            return value + amplitude.ShiftY;
         }
         public void EndBodyFluxes(IEnumerable<Step> steps, List<CalculixUserKeyword> userKeywords)
         {
@@ -385,7 +501,11 @@ namespace FileInOut.Input
             foreach (var previous in _boundaries.ToArray())
             {
                 if ((previous.Type == typeof(TemperatureBC)) != (boundary.Type == typeof(TemperatureBC)) ||
-                    !previous.Region.NodeIds.All(nodeIds.Contains)) continue;
+                    !previous.Region.NodeIds.Overlaps(nodeIds)) continue;
+                //
+                bool isCovered = previous.Region.NodeIds.All(nodeIds.Contains);
+                boundary.SetReached(previous, isCovered && previous.Region.NodeIds.Count == nodeIds.Count);
+                if (!isCovered) continue;
                 //
                 if (previous.RemoveValues(boundary))
                 {
@@ -868,7 +988,11 @@ namespace FileInOut.Input
                 if ((previous.IsNew && !alwaysReplaces) || previous.GetFamily() != load.GetFamily()) continue;
                 //
                 bool isRemoved;
-                if (load.Type == typeof(GravityLoad) || load.Type == typeof(CentrifLoad)) isRemoved = previous.IsSameBodyLoad(load);
+                if (load.Type == typeof(GravityLoad) || load.Type == typeof(CentrifLoad))
+                {
+                    isRemoved = previous.IsSameBodyLoad(load);
+                    if (isRemoved) load.AddReached(previous, true);
+                }
                 else
                 {
                     if (previous.IsGiven != null &&
@@ -876,6 +1000,7 @@ namespace FileInOut.Input
                     if (ids == null) ids = new HashSet<int>(load.Ids.Select(id => GetLoadId(id, load)));
                     int[] remaining = previous.Ids.Where(id => !ids.Contains(GetLoadId(id, previous))).ToArray();
                     if (remaining.Length == previous.Ids.Length) continue;
+                    load.AddReached(previous, remaining.Length == 0 && previous.Ids.Length == load.Ids.Length);
                     //
                     InpLoadData replaced = previous.GetWithout(load.IsGiven);
                     if (remaining.Length > 0)

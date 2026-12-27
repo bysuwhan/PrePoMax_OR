@@ -2143,8 +2143,8 @@ namespace FileInOut.Input
                     if (record2.Length != 2) continue;
                     else if (record2[0].Trim().ToUpper() == "NAME") amplitudeName = record2[1].Trim();
                     else if (record2[0].Trim().ToUpper() == "TIME") totalTime = record2[1].ToUpper().Contains("TOTAL");
-                    else if (record2[0].Trim().ToUpper() == "SHIFTX") shiftX = double.Parse(record2[1].Trim());
-                    else if (record2[0].Trim().ToUpper() == "SHIFTY") shiftY = double.Parse(record2[1].Trim());
+                    else if (record2[0].Trim().ToUpper() == "SHIFTX") shiftX = InpKeywordLine.ParseDouble(record2[1]);
+                    else if (record2[0].Trim().ToUpper() == "SHIFTY") shiftY = InpKeywordLine.ParseDouble(record2[1]);
                 }
                 // Read amplitude points
                 List<double> values = new List<double>();

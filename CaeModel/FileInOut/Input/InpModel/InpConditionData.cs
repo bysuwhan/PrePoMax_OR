@@ -21,6 +21,9 @@ namespace FileInOut.Input
         public string Name { get; set; }
         public bool IsNew { get; set; }
         public string AmplitudeName { get; set; }
+        // The values the solver applied at the end of the last step it solved in time; NaN is an unknown value
+        public double[] Reached { get; set; }
+        public bool IsReachedUnknown { get; set; }
         public List<string> Lines { get { return _lines; } }
     }
 }
