@@ -270,6 +270,8 @@ namespace FileInOut.Input
                     new InpInteractionReader(mesh, twoD, referencePointReader, constraints, surfaceInteractions, contactPairs);
                 InpSectionReader sectionReader =
                     new InpSectionReader(mesh, twoD, materials, sections, userKeywords, keptElements, dataSets);
+                InpPointElementReader pointElementReader =
+                    new InpPointElementReader(mesh, model.Properties.ModelSpace, referencePoints, keptElements, userKeywords);
                 InpStepReader stepReader = new InpStepReader(model, mesh, referencePoints, constraints, contactPairs, amplitudes,
                                                              steps, userKeywords, Path.GetDirectoryName(Path.GetFullPath(fileName)));
                 // The step reader checks the options of the keywords in the steps
@@ -346,6 +348,8 @@ namespace FileInOut.Input
                     {
                         try
                         {
+                            if (steps.Count == 0)
+                                stepReader.SetMassSectionNames(pointElementReader.ReadMasses(sections, dataSets.Skip(i)));
                             stepReader.ReadStep(dataSets, ref i);
                         }
                         catch (Exception ex)
@@ -398,6 +402,7 @@ namespace FileInOut.Input
                 foreach (var entry in amplitudes) model.Amplitudes.Add(entry.Key, entry.Value);
                 foreach (var entry in initialConditions) model.InitialConditions.Add(entry.Key, entry.Value);
                 foreach (var entry in steps) model.StepCollection.AddStep(entry.Value, false);
+                pointElementReader.ReadSprings(model);
                 foreach (CalculixUserKeyword userKeyword in userKeywords)
                 {
                     if (new InpKeywordLine(userKeyword.FirstLine).Keyword == "*ELEMENT")
