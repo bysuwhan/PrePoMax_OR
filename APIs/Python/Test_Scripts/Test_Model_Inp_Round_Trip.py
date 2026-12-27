@@ -526,6 +526,8 @@ def build_dynamics():
     step.loads.add_concentrated_force("F", nodes_of("N_Blk_z1"), f1=0.5, phase_deg=30)
     step.loads.add_pressure("P", surface_of("S_Blk_y0"), 0.1, phase_deg=60)
     step.loads.add_gravity("G", part_of("Blk"), f1=9810, phase_deg=90)
+    step.loads.add_centrifugal("C", part_of("Blk"), axis_point=[1, 2, 3], axis_direction=[0, 0, 1], rotational_speed=100,
+                               phase_deg=200)
     step = model.steps.add_dynamic("Dynamic", alpha=-0.1, nlgeom=True, relative_to_absolute=True,
                                    damping=c.damping("Rayleigh", alpha=20.0, beta=1e-7),
                                    **automatic(time_period=2e-4, initial_time_increment=2e-5, min_time_increment=1e-9,
@@ -684,7 +686,8 @@ def build_fluxes():
 
 # What the decks of the models must hold, because the solver gives wrong results or stops without it
 WRITTEN = {"statics": [r"\*Step, Nlgeom=NO, Inc=50\n\*Static"],
-           "dynamics": [r"\*Dload, Load case=1.*\n.*, Grav, 0, 1, 0, 0\n", r"\*Dload, Load case=2.*\n.*, Grav, 9810, 1, 0, 0\n"],
+           "dynamics": [r"(?s)^(?!.*, CENTRIF, .*, CENTRIF, ).*, CENTRIF, 10000, 1, 2, 3, 0, 0, 1\n",
+                        r"\*Dload, Load case=1.*\n.*, Grav, 0, 1, 0, 0\n", r"\*Dload, Load case=2.*\n.*, Grav, 9810, 1, 0, 0\n"],
            "directions": [r"\*\* Name: Global\n\*Cload\n37, 1, 60\n37, 2, -80\n", r"\*\* Name: Same\n\*Cload\n37, 1, 7\n38, 1, 7\n",
                           r"\*Equation\n3\n\d+, 1, 1, 39, 1, -0\.6, 39, 2, 0\.8\n"],
            "fluxes": [r"(?s)\*Dflux, op=New.*\*End step.*\*Dflux, op=New.*\*End step"]}

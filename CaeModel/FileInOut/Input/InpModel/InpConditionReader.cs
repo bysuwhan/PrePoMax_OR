@@ -1332,28 +1332,25 @@ namespace FileInOut.Input
             double phaseDeg;
             double[] values;
             bool[] used;
-            InpLoadData real = GetRealLoad(load);
+            InpLoadData real;
             if (load.Type == typeof(CentrifLoad))
             {
-                // The square of the speed is written in full to both load cases of a phase shifted load
-                if (real != null && real.Values[0] == load.Values[0])
-                {
-                    real.PhaseDeg = 45;
-                    return;
-                }
+                // The solver takes the speed of the Coriolis forces from the last load, whatever its load case is
+                real = _loads.LastOrDefault(item => item.IsNew && item.Type == load.Type && item.RegionName == load.RegionName);
+                if (real != null) _loads.Remove(real);
+                AddNamedLoad(load, real?.Name);
+                return;
             }
-            else
+            real = GetRealLoad(load);
+            double[] realValues = real == null ? new double[load.Values.Length] : real.Values;
+            InpComplexValues.Combine(realValues, load.Values, out values, out phaseDeg, out used);
+            if (used.All(value => value))
             {
-                double[] realValues = real == null ? new double[load.Values.Length] : real.Values;
-                InpComplexValues.Combine(realValues, load.Values, out values, out phaseDeg, out used);
-                if (used.All(value => value))
-                {
-                    load.Values = values;
-                    load.PhaseDeg = phaseDeg;
-                    if (real != null) _loads.Remove(real);
-                    AddNamedLoad(load, real?.Name);
-                    return;
-                }
+                load.Values = values;
+                load.PhaseDeg = phaseDeg;
+                if (real != null) _loads.Remove(real);
+                AddNamedLoad(load, real?.Name);
+                return;
             }
             load.PhaseDeg = 90;
             AddNamedLoad(load, null);

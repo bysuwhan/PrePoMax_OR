@@ -42,7 +42,9 @@ namespace FileInOut.Output.Calculix
         public override string GetKeywordString()
         {
             string perturbation = _step.Perturbation ? ", Perturbation" : "";
-            string nlGeom = _step.Nlgeom ? ", Nlgeom" : (_turnNlgeomOff ? ", Nlgeom=NO" : "");
+            // The solver does not take both options; in a step without Nlgeom it can only be left from the step before
+            bool nlgeomOn = _step.Nlgeom && (_step.IsNlgeomSupported() || !_step.Perturbation);
+            string nlGeom = nlgeomOn ? ", Nlgeom" : (_turnNlgeomOff ? ", Nlgeom=NO" : "");
             string inc = "";
             if (_step.IncrementationType != IncrementationTypeEnum.Default) inc = ", Inc=" + _step.MaxIncrements;
             //

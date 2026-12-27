@@ -200,8 +200,8 @@ namespace PrePoMax
             DynamicCustomTypeDescriptor.GetProperty(nameof(N1)).SetIsReadOnly(readOnly);
             DynamicCustomTypeDescriptor.GetProperty(nameof(N2)).SetIsReadOnly(readOnly);
             DynamicCustomTypeDescriptor.GetProperty(nameof(N3)).SetIsBrowsable(visible);
-            // Phase
-            DynamicCustomTypeDescriptor.GetProperty(nameof(Phase)).SetIsBrowsable(_cenLoad.Complex);
+            // Phase - a steady state dynamics step takes only the speed of the Coriolis forces from the load
+            DynamicCustomTypeDescriptor.GetProperty(nameof(Phase)).SetIsBrowsable(false);
         }
     }
 

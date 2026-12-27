@@ -3326,8 +3326,8 @@ namespace FileInOut.Output
             else complexLoadType = ComplexLoadTypeEnum.None;
             //
             AppendLoad(model, load, referencePoints, massElementSetNames, nodeCoordinateSystems, complexLoadType, parent);
-            // Load case=2 - Imaginary component
-            if (step is SteadyStateDynamicsStep && load.Complex && load.PhaseDeg.Value != 0)
+            // Load case=2 - Imaginary component; the solver takes only the speed of the Coriolis forces from a centrifugal load
+            if (step is SteadyStateDynamicsStep && load.Complex && load.PhaseDeg.Value != 0 && !(load is CentrifLoad))
                 AppendLoad(model, load, referencePoints, massElementSetNames, nodeCoordinateSystems,
                            ComplexLoadTypeEnum.Imaginary, parent);
         }

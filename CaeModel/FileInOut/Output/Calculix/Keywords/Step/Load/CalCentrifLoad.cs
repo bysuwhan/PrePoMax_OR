@@ -57,9 +57,7 @@ namespace FileInOut.Output.Calculix
         {
             StringBuilder sb = new StringBuilder();
             //
-            double ratio = GetComplexRatio(_complexLoadType, _load.PhaseDeg.Value);
-            //
-            Vec3D n = ratio * new Vec3D(_load.N1.Value, _load.N2.Value, _load.N3.Value);
+            Vec3D n = new Vec3D(_load.N1.Value, _load.N2.Value, _load.N3.Value);
             n.Normalize();
             //
             foreach (var regionName in _regionNames)
