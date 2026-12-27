@@ -101,7 +101,7 @@ namespace FileInOut.Input
             else if (_type == typeof(MomentLoad)) return "Moment";
             else if (_type == typeof(DLoad)) return "Pressure";
             else if (_type == typeof(ShellEdgeLoad)) return "Normal_shell_edge_load";
-            else if (_type == typeof(GravityLoad)) return "Gravity";
+            else if (_type == typeof(GravityLoad)) return "Grav";
             else if (_type == typeof(CentrifLoad)) return "Centrifugal_load";
             else if (_type == typeof(BodyForce)) return "Body_force";
             else if (_type == typeof(CFlux)) return "Concentrated_flux";

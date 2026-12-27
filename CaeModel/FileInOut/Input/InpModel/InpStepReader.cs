@@ -391,10 +391,7 @@ namespace FileInOut.Input
         // Step
         private void SetStepOptions(Step step, InpKeywordLine stepLine)
         {
-            string name = stepLine.Get("NAME");
-            if (name == null || NamedClass.CheckNameError(name, null) != null || _steps.ContainsKey(name))
-                name = _steps.GetNextNumberedKey("Step");
-            step.Name = name;
+            step.Name = _steps.GetNextNumberedKey("Step");
             step.FieldOutputs.Clear();
             step.Perturbation = stepLine.Has("PERTURBATION");
             step.Nlgeom = stepLine.IsOn("NLGEOM");

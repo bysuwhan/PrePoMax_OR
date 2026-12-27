@@ -760,6 +760,7 @@ namespace FileInOut.Input
         {
             // The last value of a degree of freedom applies, so a covered one is removed
             string name = null;
+            boundary.IsBeforeSteps = _step == null && !_isKeptStep;
             HashSet<int> nodeIds = new HashSet<int>(boundary.Region.NodeIds);
             foreach (var ended in _endedBoundaries)
             {

@@ -33,6 +33,7 @@ namespace FileInOut.Input
         public double Temperature { get; set; }
         public int StepNumber { get; set; }
         public double PhaseDeg { get; set; }
+        public bool IsBeforeSteps { get; set; }
         public string Signature { get { return _type.Name + "|" + string.Join("|", _values) + "|" + Temperature; } }
 
 
@@ -72,10 +73,11 @@ namespace FileInOut.Input
         }
         public string GetBaseName()
         {
-            if (_type == typeof(TemperatureBC)) return "Temperature";
-            else if (_type == typeof(SubmodelBC)) return "Submodel";
-            else if (_type == typeof(FixedBC)) return "Fixed";
-            else return "Displacement_rotation";
+            // The numbers of the boundary conditions of a step do not depend on those given before the steps
+            string name = IsBeforeSteps ? "Model_" : "";
+            if (_type == typeof(TemperatureBC)) return name + "Temperature";
+            else if (_type == typeof(SubmodelBC)) return name + "Submodel";
+            else return name + "Displacement_rotation";
         }
         public void SetReached(InpBoundaryData previous, bool isSameRegion)
         {
