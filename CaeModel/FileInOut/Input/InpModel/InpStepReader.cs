@@ -52,10 +52,15 @@ namespace FileInOut.Input
         private readonly List<CalculixUserKeyword> _userKeywords;
         private readonly InpConditionReader _conditions;
         private readonly List<string[]> _submodels;
+        private readonly List<string[]> _transforms;
         private readonly List<string> _modelBoundaries;
         private Step _previousStep;
         private int _outputFrequency;
         private bool _isNlgeom;
+
+
+        // Properties                                                                                                               
+        public CaeGlobals.OrderedDictionary<string, CoordinateSystem> CoordinateSystems { get; }
 
 
         // Constructors                                                                                                             
@@ -73,6 +78,9 @@ namespace FileInOut.Input
             _userKeywords = userKeywords;
             _conditions = new InpConditionReader(mesh, model.Properties.ModelSpace, referencePoints, amplitudes, folder);
             _submodels = new List<string[]>();
+            _transforms = new List<string[]>();
+            CoordinateSystems = new CaeGlobals.OrderedDictionary<string, CoordinateSystem>("Coordinate Systems",
+                                                                                           StringComparer.OrdinalIgnoreCase);
             _modelBoundaries = new List<string>();
             _previousStep = null;
             _outputFrequency = 1;
@@ -87,9 +95,52 @@ namespace FileInOut.Input
             _conditions.Read(dataSet);
             _modelBoundaries.Add(string.Join(Environment.NewLine, dataSet));
         }
+        public void SetMassSectionNames(Dictionary<string, string> massSectionNames)
+        {
+            _conditions.SetMassSectionNames(massSectionNames);
+        }
         public void AddSubmodel(string[] dataSet)
         {
             _submodels.Add(dataSet);
+        }
+        public bool ReadModelKeyword(string[] dataSet, IDictionary<string, InitialCondition> initialConditions)
+        {
+            InpKeywordLine keywordLine = new InpKeywordLine(dataSet[0]);
+            try
+            {
+                if (keywordLine.Keyword == "*INITIALCONDITIONS")
+                    return _conditions.ReadInitialConditions(dataSet, initialConditions);
+                else if (keywordLine.Keyword == "*PHYSICALCONSTANTS") return ReadPhysicalConstants(keywordLine);
+                else if (keywordLine.Keyword == "*TRANSFORM")
+                {
+                    _transforms.Add(dataSet);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                InpFileReader.AddWarning("The keyword was kept as a user keyword, because it could not be read (" +
+                                         ex.Message + "): " + dataSet[0]);
+            }
+            return false;
+        }
+        private bool ReadPhysicalConstants(InpKeywordLine keywordLine)
+        {
+            // *Physical constants, Absolute zero=-273.15, Stefan Boltzmann=5.67E-11, Newton gravity=6.67E-11
+            double undefined = double.PositiveInfinity;
+            ModelProperties properties = _model.Properties;
+            if (properties.AbsoluteZero != undefined || properties.StefanBoltzmann != undefined ||
+                properties.NewtonGravity != undefined ||
+                keywordLine.GetOptionTextsExcept(new string[] { "ABSOLUTE ZERO", "STEFAN BOLTZMANN", "NEWTON GRAVITY" }).Length > 0)
+                return false;
+            //
+            double absoluteZero = keywordLine.GetDouble("ABSOLUTE ZERO") ?? undefined;
+            double stefanBoltzmann = keywordLine.GetDouble("STEFAN BOLTZMANN") ?? undefined;
+            double newtonGravity = keywordLine.GetDouble("NEWTON GRAVITY") ?? undefined;
+            properties.AbsoluteZero = absoluteZero;
+            properties.StefanBoltzmann = stefanBoltzmann;
+            properties.NewtonGravity = newtonGravity;
+            return true;
         }
         public void ReadStep(string[][] dataSets, ref int dataSetId)
         {
@@ -165,6 +216,10 @@ namespace FileInOut.Input
         public void Finish()
         {
             _conditions.EndBodyFluxes(_steps.Values, _userKeywords);
+            foreach (string[] dataSet in _transforms)
+            {
+                if (!ReadTransform(dataSet)) KeepModelKeyword(string.Join(Environment.NewLine, dataSet));
+            }
             // The writer collects the node sets of the submodel keyword from the boundary conditions
             HashSet<string> regionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in _steps)
@@ -198,6 +253,72 @@ namespace FileInOut.Input
                 }
                 else KeepModelKeyword(string.Join(Environment.NewLine, dataSet));
             }
+        }
+        private bool ReadTransform(string[] dataSet)
+        {
+            // *Transform, Nset=Set_1, Type=C
+            // 0, 0, 0, 0, 0, 1
+            FeNodeSet nodeSet;
+            InpKeywordLine keywordLine = new InpKeywordLine(dataSet[0]);
+            string nodeSetName = keywordLine.Get("NSET");
+            string type = keywordLine.GetUpper("TYPE") ?? "R";
+            string[] fields = dataSet.Length == 2 ? InpKeywordLine.SplitDataLine(dataSet[1]) : new string[0];
+            if (nodeSetName == null || !_mesh.NodeSets.TryGetValue(nodeSetName, out nodeSet) || (type != "R" && type != "C") ||
+                fields.Length != 6 || fields.Any(field => field.Length == 0) ||
+                keywordLine.GetOptionTextsExcept(new string[] { "NSET", "TYPE" }).Length > 0) return false;
+            // The transformation holds for everything prescribed at the nodes, while the model has it on a boundary condition
+            HashSet<int> nodeIds = new HashSet<int>(nodeSet.Labels);
+            List<DisplacementRotation> displacements = new List<DisplacementRotation>();
+            foreach (Step step in _steps.Values)
+            {
+                foreach (BoundaryCondition boundaryCondition in step.BoundaryConditions.Values)
+                {
+                    if (boundaryCondition is TemperatureBC || !AreAnyNodesInRegion(boundaryCondition, nodeIds)) continue;
+                    if (!(boundaryCondition is DisplacementRotation displacement) ||
+                        !string.Equals(displacement.RegionName, nodeSet.Name, StringComparison.OrdinalIgnoreCase) ||
+                        displacement.CoordinateSystemName != CoordinateSystem.DefaultCoordinateSystemName) return false;
+                    displacements.Add(displacement);
+                }
+                foreach (Load load in step.Loads.Values)
+                {
+                    if ((load is CLoad || load is MomentLoad) && AreAnyNodesInRegion(load, nodeIds)) return false;
+                }
+            }
+            if (displacements.Count == 0) return false;
+            //
+            double[] values;
+            try { values = fields.Select(InpKeywordLine.ParseDouble).ToArray(); }
+            catch (FormatException) { return false; }
+            Vec3D first = new Vec3D(values.Take(3).ToArray());
+            Vec3D second = new Vec3D(values.Skip(3).ToArray());
+            Vec3D axisX = first;
+            Vec3D axisY = second;
+            if (type == "C")
+            {
+                // The model has the axis of the cylindrical system normal to the directions to the two points
+                Vec3D axisZ = second - first;
+                if (axisZ.Normalize() == 0) return false;
+                axisX = Vec3D.CrossProduct(Math.Abs(axisZ.X) < 0.9 ? new Vec3D(1, 0, 0) : new Vec3D(0, 1, 0), axisZ);
+                axisX.Normalize();
+                axisY = Vec3D.CrossProduct(axisZ, axisX);
+            }
+            if (Vec3D.CrossProduct(axisX, axisY).Len < 1E-6 * axisX.Len * axisY.Len || axisX.Len == 0) return false;
+            bool twoD = _model.Properties.ModelSpace.IsTwoD();
+            if (twoD && (axisX.Z != 0 || axisY.Z != 0)) return false;
+            //
+            string name = CoordinateSystems.GetNextNumberedKey("Transform");
+            CoordinateSystem coordinateSystem =
+                InpSectionReader.GetCoordinateSystem(name, type == "C" ? first.Coor : new double[3], axisX.Coor, axisY.Coor, twoD);
+            if (type == "C") coordinateSystem.Type = CoordinateSystemTypeEnum.Cylindrical;
+            CoordinateSystems.Add(name, coordinateSystem);
+            foreach (DisplacementRotation displacement in displacements) displacement.CoordinateSystemName = name;
+            return true;
+        }
+        private bool AreAnyNodesInRegion(IMultiRegion item, HashSet<int> nodeIds)
+        {
+            FeNodeSet nodeSet;
+            return item.RegionType == RegionTypeEnum.NodeSetName && _mesh.NodeSets.TryGetValue(item.RegionName, out nodeSet) &&
+                   nodeSet.Labels.Any(nodeIds.Contains);
         }
         private static void CheckReadOptions(InpKeywordLine keywordLine)
         {
@@ -735,6 +856,8 @@ namespace FileInOut.Input
                         regionType = RegionTypeEnum.ReferencePointName;
                     }
                 }
+                // The nodes of the reference points do not stay in the mesh
+                if (regionType == RegionTypeEnum.NodeSetName && _conditions.AreReferencePointNodes(nodeSet.Labels)) return false;
                 historyOutput = new NodalHistoryOutput(step.HistoryOutputs.GetNextNumberedKey("NH-Output"),
                                                        (NodalHistoryVariable)variables, regionName, regionType);
             }

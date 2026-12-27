@@ -57,11 +57,13 @@ namespace FileInOut.Input
         private readonly Dictionary<string, HashSet<int>> _surfaceFaces;
         private readonly HashSet<string> _openedKeywords;
         private readonly HashSet<string> _clearedKeptKeywords;
+        private readonly HashSet<string> _keptInitialConditions;
         private readonly List<InpBoundaryData> _boundaries;
         private readonly List<InpLoadData> _loads;
         private readonly List<InpTemperatureData> _temperatures;
         private readonly List<InpKeptBlock> _keptBlocks;
         private readonly List<Step> _bodyFluxEndSteps;
+        private Dictionary<string, string> _massSectionNames;
         private Step _step;
         private bool _temperaturesGiven;
         private bool _temperaturesCleared;
@@ -81,11 +83,13 @@ namespace FileInOut.Input
             _surfaceFaces = new Dictionary<string, HashSet<int>>();
             _openedKeywords = new HashSet<string>();
             _clearedKeptKeywords = new HashSet<string>();
+            _keptInitialConditions = new HashSet<string>();
             _boundaries = new List<InpBoundaryData>();
             _loads = new List<InpLoadData>();
             _temperatures = new List<InpTemperatureData>();
             _keptBlocks = new List<InpKeptBlock>();
             _bodyFluxEndSteps = new List<Step>();
+            _massSectionNames = new Dictionary<string, string>();
         }
 
 
@@ -93,6 +97,11 @@ namespace FileInOut.Input
         public static bool IsConditionKeyword(string keyword)
         {
             return _readOptions.ContainsKey(keyword);
+        }
+        // The names of the mass sections by the names of their element sets
+        public void SetMassSectionNames(Dictionary<string, string> massSectionNames)
+        {
+            _massSectionNames = massSectionNames;
         }
         // A step without a type of its own in the model is given as null, it takes over everything
         public void BeginStep(Step step, bool perturbation)
@@ -582,6 +591,14 @@ namespace FileInOut.Input
         {
             Type type = label == "GRAV" ? typeof(GravityLoad) : typeof(CentrifLoad);
             InpLoadData load = GetElementLoad(fields[0], "*DLOAD", type, label == "GRAV" ? 3 : 1);
+            string massSectionName;
+            if (load == null && _massSectionNames.TryGetValue(fields[0], out massSectionName))
+            {
+                load = new InpLoadData("*DLOAD", type, label == "GRAV" ? 3 : 1);
+                load.RegionType = RegionTypeEnum.MassSection;
+                load.RegionName = massSectionName;
+                load.Ids = new int[0];
+            }
             if (load == null || load.IsSingleElement || !IsLoadSupported(type)) return null;
             //
             double[] values = new double[7];
@@ -993,7 +1010,106 @@ namespace FileInOut.Input
             }
             return fileName;
         }
+        // Initial conditions
+        public bool ReadInitialConditions(string[] dataSet, IDictionary<string, InitialCondition> initialConditions)
+        {
+            // *Initial conditions, Type=Temperature
+            // Set_1, 20
+            // *Initial conditions, Type=Velocity
+            // Set_1, 3, -1000
+            InpKeywordLine keywordLine = new InpKeywordLine(dataSet[0]);
+            string type = keywordLine.GetUpper("TYPE");
+            bool isTemperature = type == "TEMPERATURE";
+            if (!isTemperature && type != "VELOCITY") return false;
+            //
+            List<InpBoundaryData> items = null;
+            if (!_keptInitialConditions.Contains(type) &&
+                keywordLine.GetOptionTextsExcept(new string[] { "TYPE" }).Length == 0)
+                items = isTemperature ? GetInitialTemperatures(dataSet) : GetInitialVelocities(dataSet);
+            if (items == null)
+            {
+                // The later values replace the earlier ones, so they stay behind them
+                _keptInitialConditions.Add(type);
+                InpFileReader.AddWarning("The initial conditions were kept as a user keyword: " + dataSet[0]);
+                return false;
+            }
+            //
+            foreach (var item in items)
+            {
+                InpNodeRegion region = item.Region;
+                SetNodeRegionName(region);
+                InitialCondition initialCondition;
+                string name = initialConditions.GetNextNumberedKey(isTemperature ? "Initial_temperature" : "Initial_velocity");
+                if (isTemperature) initialCondition = new InitialTemperature(name, region.Name, region.Type, item.Temperature);
+                else
+                {
+                    double[] v = item.Values.Select(value => double.IsNaN(value) ? 0 : value).ToArray();
+                    initialCondition = new InitialTranslationalVelocity(name, region.Name, region.Type, v[0], v[1], v[2], _twoD);
+                }
+                initialConditions.Add(name, initialCondition);
+            }
+            return true;
+        }
+        private List<InpBoundaryData> GetInitialTemperatures(string[] dataSet)
+        {
+            List<InpBoundaryData> items = new List<InpBoundaryData>();
+            foreach (string line in dataSet.Skip(1))
+            {
+                string[] fields = InpKeywordLine.SplitDataLine(line);
+                InpNodeRegion region = GetNodeRegion(fields[0], false);
+                if (region == null || fields.Length < 2 || fields.Skip(2).Any(field => field.Length > 0)) return null;
+                //
+                InpBoundaryData item = new InpBoundaryData(typeof(InitialTemperature), region);
+                item.Temperature = InpKeywordLine.ParseDouble(fields[1]);
+                items.Add(item);
+            }
+            return JoinInitialConditions(items);
+        }
+        private List<InpBoundaryData> GetInitialVelocities(string[] dataSet)
+        {
+            List<InpBoundaryData> items = new List<InpBoundaryData>();
+            Dictionary<string, InpBoundaryData> keyItem = new Dictionary<string, InpBoundaryData>();
+            foreach (string line in dataSet.Skip(1))
+            {
+                int dof;
+                string[] fields = InpKeywordLine.SplitDataLine(line);
+                InpNodeRegion region = GetNodeRegion(fields[0], true);
+                if (region == null || region.IsRotation || fields.Length < 3 || !int.TryParse(fields[1], out dof) || dof < 1 ||
+                    dof > (_twoD ? 2 : 3)) return null;
+                //
+                InpBoundaryData item;
+                if (!keyItem.TryGetValue(region.Key, out item))
+                {
+                    item = new InpBoundaryData(typeof(InitialTranslationalVelocity), region);
+                    keyItem.Add(region.Key, item);
+                    items.Add(item);
+                }
+                if (!double.IsNaN(item.Values[dof - 1])) return null;
+                item.Values[dof - 1] = InpKeywordLine.ParseDouble(fields[2]);
+            }
+            return JoinInitialConditions(items);
+        }
+        private static List<InpBoundaryData> JoinInitialConditions(List<InpBoundaryData> items)
+        {
+            // Joining the nodes changes the order of the values, which matters only for repeated nodes
+            HashSet<int> nodeIds = new HashSet<int>();
+            bool areRepeated = false;
+            foreach (var item in items)
+            {
+                if (nodeIds.Overlaps(item.Region.NodeIds)) areRepeated = true;
+                nodeIds.UnionWith(item.Region.NodeIds);
+            }
+            if (areRepeated && items.Any(item => item.Region.Name == null || item.Type != typeof(InitialTemperature))) return null;
+            //
+            items = JoinNodes(items, item => item.Region, item => item.Signature);
+            return items.Count == 0 || items.Count > MaxItemsFromOneKeyword ? null : items;
+        }
         // Regions
+        public bool AreReferencePointNodes(ICollection<int> nodeIds)
+        {
+            return _referencePoints.Count > 0 && nodeIds.Count > 0 && nodeIds.All(id => _referencePoints.Values.Any(
+                   point => point.CreatedFromRefNodeId1 == id || point.CreatedFromRefNodeId2 == id));
+        }
         private InpNodeRegion GetNodeRegion(string name, bool allowReferencePoint)
         {
             int nodeId;
@@ -1013,6 +1129,8 @@ namespace FileInOut.Input
                                                  new int[] { entry.Value.CreatedFromRefNodeId1 }, isRotation);
                 }
             }
+            // The nodes of the reference points do not stay in the mesh
+            if (AreReferencePointNodes(nodeSet == null ? new int[] { nodeId } : nodeSet.Labels)) return null;
             if (nodeSet != null) return new InpNodeRegion(nodeSet.Name, RegionTypeEnum.NodeSetName, nodeSet.Labels, false);
             if (!_mesh.Nodes.ContainsKey(nodeId)) return null;
             return new InpNodeRegion(null, RegionTypeEnum.NodeSetName, new int[] { nodeId }, false);

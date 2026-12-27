@@ -102,6 +102,7 @@ namespace FileInOut.Input
                 { "C3D20R", GetParabolicHexaElement },
                 { "DC3D20", GetParabolicHexaElement }
             };
+        private const int MaxUserKeywords = 100;
         private static List<string> _errors;
         private static List<string> _warnings;
         private static string[] _splitterComma = new string[] { "," };
@@ -115,13 +116,10 @@ namespace FileInOut.Input
                                                                               "*NSET",
                                                                               "*ELSET",
                                                                               "*SURFACE",
-                                                                              "*RIGID BODY",
                                                                               "*MATERIAL",
                                                                               "*DENSITY",
                                                                               "*ELASTIC",
                                                                               "*PLASTIC",
-                                                                              "*SOLID SECTION",
-                                                                              "*SHELL SECTION",
                                                                               "*STEP",
                                                                               "*STATIC",
                                                                               "*FREQUENCY",
@@ -163,9 +161,9 @@ namespace FileInOut.Input
                                                                                  "*USER MATERIAL"
         };
         private static HashSet<string> _surfaceInteractionKeywords = new HashSet<string> { "*FRICTION",
-                                                                                           "*GAP CONDUCTANCE",
-                                                                                           "*GAP HEAT GENERATION",
-                                                                                           "*SURFACE BEHAVIOR"
+                                                                                           "*GAPCONDUCTANCE",
+                                                                                           "*GAPHEATGENERATION",
+                                                                                           "*SURFACEBEHAVIOR"
         };
 
         // The options the reader takes over, by keyword; any other option of these keywords is reported as not imported
@@ -174,7 +172,15 @@ namespace FileInOut.Input
             { "*NSET", new string[] { "NSET", "GENERATE" } },
             { "*ELSET", new string[] { "ELSET", "GENERATE" } },
             { "*SURFACE", new string[] { "NAME", "TYPE" } },
-            { "*RIGID BODY", new string[] { "NSET", "REF NODE", "ROT NODE" } },
+            { "*RIGID BODY", new string[] { "NSET", "ELSET", "REF NODE", "ROT NODE" } },
+            { "*COUPLING", new string[] { "REF NODE", "SURFACE", "CONSTRAINT NAME", "ORIENTATION" } },
+            { "*TIE", new string[] { "NAME", "POSITION TOLERANCE", "ADJUST", "CYCLIC SYMMETRY", "MULTISTAGE", "FLUID PERIODIC",
+                                     "FLUID CYCLIC" } },
+            { "*CYCLIC SYMMETRY MODEL", new string[] { "N", "NGRAPH", "TIE", "ELSET", "CHECK" } },
+            { "*CONTACT PAIR", new string[] { "INTERACTION", "TYPE", "SMALL SLIDING", "ADJUST" } },
+            { "*SURFACE BEHAVIOR", new string[] { "PRESSURE-OVERCLOSURE" } },
+            { "*FRICTION", new string[] { } },
+            { "*GAP CONDUCTANCE", new string[] { "USER" } },
             { "*MATERIAL", new string[] { "NAME" } },
             { "*DENSITY", new string[] { } },
             { "*SLIP WEAR", new string[] { } },
@@ -183,8 +189,10 @@ namespace FileInOut.Input
             { "*EXPANSION", new string[] { "ZERO" } },
             { "*CONDUCTIVITY", new string[] { } },
             { "*SPECIFIC HEAT", new string[] { } },
-            { "*SOLID SECTION", new string[] { "ELSET", "MATERIAL" } },
-            { "*SHELL SECTION", new string[] { "ELSET", "MATERIAL", "OFFSET" } },
+            { "*SOLID SECTION", new string[] { "ELSET", "MATERIAL", "ORIENTATION", "COMPOSITE", "NODAL THICKNESS" } },
+            { "*SHELL SECTION", new string[] { "ELSET", "MATERIAL", "OFFSET", "ORIENTATION", "COMPOSITE", "NODAL THICKNESS" } },
+            { "*MEMBRANE SECTION", new string[] { "ELSET", "MATERIAL", "OFFSET", "ORIENTATION", "COMPOSITE",
+                                                  "NODAL THICKNESS" } },
             { "*AMPLITUDE", new string[] { "NAME", "TIME", "SHIFTX", "SHIFTY" } },
             { "*SURFACE INTERACTION", new string[] { "NAME" } }
         };
@@ -250,8 +258,18 @@ namespace FileInOut.Input
                     new CaeGlobals.OrderedDictionary<string, ContactPair>("Contact Pairs", sc);
                 CaeGlobals.OrderedDictionary<string, Amplitude> amplitudes = new CaeGlobals.OrderedDictionary<string, Amplitude>("Amplitudes", sc);
                 CaeGlobals.OrderedDictionary<string, Step> steps = new CaeGlobals.OrderedDictionary<string, Step>("Steps", sc);
+                CaeGlobals.OrderedDictionary<string, InitialCondition> initialConditions =
+                    new CaeGlobals.OrderedDictionary<string, InitialCondition>("Initial Conditions", sc);
                 List<CalculixUserKeyword> userKeywords = new List<CalculixUserKeyword>();
                 //
+                bool twoD = model.Properties.ModelSpace.IsTwoD();
+                InpKeptElements keptElements = new InpKeptElements();
+                InpReferencePointReader referencePointReader =
+                    new InpReferencePointReader(mesh, twoD, referencePoints, dataSets);
+                InpInteractionReader interactionReader =
+                    new InpInteractionReader(mesh, twoD, referencePointReader, constraints, surfaceInteractions, contactPairs);
+                InpSectionReader sectionReader =
+                    new InpSectionReader(mesh, twoD, materials, sections, userKeywords, keptElements, dataSets);
                 InpStepReader stepReader = new InpStepReader(model, mesh, referencePoints, constraints, contactPairs, amplitudes,
                                                              steps, userKeywords, Path.GetDirectoryName(Path.GetFullPath(fileName)));
                 // The step reader checks the options of the keywords in the steps
@@ -283,6 +301,12 @@ namespace FileInOut.Input
                             mesh.Parts.Replace(oldName, newName, part);
                         }
                     }
+                    else if (keyword == "*ELEMENT" && dataSet.Length > 1)
+                    {
+                        // The rows are left only of the elements that are not supported
+                        keptElements.AddElements(dataSet);
+                        AddModelKeyword(dataSet, userKeywords);
+                    }
                     else if (keyword == "*NSET")
                     {
                         GetNodeOrElementSet("NSET", dataSet, mesh, out name, out ids);
@@ -291,34 +315,22 @@ namespace FileInOut.Input
                     }
                     else if (keyword == "*ELSET")
                     {
-                        GetNodeOrElementSet("ELSET", dataSet, mesh, out name, out ids);
+                        GetNodeOrElementSet("ELSET", dataSet, mesh, out name, out ids, keptElements);
+                        int numOfIds = ids == null ? 0 : ids.Length;
+                        ids = keptElements.KeepSet(name, ids, userKeywords);
+                        if (numOfIds > 0 && ids.Length == 0) continue;
                         if (NamedClass.CheckNameError(name, null) != null) AddError(NamedClass.CheckNameError(name, null));
                         else if (ids != null) mesh.AddElementSet(new FeElementSet(name, ids));
                     }
                     else if (keyword == "*SURFACE")
                     {
-                        FeSurface surface = GetSurface(dataSet, mesh, model.Properties.ModelSpace.IsTwoD());
+                        FeSurface surface = GetSurface(dataSet, mesh, twoD);
                         if (surface != null) mesh.AddSurface(surface);
-                    }
-                    else if (keyword == "*RIGID BODY")
-                    {
-                        Constraint constraint = GetRigidBody(dataSet, nodes, constraints, referencePoints);
-                        if (constraint != null) constraints.Add(constraint.Name, constraint);
                     }
                     else if (keyword == "*MATERIAL")
                     {
                         Material material = GetMaterial(dataSets, ref i, userKeywords);
                         if (material != null) materials.Add(material.Name, material);
-                    }
-                    else if (keyword == "*SOLID SECTION")
-                    {
-                        SolidSection section = GetSolidSection(dataSet, sections);
-                        if (section != null) sections.Add(section.Name, section);
-                    }
-                    else if (keyword == "*SHELL SECTION")
-                    {
-                        ShellSection section = GetShellSection(dataSet, sections);
-                        if (section != null) sections.Add(section.Name, section);
                     }
                     else if (keyword == "*AMPLITUDE")
                     {
@@ -343,17 +355,23 @@ namespace FileInOut.Input
                     }
                     else if (keyword == "*BOUNDARY") stepReader.ReadModelBoundary(dataSet);
                     else if (keyword == "*SUBMODEL") stepReader.AddSubmodel(dataSet);
+                    else if (sectionReader.TryRead(dataSet) || interactionReader.TryRead(dataSets, ref i)) { }
+                    else if (stepReader.ReadModelKeyword(dataSet, initialConditions)) { }
                     else if (!_knownKeywords.Contains(keyword))
                     {
-                        // User keyword
-                        CalculixUserKeyword userKeyword = new CalculixUserKeyword(dataSet.ToRows(dataSet.Length));
-                        userKeyword.Parent = "Model";
-                        userKeywords.Add(userKeyword);
+                        // The type of a coupling belongs to it
+                        string nextKeyword = i + 1 < dataSets.Length ?
+                                             InpKeywordLine.Normalize(dataSets[i + 1][0].Split(',')[0]) : null;
+                        if (keyword == "*COUPLING" && (nextKeyword == "*KINEMATIC" || nextKeyword == "*DISTRIBUTING"))
+                            dataSet = dataSet.Concat(dataSets[++i]).ToArray();
+                        AddModelKeyword(dataSet, userKeywords);
                     }
                     else if (!_meshKeywords.Contains(keyword))
                         AddWarning("The keyword was not imported at this place of the file: " + dataSet[0]);
                 }
                 stepReader.Finish();
+                sectionReader.Finish();
+                referencePointReader.RemoveNodes(userKeywords);
                 //
                 if (elementsToImport != ElementsToImport.All)
                 {
@@ -369,13 +387,23 @@ namespace FileInOut.Input
                 model.ImportMesh(mesh, model.GetReservedPartNames(), false, false);
                 // Add model items
                 foreach (var entry in referencePoints) model.Mesh.ReferencePoints.Add(entry.Key, entry.Value);
+                foreach (var entry in stepReader.CoordinateSystems) sectionReader.CoordinateSystems.Add(entry.Key, entry.Value);
+                foreach (var entry in sectionReader.CoordinateSystems) model.Mesh.CoordinateSystems.Add(entry.Key, entry.Value);
+                foreach (var entry in sectionReader.MaterialOrientations) model.MaterialOrientations.Add(entry.Key, entry.Value);
                 foreach (var entry in materials) model.Materials.Add(entry.Key, entry.Value);
                 foreach (var entry in sections) model.Sections.Add(entry.Key, entry.Value);
                 foreach (var entry in constraints) model.Constraints.Add(entry.Key, entry.Value);
                 foreach (var entry in surfaceInteractions) model.SurfaceInteractions.Add(entry.Key, entry.Value);
                 foreach (var entry in contactPairs) model.ContactPairs.Add(entry.Key, entry.Value);
                 foreach (var entry in amplitudes) model.Amplitudes.Add(entry.Key, entry.Value);
+                foreach (var entry in initialConditions) model.InitialConditions.Add(entry.Key, entry.Value);
                 foreach (var entry in steps) model.StepCollection.AddStep(entry.Value, false);
+                foreach (CalculixUserKeyword userKeyword in userKeywords)
+                {
+                    if (new InpKeywordLine(userKeyword.FirstLine).Keyword == "*ELEMENT")
+                        AddWarning("The elements have no counterpart in the model and were kept as a user keyword: " +
+                                   userKeyword.FirstLine);
+                }
                 // Group user keywords
                 StringBuilder sb;
                 CalculixUserKeyword mergedKeyword;
@@ -383,7 +411,7 @@ namespace FileInOut.Input
                 Dictionary<(object, string), List<CalculixUserKeyword>> keywordLineKeywords =
                     new Dictionary<(object, string), List<CalculixUserKeyword>>();
                 //
-                if (userKeywords.Count > 100)
+                if (userKeywords.Count > MaxUserKeywords)
                 {
                     foreach (CalculixUserKeyword userKeyword in userKeywords)
                     {
@@ -404,6 +432,7 @@ namespace FileInOut.Input
                         mergedKeyword.Parent = entry.Value.First().Parent;
                         userKeywords.Add(mergedKeyword);
                     }
+                    if (userKeywords.Count > MaxUserKeywords) userKeywords = MergeNeighbours(userKeywords);
                 }
                 // Add indices of user keywords
                 int[] indices;
@@ -740,6 +769,7 @@ namespace FileInOut.Input
         {
             string keyword = header.Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
             if (keyword != "*NODE" && keyword != "*ELEMENT") return false;
+            if (readModel && keyword == "*ELEMENT" && !IsElementTypeSupported(header)) return false;
             if (readModel) WriteDataToOutputStatic?.Invoke("Reading keyword line: " + header);
             if (keyword == "*NODE") AddNodes(header, rows, nodes, nodeSets);
             else AddElements(header, rows, elements, elementSets);
@@ -770,6 +800,26 @@ namespace FileInOut.Input
             return dataSets.ToArray();
         }
         //
+        private static void AddModelKeyword(string[] dataSet, List<CalculixUserKeyword> userKeywords)
+        {
+            CalculixUserKeyword userKeyword = new CalculixUserKeyword(dataSet.ToRows(dataSet.Length));
+            userKeyword.Parent = "Model";
+            userKeywords.Add(userKeyword);
+        }
+        private static List<CalculixUserKeyword> MergeNeighbours(List<CalculixUserKeyword> userKeywords)
+        {
+            List<CalculixUserKeyword> mergedKeywords = new List<CalculixUserKeyword>();
+            for (int i = 0; i < userKeywords.Count; i++)
+            {
+                StringBuilder sb = new StringBuilder(userKeywords[i].Data.TrimEnd());
+                CalculixUserKeyword mergedKeyword = userKeywords[i];
+                while (i + 1 < userKeywords.Count && userKeywords[i + 1].Parent == mergedKeyword.Parent)
+                    sb.AppendLine().Append(userKeywords[++i].Data.TrimEnd());
+                mergedKeyword.Data = sb.ToString();
+                mergedKeywords.Add(mergedKeyword);
+            }
+            return mergedKeywords;
+        }
         private static int[] GetKeywordIndices(CalculixUserKeyword userKeyword, List<CalculixKeyword> calculixKeywords,
                                                Stack<int> stackIndices)
         {
@@ -1014,6 +1064,11 @@ namespace FileInOut.Input
                 AddError(ex.Message);
             }
         }
+        private static bool IsElementTypeSupported(string header)
+        {
+            string elementType = new InpKeywordLine(header).GetUpper("TYPE");
+            return elementType == null || TryGetElementReader(elementType, out _, out _);
+        }
         private static bool TryGetElementReader(string elementType, out string supportedElementType,
                                                 out RowReader<FeElement> elementReader)
         {
@@ -1051,7 +1106,8 @@ namespace FileInOut.Input
             return null;
         }
         // Node/Element set
-        private static void GetNodeOrElementSet(string keywordName, string[] lines, FeMesh mesh, out string name, out int[] ids)
+        private static void GetNodeOrElementSet(string keywordName, string[] lines, FeMesh mesh, out string name, out int[] ids,
+                                                InpKeptElements keptElements = null)
         {
             name = null;
             ids = null;
@@ -1118,6 +1174,9 @@ namespace FileInOut.Input
                             else
                             {
                                 setName = id.ToString();
+                                HashSet<int> keptIds = null;
+                                if (keptElements != null && keptElements.TryGetSet(setName, out keptIds)) setIds.AddRange(keptIds);
+                                //
                                 if (keywordName == "NSET" && mesh.NodeSets.TryGetValue(setName, out nodeSet))
                                 {
                                     setIds.AddRange(nodeSet.Labels);
@@ -1130,7 +1189,8 @@ namespace FileInOut.Input
                                 {
                                     setIds.AddRange(part.Labels);
                                 }
-                                else WriteDataToOutputStatic("The set named '" + setName + "' was not found.");
+                                else if (keptIds == null)
+                                    WriteDataToOutputStatic("The set named '" + setName + "' was not found.");
                             }
                         }
                     }
@@ -1318,70 +1378,6 @@ namespace FileInOut.Input
                 if (!allFound) mesh.ElementSets[elementSetName].Valid = false;
             }
             return elementSetName;
-        }
-        // Rigid body
-        private static Constraint GetRigidBody(string[] lines, Dictionary<int, FeNode> nodes,
-                                               CaeGlobals.OrderedDictionary<string, Constraint> constraints,
-                                               CaeGlobals.OrderedDictionary<string, FeReferencePoint> referencePoints)
-        {
-            try
-            {
-                if (lines.Length > 1)
-                {
-                    _errors.Add("Only one line expected for the rigid body: " + lines[0]);
-                    return null;
-                }
-                //
-                string nodeSetName;
-                int nodeId1 = -1;
-                int nodeId2 = -1;
-                string[] record1;
-                string[] record2;
-                //*Rigid body, Nset=internal-2_Element-Selection, Ref node=57885, Rot node=57886
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length != 4)
-                {
-                    _errors.Add("Unsupported line formatting for the rigid body: " + lines[0]);
-                    return null;
-                }
-                //
-                record2 = record1[1].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                nodeSetName = record2[1];
-                //
-                record2 = record1[2].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                nodeId1 = int.Parse(record2[1]);
-                //
-                record2 = record1[3].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                nodeId2 = int.Parse(record2[1]);
-                // Check for existing reference point
-                string referencePointName = null;
-                foreach (var entry in referencePoints)
-                {
-                    if (entry.Value.CreatedFromRefNodeId1 == nodeId1)
-                    {
-                        referencePointName = entry.Key;
-                        break;
-                    }
-                }
-                // Create a new reference point if it was not found
-                if (referencePointName == null)
-                {
-                    referencePointName = referencePoints.GetNextNumberedKey("RP");
-                    FeNode node = nodes[nodeId1];
-                    FeReferencePoint referencePoint = new FeReferencePoint(referencePointName, node, nodeId2);
-                    referencePoints.Add(referencePointName, referencePoint);
-                }
-                //
-                string rigidBodyName = constraints.GetNextNumberedKey("Constraint");
-                RigidBody rigidBody = new RigidBody(rigidBodyName, referencePointName, nodeSetName,
-                                                    RegionTypeEnum.NodeSetName, false);
-                return rigidBody;                
-            }
-            catch
-            {
-                _errors.Add("Failed to import rigid body: " + lines[0]);
-                return null;
-            }
         }
         // Material
         private static Material GetMaterial(string[][] dataSets, ref int dataSetId, List<CalculixUserKeyword> userKeywords)
@@ -1979,84 +1975,6 @@ namespace FileInOut.Input
                 return null;
             }
         }
-        // Section
-        private static SolidSection GetSolidSection(string[] dataSet, CaeGlobals.OrderedDictionary<string, Section> sections)
-        {
-            // Solid section can exist in two (2) formats as shown below:
-            // *Solid Section, ELSET=STEEL_A, MATERIAL=STEEL_A
-            // *Solid Section, MATERIAL=STEEL_A, ELSET=STEEL_A
-            string regionName = null;
-            string materialName = null;
-            try
-            {
-                string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                foreach (var rec in record1)
-                {
-                    string[] record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length != 2) continue;
-                    else if (record2[0].Trim().ToUpper() == "ELSET") regionName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "MATERIAL") materialName = record2[1].Trim();
-                }
-                // Thickness for 2D
-                double thickness = 1;
-                if (dataSet.Length == 2)
-                {
-                    double.TryParse(dataSet[1], out thickness);
-                    if (thickness <= 0) thickness = 1;
-                }
-                //
-                string name = sections.GetNextNumberedKey("Section");
-                var section = new SolidSection(name, materialName, regionName, RegionTypeEnum.ElementSetName, thickness, false);
-                //
-                return section;
-            }
-            catch
-            {
-                _errors.Add("Failed to import section: " + dataSet.ToRows());
-                return null;
-            }
-        }
-        private static ShellSection GetShellSection(string[] dataSet, CaeGlobals.OrderedDictionary<string, Section> sections)
-        {
-            // *Shell section, Elset=S4R, Material=Material-1, Offset=0
-            // 5
-            string regionName = null;
-            string materialName = null;
-            double offset = 0;
-            try
-            {
-                string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                foreach (var rec in record1)
-                {
-                    string[] record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length != 2) continue;
-                    else if (record2[0].Trim().ToUpper() == "ELSET") regionName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "MATERIAL") materialName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "OFFSET") offset = double.Parse(record2[1]);
-                }
-                //
-                if (dataSet.Length == 2)
-                {
-                    record1 = dataSet[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    double thickness = double.Parse(record1[0]);
-                    //
-                    string name = sections.GetNextNumberedKey("Section");
-                    ShellSection section = new ShellSection(name, materialName, regionName, RegionTypeEnum.ElementSetName,
-                                                            thickness, false);
-                    section.Offset.SetEquationFromValue(offset);
-                    //
-                    return section;
-                }
-                else throw new Exception();
-            }
-            catch
-            {
-                _errors.Add("Failed to import section: " + dataSet.ToRows());
-                return null;
-            }
-        }
         // Surface interaction
         private static SurfaceInteraction GetSurfaceInteraction(string[][] dataSets, ref int dataSetId,
                                                                 List<CalculixUserKeyword> userKeywords)
@@ -2096,10 +2014,11 @@ namespace FileInOut.Input
                     {
                         dataSetId = i;
                         dataSet = dataSets[i];
-                        keyword = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
+                        keyword = InpKeywordLine.Normalize(dataSet[0].Split(',')[0]);
                         //
                         if (_surfaceInteractionKeywords.Contains(keyword))
                         {
+                            if (InpInteractionReader.TryReadProperty(surfaceInteraction, dataSet)) continue;
                             // User keyword
                             CalculixUserKeyword userKeyword = new CalculixUserKeyword(dataSet.ToRows(dataSet.Length));
                             userKeyword.Parent = surfaceInteraction;
