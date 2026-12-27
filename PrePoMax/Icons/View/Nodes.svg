@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
   <path d="M1.5 5.5 5.5 1.5H14.5V10.5L10.5 14.5H1.5ZM1.5 5.5H10.5V14.5M10.5 5.5 14.5 1.5" stroke="#4c4c4c" fill="none" stroke-linejoin="round"/>
-  <circle cx="1.5" cy="5.5" r="1.5" fill="#1e78e6"/>
-  <circle cx="10.5" cy="5.5" r="1.5" fill="#1e78e6"/>
-  <circle cx="10.5" cy="14.5" r="1.5" fill="#1e78e6"/>
-  <circle cx="1.5" cy="14.5" r="1.5" fill="#1e78e6"/>
-  <circle cx="5.5" cy="1.5" r="1.5" fill="#1e78e6"/>
-  <circle cx="14.5" cy="1.5" r="1.5" fill="#1e78e6"/>
-  <circle cx="14.5" cy="10.5" r="1.5" fill="#1e78e6"/>
+  <circle cx="1.5" cy="5.5" r="1.5" fill="#4c4c4c"/>
+  <circle cx="10.5" cy="5.5" r="1.5" fill="#4c4c4c"/>
+  <circle cx="10.5" cy="14.5" r="1.5" fill="#4c4c4c"/>
+  <circle cx="1.5" cy="14.5" r="1.5" fill="#4c4c4c"/>
+  <circle cx="5.5" cy="1.5" r="1.5" fill="#4c4c4c"/>
+  <circle cx="14.5" cy="1.5" r="1.5" fill="#4c4c4c"/>
+  <circle cx="14.5" cy="10.5" r="1.5" fill="#4c4c4c"/>
 </svg>
