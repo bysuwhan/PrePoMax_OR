@@ -312,6 +312,7 @@ namespace FileInOut.Input
                     else if (keyword == "*NSET")
                     {
                         GetNodeOrElementSet("NSET", dataSet, mesh, out name, out ids);
+                        ids = GetExistingIds(dataSet, ids, mesh.Nodes);
                         if (NamedClass.CheckNameError(name, null) != null) AddError(NamedClass.CheckNameError(name, null));
                         else if (ids != null) mesh.AddNodeSet(new FeNodeSet(name, ids));
                     }
@@ -321,6 +322,7 @@ namespace FileInOut.Input
                         int numOfIds = ids == null ? 0 : ids.Length;
                         ids = keptElements.KeepSet(name, ids, userKeywords);
                         if (numOfIds > 0 && ids.Length == 0) continue;
+                        ids = GetExistingIds(dataSet, ids, mesh.Elements);
                         if (NamedClass.CheckNameError(name, null) != null) AddError(NamedClass.CheckNameError(name, null));
                         else if (ids != null) mesh.AddElementSet(new FeElementSet(name, ids));
                     }
@@ -1208,6 +1210,16 @@ namespace FileInOut.Input
                 WriteDataToOutputStatic(ex.Message);
             }
         }
+        // The solver accepts a set with the ids of nodes or elements that do not exist, a set of the model is then invalid
+        private static int[] GetExistingIds<T>(string[] dataSet, int[] ids, Dictionary<int, T> items)
+        {
+            if (ids == null || ids.All(items.ContainsKey)) return ids;
+            //
+            int[] existingIds = ids.Where(items.ContainsKey).ToArray();
+            if (existingIds.Length == 0) return ids;
+            AddWarning((ids.Length - existingIds.Length) + " ids that do not exist were left out of the set: " + dataSet[0]);
+            return existingIds;
+        }
         // Surface
         private static FeSurface GetSurface(string[] lines, FeMesh mesh, bool twoD)
         {
@@ -1902,6 +1914,11 @@ namespace FileInOut.Input
                     thermalExpansionTemp[i - 1] = new double[] { exp, T };
                 }
                 //
+                if (thermalExpansionTemp.All(row => row[0] == 0))
+                {
+                    AddWarning("The thermal expansion of 0 has no effect and was not imported.");
+                    return null;
+                }
                 ThermalExpansion thermalExpansion = new ThermalExpansion(thermalExpansionTemp);
                 thermalExpansion.ZeroTemperature = new EquationContainer(typeof(StringTemperatureConverter), zeroTemperature);
                 return thermalExpansion;
