@@ -68,14 +68,20 @@ namespace FileInOut.Input
                 return null;
             }
         }
-        // The elements of the mesh, of the user keywords and those the writer makes from the springs, masses and other items
-        public static HashSet<int> GetElementIds(FeModel model)
+        public static HashSet<int> GetKeptElementIds(FeModel model)
         {
-            HashSet<int> ids = new HashSet<int>(model.Mesh.Elements.Keys);
+            HashSet<int> ids = new HashSet<int>();
             if (model.CalculixUserKeywords != null)
             {
                 foreach (var entry in model.CalculixUserKeywords) AddElementIds(entry.Value.Data, ids);
             }
+            return ids;
+        }
+        // The elements of the mesh, of the user keywords and those the writer makes from the springs, masses and other items
+        public static HashSet<int> GetElementIds(FeModel model)
+        {
+            HashSet<int> ids = GetKeptElementIds(model);
+            if (model.Mesh != null) ids.UnionWith(model.Mesh.Elements.Keys);
             Stack<CalculixKeyword> keywords = new Stack<CalculixKeyword>(GetKeywords(model) ?? new List<CalculixKeyword>());
             while (keywords.Count > 0)
             {

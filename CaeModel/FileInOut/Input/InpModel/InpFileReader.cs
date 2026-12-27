@@ -426,6 +426,7 @@ namespace FileInOut.Input
                 uniqueNames.RenameOrientationItems(model, sectionReader.CoordinateSystems, sectionReader.MaterialOrientations,
                                                    initialConditions, steps);
                 //
+                MoveIdsAboveKeptElements(model, mesh);
                 model.ImportMesh(mesh, model.GetReservedPartNames(), false, false);
                 Dictionary<int, int> newNodeIds = GetNewIds(nodeIds, mesh.Nodes.Keys);
                 Dictionary<int, int> newElementIds = GetNewIds(elementIds, mesh.Elements.Keys);
@@ -867,6 +868,21 @@ namespace FileInOut.Input
             }
             if (!rows.ReadLine().IsEmpty) throw new InvalidDataException("The INP file changed while reading.");
             return dataSets;
+        }
+        // The mesh of the model does not know the elements kept in the user keywords, and would give their ids away
+        private static void MoveIdsAboveKeptElements(FeModel model, FeMesh mesh)
+        {
+            if (model.Mesh == null || mesh.Elements.Count == 0) return;
+            HashSet<int> keptIds = InpModelUserKeywords.GetKeptElementIds(model);
+            if (keptIds.Count == 0) return;
+            //
+            HashSet<int> pointNodeIds = model.Mesh.GetReferencePointNodeIds();
+            bool areNodesUsed = mesh.Nodes.Keys.Any(id => model.Mesh.Nodes.ContainsKey(id) || pointNodeIds.Contains(id));
+            bool areElementsUsed = mesh.Elements.Keys.Any(id => model.Mesh.Elements.ContainsKey(id) || keptIds.Contains(id));
+            if (!areNodesUsed && !areElementsUsed) return;
+            // The mesh is not renumbered again when it has no ids of the model
+            if (areNodesUsed) mesh.RenumberNodes(model.Mesh.GetMaxNodeIdWithReferencePoints() + 1);
+            mesh.RenumberElements(InpModelUserKeywords.GetElementIds(model).Max() + 1);
         }
         private static Dictionary<int, int> GetNewIds(int[] ids, IEnumerable<int> newIds)
         {
