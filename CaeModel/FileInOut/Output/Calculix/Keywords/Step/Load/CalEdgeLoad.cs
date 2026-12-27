@@ -29,6 +29,7 @@ namespace FileInOut.Output.Calculix
         [PmxKey(4)] private int[] _elementIds;
         [PmxKey(5)] private int[] _edgeNumbers;
         [PmxKey(6)] private double[] _values;
+        [NonSerialized] private FeMesh _mesh;
 
 
         // Properties
@@ -38,6 +39,7 @@ namespace FileInOut.Output.Calculix
         // Constructor
         public CalEdgeLoad(FeModel model, EdgeLoad load, ComplexLoadTypeEnum complexLoadType)
         {
+            _mesh = model.Mesh;
             _load = load;
             _complexLoadType = complexLoadType;
             if (load.Direction == EdgeLoadDirectionEnum.Normal && !load.TwoD)
@@ -82,11 +84,12 @@ namespace FileInOut.Output.Calculix
                 int numOfDirections = _load.TwoD ? 2 : 3;
                 for (int i = 0; i < _nodeIds.Length; i++)
                 {
+                    double[] force = GetVectorInNodeDirections(_nodeIds[i], _forces[i], _mesh);
                     for (int dir = 1; dir <= numOfDirections; dir++)
                     {
-                        if (_forces[i][dir - 1] == 0) continue;
+                        if (force[dir - 1] == 0) continue;
                         sb.AppendFormat("{0}, {1}, {2}", _nodeIds[i], dir,
-                                        (ratio * _forces[i][dir - 1]).ToCalculiX16String());
+                                        (ratio * force[dir - 1]).ToCalculiX16String());
                         sb.AppendLine();
                     }
                 }

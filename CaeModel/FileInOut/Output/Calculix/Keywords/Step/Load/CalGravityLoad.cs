@@ -61,6 +61,12 @@ namespace FileInOut.Output.Calculix
             //
             Vec3D f = ratio * new Vec3D(_load.F1.Value, _load.F2.Value, _load.F3.Value);
             double len = f.Normalize();
+            // The solver needs a direction also for a gravity of 0, as with the phase of 90 degrees
+            if (len == 0)
+            {
+                f = new Vec3D(_load.F1.Value, _load.F2.Value, _load.F3.Value);
+                if (f.Normalize() == 0) f = new Vec3D(1, 0, 0);
+            }
             //
             foreach (var regionName in _regionNames)
             {

@@ -38,6 +38,10 @@ namespace CaeModel
 
 
         // Methods                                                                                                                  
+        public override bool IsNlgeomSupported()
+        {
+            return true;
+        }
         public override bool IsPerturbationSupported()
         {
             return false;

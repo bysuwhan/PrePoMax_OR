@@ -1,0 +1,31 @@
+// PrePoMax - Copyright (C) 2016-2026 Matej Borovinšek
+//
+// Licensed under the terms defined in the LICENSE file located in the root directory of this source code.
+//
+// Source code: https://github.com/PrePoMax/PrePoMax
+//
+// Author: Matej Borovinšek
+// Contributors:
+
+using CaeModel;
+
+namespace FileInOut.Input
+{
+    // The place of a user keyword between the steps
+    internal class InpAfterStep
+    {
+        // Variables                                                                                                                
+        private readonly Step _step;
+
+
+        // Properties                                                                                                               
+        public Step Step { get { return _step; } }
+
+
+        // Constructors                                                                                                             
+        public InpAfterStep(Step step)
+        {
+            _step = step;
+        }
+    }
+}

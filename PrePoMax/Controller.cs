@@ -24458,6 +24458,23 @@ namespace PrePoMax
                                                                       "Continue?") == DialogResult.Cancel) return false;
                 }
             }
+            // Check for boundary conditions with different directions on the same nodes
+            string[] directionConflicts = _model.GetBoundaryConditionDirectionConflicts();
+            if (directionConflicts.Length > 0)
+            {
+                int maxNumOfLines = 20;
+                msg = "The following boundary conditions prescribe directions of different coordinate systems on the same " +
+                      "nodes. The solver uses one coordinate system for all boundary conditions of a node, so the results " +
+                      "will be wrong:" + Environment.NewLine + Environment.NewLine +
+                      string.Join(Environment.NewLine, directionConflicts.Take(maxNumOfLines));
+                if (directionConflicts.Length > maxNumOfLines)
+                    msg += Environment.NewLine + "... and " + (directionConflicts.Length - maxNumOfLines) + " more";
+                // A run nobody can answer is warned and goes on
+                if (MessageBoxes.Mode != MessageBoxModeEnum.Interactive || MessageBoxes.IsNonInteractiveThread)
+                    MessageBoxes.ShowWarning(msg);
+                else if (MessageBoxes.ShowWarningQuestionOKCancel(msg + Environment.NewLine + Environment.NewLine +
+                                                                  "Continue?") == DialogResult.Cancel) return false;
+            }
             // Check for contacts of different type
             if (_model.ContactPairs.Count > 0)
             {

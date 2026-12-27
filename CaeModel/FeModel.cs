@@ -1419,6 +1419,53 @@ namespace CaeModel
             return false;
         }
         //
+        // The solver uses one coordinate system for everything prescribed at a node, in all steps. Returns the pairs of boundary
+        // conditions that share nodes but not the directions. A boundary condition that fixes all directions can be combined
+        // with any other.
+        public string[] GetBoundaryConditionDirectionConflicts()
+        {
+            List<(string Name, string CoordinateSystemName, bool IsActive, bool HasDirections, HashSet<int> NodeIds)> items =
+                new List<(string, string, bool, bool, HashSet<int>)>();
+            foreach (var step in _stepCollection.StepsList)
+            {
+                foreach (var entry in step.BoundaryConditions)
+                {
+                    BoundaryCondition boundaryCondition = entry.Value;
+                    if (!boundaryCondition.Active || !boundaryCondition.Valid) continue;
+                    DisplacementRotation displacement = boundaryCondition as DisplacementRotation;
+                    if (displacement == null && !(boundaryCondition is SubmodelBC)) continue;
+                    //
+                    FeNodeSet nodeSet;
+                    string nodeSetName = null;
+                    if (boundaryCondition.RegionType == RegionTypeEnum.NodeSetName) nodeSetName = boundaryCondition.RegionName;
+                    else if (boundaryCondition.RegionType == RegionTypeEnum.SurfaceName)
+                        nodeSetName = _mesh.Surfaces[boundaryCondition.RegionName].NodeSetName;
+                    if (nodeSetName == null || !_mesh.NodeSets.TryGetValue(nodeSetName, out nodeSet)) continue;
+                    //
+                    CoordinateSystem coordinateSystem = null;
+                    if (displacement != null)
+                        _mesh.CoordinateSystems.TryGetValue(displacement.CoordinateSystemName, out coordinateSystem);
+                    items.Add((boundaryCondition.Name + " (" + step.Name + ")", coordinateSystem?.Name, step.Active,
+                               displacement == null || displacement.DependsOnDirections(), new HashSet<int>(nodeSet.Labels)));
+                }
+            }
+            //
+            List<string> conflicts = new List<string>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                for (int j = i + 1; j < items.Count; j++)
+                {
+                    if (items[i].CoordinateSystemName == items[j].CoordinateSystemName) continue;
+                    if (!(items[i].IsActive && items[i].HasDirections) && !(items[j].IsActive && items[j].HasDirections)) continue;
+                    // The global directions are lost only by a boundary condition that has directions
+                    if (items[i].CoordinateSystemName == null && !items[i].HasDirections) continue;
+                    if (items[j].CoordinateSystemName == null && !items[j].HasDirections) continue;
+                    int numOfNodes = items[i].NodeIds.Count(items[j].NodeIds.Contains);
+                    if (numOfNodes > 0) conflicts.Add(items[i].Name + " and " + items[j].Name + ": " + numOfNodes + " nodes");
+                }
+            }
+            return conflicts.ToArray();
+        }
         public int[] GetSectionAssignments(out Dictionary<int, int> elementIdSectionId)
         {
             return GetSectionAssignments(out elementIdSectionId, out _);
@@ -2647,42 +2694,14 @@ namespace CaeModel
         }
         public List<string> ImportMaterialsFromInpFile(string fileName, Action<string> WriteDataToOutput)
         {
-            FeModel model = new FeModel("Imported Materials", _unitSystem, false);
-            model.Properties.ModelSpace = _properties.ModelSpace;
-            // Add existing model materials to account for indexing of material user keywords
-            string existingMaterialName;
-            foreach (var entry in _materials)
-            {
-                existingMaterialName = "_internal_for_indices_" + entry.Key;
-                model.Materials.Add(existingMaterialName, entry.Value.DeepClone());
-            }
-            List<string> existingMaterialNames = model.Materials.Keys.ToList();
-            //
             InpFileReader.Read(fileName,
                                ElementsToImport.Solid | ElementsToImport.Shell,
-                               model,
+                               this,
                                WriteDataToOutput,
-                               out CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword>  indexedUserKeywords);
+                               out CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> indexedUserKeywords,
+                               true);
             //
             CalculixUserKeywords = indexedUserKeywords;
-            // Remove existing model materials
-            foreach (var materialName in existingMaterialNames) model.Materials.Remove(materialName);
-            //
-            string name;
-            foreach (var entry in model.Materials)
-            {
-                name = entry.Key;
-                if (_materials.ContainsKey(name))
-                {
-                    name += "_Imported";
-                    if (_materials.ContainsKey(name))
-                    {
-                        name = _materials.GetNextNumberedKey(name);
-                    }
-                }
-                entry.Value.Name = name;
-                _materials.Add(name, entry.Value);
-            }
             //
             return InpFileReader.Errors;
         }
