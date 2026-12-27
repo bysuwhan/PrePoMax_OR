@@ -18,7 +18,7 @@ namespace CaeMesh
     {
         // Variables                                                                                                                
         private const int NumOfRaisedRings = 2;
-        private static readonly List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> NoMirrors =
+        internal static readonly List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> NoMirrors =
             new List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)>();
 
 
@@ -44,7 +44,9 @@ namespace CaeMesh
             if (reached.Count > 0 && mirrors.Count > 0)
             {
                 var held = mirrors.Select(mirror => (mirror.Plane, Images: GetNodeImages(face, mirror.NodeImage)))
-                                  .Where(mirror => mirror.Images != null).ToArray();
+                                  .Where(mirror => mirror.Images != null &&
+                                                   mirror.Images.Take(face.NumOfFixedNodes).All(image =>
+                                                       image < face.NumOfFixedNodes)).ToArray();
                 planes = held.Select(mirror => mirror.Plane).ToArray();
                 nodeImages = held.Select(mirror => mirror.Images).ToArray();
                 foreach (int[] images in nodeImages) reached.UnionWith(reached.Select(node => images[node]).ToArray());
@@ -119,19 +121,18 @@ namespace CaeMesh
             }
         }
         /// <summary>
-        /// The image of every node of the face among its nodes, null when a node has none there or an inner node has a node
-        /// of an edge as its image.
+        /// The image of every node of the face among its nodes, null when a node has none there.
         /// </summary>
         private static int[] GetNodeImages(RowFace face, Dictionary<long, long> nodeImage)
         {
-            Dictionary<long, int> tagNode = Enumerable.Range(0, face.NodeTags.Count)
-                                                      .ToDictionary(node => face.NodeTags[node].ToInt64());
+            // The nodes of an edge inside the face are there once for each of its sides
+            Dictionary<long, int> tagNode = new Dictionary<long, int>();
+            for (int node = 0; node < face.NodeTags.Count; node++) tagNode[face.NodeTags[node].ToInt64()] = node;
             int[] images = new int[face.NodeTags.Count];
             for (int node = 0; node < images.Length; node++)
             {
                 if (!nodeImage.TryGetValue(face.NodeTags[node].ToInt64(), out long imageTag) ||
-                    !tagNode.TryGetValue(imageTag, out images[node]) ||
-                    node < face.NumOfFixedNodes != images[node] < face.NumOfFixedNodes) return null;
+                    !tagNode.TryGetValue(imageTag, out images[node])) return null;
             }
             return images;
         }

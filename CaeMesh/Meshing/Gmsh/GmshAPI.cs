@@ -1548,11 +1548,18 @@ namespace CaeMesh
                 GmshBoundaryLayerEnum boundaryLayer = shellGmsh != null ? shellGmsh.BoundaryLayer : GmshBoundaryLayerEnum.None;
                 RaiseWeakElements(surfaces.Select(surface => surface.Item2).Except(_repeatedSurfaceIds), structuredSurfaceIds,
                                   boundaryLayer);
-                if (!quasiStructured && gmshSetupItem.OptimizeFirstOrderShell == GmshOptimizeFirstOrderShellEnum.None)
+                bool choosesMeshes = !quasiStructured &&
+                                     gmshSetupItem.OptimizeFirstOrderShell == GmshOptimizeFirstOrderShellEnum.None;
+                if (choosesMeshes)
                     FreeShearedGrids(structuredSurfaceIds.Except(regionSurfaceIds)
                                                          .Except(_threeBlockFaces.Select(face => face.FaceId)),
                                      boundaryLayer, WriteGridFreeMessage);
                 MeasureComparedFaces(surfaces.Select(surface => surface.Item2));
+                SmoothLines(surfaces.Select(surface => surface.Item2).Except(_repeatedSurfaceIds), structuredSurfaceIds,
+                            boundaryLayer);
+                if (choosesMeshes)
+                    ChooseSmootherLines(surfaces.Select(surface => surface.Item2).Except(_repeatedSurfaceIds),
+                                        structuredSurfaceIds, boundaryLayer, WriteGridFreeMessage);
             }
             if (recombine && _mirrorPlanes.Count > 0) GmshMirrorNodes.CopyMeshes(_mirrorPlanes, HasSameSetting, true);
             MirrorSurfaceNodes(null);
@@ -1727,20 +1734,42 @@ namespace CaeMesh
         private void RaiseWeakElements(IEnumerable<int> surfaceIds, HashSet<int> structuredSurfaceIds,
                                        GmshBoundaryLayerEnum boundaryLayer)
         {
-            var mirrors = new List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage, HashSet<int> SurfaceIds)>();
-            foreach (GmshMirrorPlane plane in _mirrorPlanes)
-            {
-                List<int> mirroredSurfaceIds = GmshMirrorNodes.Place(plane, out Dictionary<long, long> nodeImage);
-                mirrors.Add((plane, nodeImage, new HashSet<int>(
-                    mirroredSurfaceIds.Where(id => plane.SurfaceIdImageId.TryGetValue(id, out int imageId) && imageId == id))));
-            }
+            var mirrors = _mirrorPlanes.Select(GetMirroredMeshes).ToList();
             foreach (int surfaceId in surfaceIds.OrderBy(id => id))
             {
                 if (Gmsh.Model.GetVisibility(2, surfaceId) != 1) continue;
                 GmshBoundaryRows.RaiseWeakElements(surfaceId, structuredSurfaceIds.Contains(surfaceId), boundaryLayer,
-                                                   mirrors.Where(mirror => mirror.SurfaceIds.Contains(surfaceId))
-                                                          .Select(mirror => (mirror.Plane, mirror.NodeImage)).ToList());
+                                                   GetOwnMirrors(mirrors, surfaceId));
             }
+        }
+        /// <summary>
+        /// Smooths the lines of the finished faces (GmshBoundaryRows.SmoothLines), after all that is decided by their corners. Of
+        /// two faces whose meshes are mirror images of each other one is smoothed, and the other gets the images of its nodes.
+        /// </summary>
+        private void SmoothLines(IEnumerable<int> surfaceIds, HashSet<int> structuredSurfaceIds,
+                                 GmshBoundaryLayerEnum boundaryLayer)
+        {
+            var mirrors = _mirrorPlanes.Select(GetMirroredMeshes).ToList();
+            HashSet<int> smoothedSurfaceIds = new HashSet<int>();
+            foreach (int surfaceId in surfaceIds.OrderBy(id => id))
+            {
+                if (Gmsh.Model.GetVisibility(2, surfaceId) != 1) continue;
+                smoothedSurfaceIds.Add(surfaceId);
+                bool structured = structuredSurfaceIds.Contains(surfaceId);
+                if (mirrors.Any(mirror => mirror.SurfaceIdImageId.TryGetValue(surfaceId, out int imageId) &&
+                                          imageId != surfaceId && smoothedSurfaceIds.Contains(imageId) &&
+                                          structuredSurfaceIds.Contains(imageId) == structured &&
+                                          GmshBoundaryRows.MoveToImages(mirror.Plane, imageId, surfaceId, mirror.NodeImage)))
+                    continue;
+                GmshBoundaryRows.SmoothLines(surfaceId, structured, boundaryLayer, GetOwnMirrors(mirrors, surfaceId));
+            }
+        }
+        private static List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> GetOwnMirrors(
+            List<(GmshMirrorPlane Plane, Dictionary<int, int> SurfaceIdImageId, Dictionary<long, long> NodeImage)> mirrors,
+            int surfaceId)
+        {
+            return mirrors.Where(mirror => mirror.SurfaceIdImageId.TryGetValue(surfaceId, out int imageId) && imageId == surfaceId)
+                          .Select(mirror => (mirror.Plane, mirror.NodeImage)).ToList();
         }
         // A densely cut round rim carries the same short-arc constraints as a large internal window.
         // Weight the centre by arc length so a split of a CAD edge cannot bias the test.
@@ -2048,6 +2077,92 @@ namespace CaeMesh
                 writeFree(surfaceId, "its grid is sheared, the worst corners of its quads having a mean scaled Jacobian of " +
                                      mean.ToString("0.###") + ", and the free mesh is better");
             }
+        }
+        /// <summary>
+        /// Meshes the finished faces of uneven lines and sizes (GmshBoundaryRows.HasUnevenLines) once more and keeps the mesh of
+        /// the more even ones: a plane grid freely, and a free face by the frontal algorithm for quads where the default one
+        /// was used. The faces set as transfinite, the grids of curved faces, those of faces whose rim crosses itself, on
+        /// which gmsh does not end, and the meshes that are their own mirror image stay. Of the faces whose meshes are mirror
+        /// images of each other one is meshed, and the others get its new mesh.
+        /// </summary>
+        private void ChooseSmootherLines(IEnumerable<int> surfaceIds, HashSet<int> structuredSurfaceIds,
+                                         GmshBoundaryLayerEnum boundaryLayer, Action<int, string> writeFree)
+        {
+            HashSet<int> visibleSurfaceIds = new HashSet<int>(surfaceIds.Where(id => Gmsh.Model.GetVisibility(2, id) == 1));
+            int[] unevenSurfaceIds = visibleSurfaceIds.OrderBy(id => id).Where(id =>
+                GmshBoundaryRows.HasUnevenLines(id, structuredSurfaceIds.Contains(id))).ToArray();
+            if (unevenSurfaceIds.Length == 0) return;
+            const string reason = "the lines and the sizes of its free mesh are more even";
+            var mirrors = _mirrorPlanes.Select(GetMirroredMeshes).ToList();
+            HashSet<int> visited = new HashSet<int>(mirrors.SelectMany(mirror =>
+                mirror.SurfaceIdImageId.Where(entry => entry.Key == entry.Value).Select(entry => entry.Key)));
+            foreach (int surfaceId in unevenSurfaceIds)
+            {
+                if (!visited.Add(surfaceId)) continue;
+                bool wasStructured = structuredSurfaceIds.Contains(surfaceId);
+                bool isLaid = LaySmootherLines(surfaceId, structuredSurfaceIds, boundaryLayer);
+                bool isFreed = wasStructured && isLaid;
+                if (isFreed) writeFree(surfaceId, reason);
+                // The faces whose meshes are mirror images of this one stay so
+                List<int> images = new List<int> { surfaceId };
+                for (int i = 0; i < images.Count; i++)
+                {
+                    foreach (var mirror in mirrors)
+                    {
+                        if (!mirror.SurfaceIdImageId.TryGetValue(images[i], out int imageId) || visited.Contains(imageId) ||
+                            !visibleSurfaceIds.Contains(imageId) || !HasSameSetting(surfaceId, imageId) ||
+                            structuredSurfaceIds.Contains(imageId) != wasStructured || !GmshQuadSurface.IsPlane(imageId) ||
+                            isLaid && !GmshBoundaryRows.CopyMirrored(mirror.Plane, images[i], imageId, mirror.NodeImage, true))
+                            continue;
+                        visited.Add(imageId);
+                        images.Add(imageId);
+                        if (!isFreed) continue;
+                        structuredSurfaceIds.Remove(imageId);
+                        writeFree(imageId, reason);
+                    }
+                }
+            }
+        }
+        private bool LaySmootherLines(int surfaceId, HashSet<int> structuredSurfaceIds, GmshBoundaryLayerEnum boundaryLayer)
+        {
+            int algorithm = (int)Gmsh.Option.GetNumber("Mesh.Algorithm");
+            bool isLaid = false;
+            if (structuredSurfaceIds.Contains(surfaceId))
+            {
+                if (IsSetTransfinite(surfaceId) || !GmshQuadSurface.IsPlane(surfaceId) ||
+                    GmshDetachedMesher.HasCrossingRim(surfaceId) ||
+                    !LaySmootherLines(surfaceId, true, algorithm, boundaryLayer)) return false;
+                structuredSurfaceIds.Remove(surfaceId);
+                isLaid = true;
+                if (!GmshBoundaryRows.HasUnevenLines(surfaceId, false)) return true;
+            }
+            if (algorithm != (int)GmshAlgorithmMesh2DEnum.FrontalDelaunay) return isLaid;
+            isLaid |= LaySmootherLines(surfaceId, false, (int)GmshAlgorithmMesh2DEnum.FrontalDelaunayQuads, boundaryLayer);
+            Gmsh.Model.Mesh.SetAlgorithm(2, surfaceId, algorithm);
+            return isLaid;
+        }
+        private bool LaySmootherLines(int surfaceId, bool isGrid, int algorithm, GmshBoundaryLayerEnum boundaryLayer)
+        {
+            return !GmshBoundaryRows.KeepUnlessSmoother(surfaceId, isGrid, () =>
+            {
+                if (isGrid) Gmsh.Model.Mesh.RemoveConstraints(new[] { Tuple.Create(2, surfaceId) });
+                Gmsh.Model.Mesh.SetRecombine(2, surfaceId);
+                Gmsh.Model.Mesh.SetAlgorithm(2, surfaceId, algorithm);
+                MeshFreelyWithRows(surfaceId, boundaryLayer);
+                GmshBoundaryRows.RaiseWeakElements(surfaceId, false, boundaryLayer, GmshBoundaryRows.NoMirrors);
+                GmshBoundaryRows.SmoothLines(surfaceId, false, boundaryLayer, GmshBoundaryRows.NoMirrors);
+            });
+        }
+        /// <summary>
+        /// The surfaces whose mesh is the mirror image of the one of a surface across the plane, with that surface, and the images
+        /// of the nodes.
+        /// </summary>
+        private static (GmshMirrorPlane Plane, Dictionary<int, int> SurfaceIdImageId, Dictionary<long, long> NodeImage)
+            GetMirroredMeshes(GmshMirrorPlane plane)
+        {
+            List<int> surfaceIds = GmshMirrorNodes.Place(plane, out Dictionary<long, long> nodeImage);
+            return (plane, surfaceIds.Where(plane.SurfaceIdImageId.ContainsKey)
+                                     .ToDictionary(id => id, id => plane.SurfaceIdImageId[id]), nodeImage);
         }
         /// <summary>
         /// The worst corner of a free mesh of the face on the nodes its edges have now, which is not kept. The regions around
@@ -4764,11 +4879,13 @@ namespace CaeMesh
             bool laysSourceRegions = _isOCC && _sweepQuadDominant && sourceQuads &&
                                      sweepMesh.OptimizeFirstOrderShell == GmshOptimizeFirstOrderShellEnum.None &&
                                      GetAlgorithmMesh2D(sweepMesh) != GmshAlgorithmMesh2DEnum.QuasiStructuredQuad;
-            if (laysSourceRegions && _sourcesWithoutRegions != null)
-                ruledSourceIds.ExceptWith(LaySourceRegions(ruledSourceIds));
+            HashSet<int> laidSourceIds = laysSourceRegions && _sourcesWithoutRegions != null ? LaySourceRegions(ruledSourceIds) :
+                                                                                               new HashSet<int>();
+            ruledSourceIds.ExceptWith(laidSourceIds);
+            HashSet<int> structuredSourceIds = new HashSet<int>();
             if (_isOCC && sourceQuads && ruledSourceIds.Count > 0)
             {
-                HashSet<int> structuredSourceIds = new HashSet<int>(ruledSourceIds.Where(surfaceId =>
+                structuredSourceIds.UnionWith(ruledSourceIds.Where(surfaceId =>
                     !IsFreeSource(surfaceId, blockWallIds, targetSurfaceIds)));
                 try
                 {
@@ -4810,6 +4927,14 @@ namespace CaeMesh
             }
             if (laysSourceRegions && _sourcesWithoutRegions == null)
                 NoteFinishedSources(new HashSet<int>(ruledSourceIds.Except(_repeatedSurfaceIds)));
+            if (_isOCC && sourceQuads && _sweepQuadDominant)
+            {
+                SmoothLines(ruledSourceIds.Except(_repeatedSurfaceIds).Concat(laidSourceIds),
+                            new HashSet<int>(structuredSourceIds.Concat(laidSourceIds)), GmshBoundaryLayerEnum.Irregular);
+                if (laysSourceRegions)
+                    ChooseSmootherLines(ruledSourceIds.Except(_repeatedSurfaceIds), structuredSourceIds,
+                                        GmshBoundaryLayerEnum.Irregular, FreeGridSource);
+            }
             // The nodes of the sources and the walls are placed as mirror images across the mirror planes of the part,
             // before the layers of the sweep are built on them
             MirrorSurfaceNodes(blocks.SelectMany(block => block.SourceSurfaceIds.Concat(block.WallSurfaceIds))

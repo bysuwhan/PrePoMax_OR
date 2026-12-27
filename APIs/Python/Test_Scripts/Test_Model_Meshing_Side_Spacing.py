@@ -318,9 +318,9 @@ check_count(rows[0], 0, 30, 12)
 # The neighbour, a face of five corners, is laid as five blocks of quads around one inner node since the faces of five
 # to seven sides are (submapped with turns found by search before, and meshed free before 2026-12-06); the nodes of
 # its edges still move with the plate as those of a free face do. With the quad-dominant recombination the inner node
-# is two elements away from every side, so that it lies on no element at the edges
+# is two elements away from every side, so that it lies on no element at the edges, and the lines are smoothed
 free_neighbour_baseline = {"Simple": "d45ec17b9362666a6926a401ac5e0d8863147309b83583fede9817ad066f91a6",
-                           "QuadDominant": "ea0acbaab20221181a387355ddec33451db7da374e2e3c058ba734912a7cee60"}
+                           "QuadDominant": "f21eca4edc5ec470577ba01a07aa3bc3d347261427241f357b0b882eebc2f580"}
 for recombine in ("Simple", "QuadDominant"):
     grid, rows, lean, worst, output = case("free neighbour " + recombine, 1200, 12, recombine=recombine)
     plate = [element for element in grid.elements if max(grid.uv[node][1] for node in element) <= 40 + EPS]
@@ -594,15 +594,16 @@ def check_free_face_guard():
     # The face beside the chain is split into patches, their worst corners raised; a free mesh of 683 quads with a
     # worst corner of 0.644742 beside a chain of 476 quads with 0.414856 before the patches, 0.323134 beside 0.324132
     # with the patches before the worst corners of patches and plane submapped grids were raised, 464 quads with 0.707527
-    # and six nodes of its hole in a wrong number of quads before two rows were laid around the hole
+    # and six nodes of its hole in a wrong number of quads before two rows were laid around the hole, 0.752061 before its
+    # lines were smoothed. The grid of the chain, 455 quads with 0.645259, gave way to a free mesh of more even lines then
     check(boundary_fingerprint(grid, free) == "281e8f5a47fbceaf4e08667a5f86030c74bbf7c101f0abf5506ebf0df0d73d20",
           "the face beside the chain changed its boundary")
-    check(len(free) == 510 and abs(grid.worst_corner(free) - 0.752061) < EPS,
+    check(len(free) == 510 and abs(grid.worst_corner(free) - 0.753674) < EPS,
           "the face beside the chain changed its quads or quality")
-    check(grid.fingerprint(free) == "d046c9e9c7e7e97f548a3fe35072ab945b05c6e1959aaf6b1cfdf1fc573fb664",
+    check(grid.fingerprint(free) == "6b4bd9bc8d53d38f7d9b26d5fdd471d0a38756c69dfd784510c6b7d14b185b42",
           "the face beside the chain changed from its baseline mesh")
-    check(len(submap) == 455 and abs(grid.worst_corner(submap) - 0.645259) < EPS,
-          "the chain beside the face changed its grid")
+    check(len(submap) == 609 and abs(grid.worst_corner(submap) - 0.735158) < EPS,
+          "the chain beside the face changed its mesh")
 
 
 check_refused_patches()

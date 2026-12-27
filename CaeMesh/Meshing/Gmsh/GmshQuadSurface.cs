@@ -25,6 +25,10 @@ namespace CaeMesh
     internal class GmshQuadSurface : IQuadSurface
     {
         // Variables                                                                                                    
+        private const double LineCornerTolerance = 0.002;
+        private const double RightCorner = 0.9999;
+        private const double MinLineGain = 0.005;
+        private const double SmoothLineGrade = 0.98;
         private const int NumOfGridSmoothingSweeps = 50;
         private const double ParameterTolerance = 1E-6;
         private const double ParameterStep = 1E-6;
@@ -157,8 +161,35 @@ namespace CaeMesh
             return MoveOnTangents(surfaceId, xyz, uv, elements, freeNodes, (points, normals, cells, free, orientation) =>
                 QuadCornerRaiser.Raise(points, normals, cells, free, orientation, keepSides, longestSide, planes, images));
         }
+        /// <summary>
+        /// Smooths the lines of the mesh of the face as SmoothOnTangents smooths a region, by QuadLineSmoother, with the
+        /// places of the mirror images of the free nodes among them for each plane. A mesh graded above SmoothLineGrade
+        /// (QuadLineGrade) or with right corners only stays as it is. The new one is kept only when its grade is higher by
+        /// MinLineGain and no corner fell below the worst one there was.
+        /// </summary>
+        public static bool SmoothLinesOnTangents(int surfaceId, double[][] xyz, double[][] uv, int[][] elements,
+                                                 int[] freeNodes, GmshMirrorPlane[] planes, int[][] images)
+        {
+            double gradeBefore = 0;
+            return MoveOnTangents(surfaceId, xyz, uv, elements, freeNodes, (points, normals, cells, free, orientation) =>
+            {
+                gradeBefore = new QuadLineGrade(points, normals, cells).Mean;
+                double corner = QuadSmoothing.GetSpaceMinScaledJacobian(points, normals, cells, orientation);
+                if (gradeBefore > SmoothLineGrade || corner > RightCorner) return;
+                if (!QuadLineSmoother.Smooth(points, normals, cells, free, orientation, corner)) return;
+                for (int p = 0; p < planes.Length; p++)
+                {
+                    double[][] mirrored = images[p].Select(image => planes[p].Mirror(points[free[image]])).ToArray();
+                    for (int k = 0; k < free.Length; k++)
+                        points[free[k]] = points[free[k]].Zip(mirrored[k], (a, b) => 0.5 * (a + b)).ToArray();
+                }
+            }, (points, normals, cells, before, after) => after >= before - LineCornerTolerance &&
+                                                          new QuadLineGrade(points, normals, cells).Mean >=
+                                                          gradeBefore + MinLineGain);
+        }
         private static bool MoveOnTangents(int surfaceId, double[][] xyz, double[][] uv, int[][] elements, int[] freeNodes,
-                                           Action<double[][], double[][], int[][], int[], double> move)
+                                           Action<double[][], double[][], int[][], int[], double> move,
+                                           Func<double[][], double[][], int[][], double, double, bool> isBetter = null)
         {
             if (freeNodes.Length == 0 || elements.Length == 0) return false;
             // The nodes of the elements alone, numbered anew
@@ -183,7 +214,8 @@ namespace CaeMesh
             if (unplaced.Count > 0)
                 surface.Project(localXyz, normals, unplaced, unplaced.Select(k => originalXyz[k]).ToArray());
             double after = QuadSmoothing.GetSpaceMinScaledJacobian(localXyz, normals, localElements, orientation);
-            if (!(after > 0) || !(after >= before)) return false;
+            if (!(after > 0)) return false;
+            if (isBetter == null ? !(after >= before) : !isBetter(localXyz, normals, localElements, before, after)) return false;
             foreach (var k in moved)
             {
                 xyz[nodes[k]] = localXyz[k];

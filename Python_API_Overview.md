@@ -1496,14 +1496,33 @@ beyond that ratio or its own. No side grows longer than the longest one of the f
 0.7 or below the worst one around its node, and the nodes on the edges stay, as do those of the rows a `boundary_layer`
 of `All` or `Holes` lays.
 On a part with mirror planes both steps move a node and its mirror image alike.
-A plane structured face - 4-sided, submapped, lens, ring or patches - whose finished grid is sheared throughout, its worst
-corners below 0.8 in the mean, as on a ring open at one side, is meshed free as well, and the free mesh is kept where it
-is much the better one: what its elements lack to a good one, squared and summed, is below 0.6 of that of the grid, and
-its worst corner is no lower or at least 0.6. The output says so ("... is meshed free - its grid is sheared, the worst
-corners of its quads having a mean scaled Jacobian of 0.58, and the free mesh is better"). A face set as transfinite
-and one of three, five or six sides keep their grid. The free and structured sources of a `QuadDominant` sweep are
-treated the same way in all three respects, the walls of the sweep carrying the moved nodes to the targets. The
-`QuasiStructuredQuad` algorithm takes no part in the thin walls and the sheared grids.
+The inner nodes of every face are then moved on its surface once more, so that the lines of the mesh run smoothly, meet
+the edges of the face about squarely and neighbouring elements have similar sizes. A line goes on through every inner
+node that lies in four quads. The mesh is graded between 0 and 1: 1 over 1 plus the squares of four faults, in the mean
+over the elements. The faults are the turn of a line at a node beyond its mean turn at the nodes before and after, or
+beyond that of the edge of the face beside it, in parts of 30 degrees, the ratio of the lengths of two neighbours across
+their common side, the size of an element against that of the elements around it, both as powers of two, and half the
+power of two of the ratio of opposite sides. The moved nodes are kept only where this raises the grade by 0.005 or more
+and the worst corner of the face does not become weaker. Hardly a quad gets a side longer than 2.9 times its shortest
+one unless it had one before, no side becomes longer than the longest one of the face was, no line turns more sharply
+than the sharpest one did, and none comes to lean by more than about 20 degrees at an edge of the face. The lines of a
+structured grid may bow a little by this. The nodes on the edges, those of the rows a `boundary_layer` of `All` or
+`Holes` lays, the mirror image a face is of itself and a grid of right angles stay.
+A plane structured face - 4-sided, submapped, lens, ring or patches - whose finished grid is sheared throughout, its
+worst corners below 0.8 in the mean, as on a ring open at one side, is meshed free as well, and the free mesh is kept
+where it is much the better one: what its elements lack to a good one, squared and summed, is below 0.6 of that of the
+grid, and its worst corner is no lower or at least 0.6. The output says so ("... is meshed free - its grid is sheared,
+the worst corners of its quads having a mean scaled Jacobian of 0.58, and the free mesh is better"). One of three, five
+or six sides is not judged so. A face whose lines stay uneven is meshed once more too: a plane structured face graded
+below 0.84, or below 0.93 with a node on its edges in a wrong number of elements, free, and a free one graded below
+0.75 by gmsh's Frontal-Delaunay algorithm for quads where the default algorithm was used. The new mesh is kept when its
+grade is higher by 0.05 for a structured face and by 0.02 for a free one, or for one with fewer irregular nodes at its
+edges than the grid, and when it has no more triangles, no more irregular nodes at the edges and no much weaker corner
+("... is meshed free - the lines and the sizes of its free mesh are more even"). A face set as transfinite, one whose
+mesh is its own mirror image and one with very many irregular nodes at its edges keep their mesh in any case. The free
+and structured sources of a `QuadDominant` sweep are treated the same way in all these respects, the walls of the sweep
+carrying the moved nodes to the targets. The `QuasiStructuredQuad` algorithm takes no part in the thin walls, and none
+of its faces is meshed once more.
 Second order elements and the full-quad recombinations work as before; gmsh refuses a full-quad recombination of a
 surface closed along a seam, so such a face fails the meshing under `SimpleFullQuad` and `BlossomFullQuad` unless it is
 a tube, which gmsh leaves unrecombined and the grid replaces, or a cap, both on even counts; gmsh also refuses it on

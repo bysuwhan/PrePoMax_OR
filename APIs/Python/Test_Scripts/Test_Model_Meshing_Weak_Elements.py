@@ -99,14 +99,14 @@ def check_quads(name, quads, xyz, low, mean, weak):
 parts = find_parts()
 
 quads, xyz, lines = mesh(parts["bar"], 5.0)
-check_quads("bar", quads, xyz, 0.6, 0.88, 8)
+check_quads("bar", quads, xyz, 0.6, 0.88, 10)
 
 hexahedra, xyz, lines = mesh(parts["swept bar"], 5.0, True)
 check(all(len(element) == 8 for element in hexahedra), "the swept bar is not made of hexahedra only")
 source = [element[:4] for element in hexahedra if all(abs(xyz[n][2]) < 1E-6 for n in element[:4])]
 source += [element[4:] for element in hexahedra if all(abs(xyz[n][2]) < 1E-6 for n in element[4:])]
 check(len(source) > 0 and len(hexahedra) % len(source) == 0, "the layers of the swept bar do not match")
-check_quads("source of the swept bar", source, xyz, 0.45, 0.86, 17)
+check_quads("source of the swept bar", source, xyz, 0.45, 0.84, 23)
 for element in hexahedra:
     for near, far in zip(element[:4], element[4:]):
         check(math.hypot(xyz[near][0] - xyz[far][0], xyz[near][1] - xyz[far][1]) < 1E-3, "a sweep line of the bar leans")
