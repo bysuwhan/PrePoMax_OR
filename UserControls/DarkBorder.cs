@@ -38,7 +38,8 @@ namespace UserControls
         internal static void Attach(Control control)
         {
             if (control is TextBoxBase || control is ListBox || control is ListView || control is TreeView ||
-                control is DataGridView || control is Panel || control is FastColoredTextBox || control is UserControl)
+                control is DataGridView || control is Panel || control is FastColoredTextBox || control is UserControl ||
+                control is NumericUpDown || (control is ComboBox && control.Parent is ToolStrip))
                 _frames.GetValue(control, c => new DarkBorder(c));
         }
         [DllImport("user32.dll")]
@@ -51,9 +52,22 @@ namespace UserControls
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
+            if (!DarkTheme.Enabled || Handle == IntPtr.Zero) return;
+            const int WM_PAINT = 0x0F;
             const int WM_NCPAINT = 0x85;
             const int WM_PRINT = 0x317;
-            if (!DarkTheme.Enabled || Handle == IntPtr.Zero || (m.Msg != WM_NCPAINT && m.Msg != WM_PRINT)) return;
+            const int WM_PRINTCLIENT = 0x318;
+            // Spinners and toolbar combos paint their frames inside the client rectangle.
+            if (_control is NumericUpDown || _control is ComboBox)
+            {
+                if (m.Msg == WM_PAINT || m.Msg == WM_PRINTCLIENT || m.Msg == WM_PRINT)
+                {
+                    using (Graphics graphics = m.WParam == IntPtr.Zero ? Graphics.FromHwnd(Handle) : Graphics.FromHdc(m.WParam))
+                        PaintInputFrame(graphics);
+                }
+                return;
+            }
+            if (m.Msg != WM_NCPAINT && m.Msg != WM_PRINT) return;
             if (m.Msg == WM_PRINT && (m.LParam.ToInt64() & 2) == 0) return;
             BorderStyle border = _control switch
             {
@@ -81,6 +95,28 @@ namespace UserControls
                 }
             }
             finally { if (m.Msg == WM_NCPAINT) ReleaseDC(Handle, dc); }
+        }
+        private void PaintInputFrame(Graphics graphics)
+        {
+            if (_control is NumericUpDown number && number.BorderStyle == BorderStyle.None) return;
+            int width = _control.Width;
+            int height = _control.Height;
+            if (_control is ComboBox combo)
+            {
+                int button = combo.LogicalToDeviceUnits(17);
+                Rectangle bounds = new Rectangle(width - button - 2, 1, button + 1, height - 2);
+                bool hover = combo.Enabled && bounds.Contains(combo.PointToClient(Control.MousePosition));
+                using (Brush brush = new SolidBrush(hover ? DarkTheme.Hover : DarkTheme.Input))
+                    graphics.FillRectangle(brush, bounds);
+                int x = bounds.Left + bounds.Width / 2;
+                int y = height / 2 - 1;
+                int size = combo.LogicalToDeviceUnits(3);
+                using (Pen pen = new Pen(combo.Enabled ? DarkTheme.Text : DarkTheme.Muted, combo.LogicalToDeviceUnits(1)))
+                    graphics.DrawLines(pen, new Point[] { new Point(x - size, y), new Point(x, y + size), new Point(x + size, y) });
+                using (Pen pen = new Pen(DarkTheme.Input)) graphics.DrawRectangle(pen, 1, 1, width - 3, height - 3);
+            }
+            using (Pen pen = new Pen(_control.ContainsFocus ? DarkTheme.Accent : DarkTheme.Border))
+                graphics.DrawRectangle(pen, 0, 0, width - 1, height - 1);
         }
     }
 }

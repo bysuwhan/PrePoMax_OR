@@ -113,7 +113,8 @@ namespace UserControls
                         DwmSetWindowAttribute(form.Handle, 20, ref dark, sizeof(int));
                     }
                     // Combo, scroll bar and tab renderers cache the system palette for the lifetime of their native handle.
-                    if (control is ComboBox || control is TabControl || control is ScrollBar) RecreateHandle(control);
+                    if ((control is ComboBox && !(control.Parent is ToolStrip)) || control is TabControl || control is ScrollBar)
+                        RecreateHandle(control);
                     else if (control is TextBoxBase || control is TreeView || control is ListView || control is ListBox ||
                              control is ButtonBase || control is FastColoredTextBox)
                         SetWindowTheme(control.Handle, Enabled ? "DarkMode_Explorer" : "Explorer", null);
@@ -164,9 +165,17 @@ namespace UserControls
             }
             if (control is ToolStrip strip)
             {
-                if (_switching)
+                foreach (ToolStripItem item in strip.Items)
                 {
-                    foreach (Control child in strip.Controls) Apply(child);
+                    if (item is ToolStripComboBox dropdown)
+                    {
+                        ComboBox combo = dropdown.ComboBox;
+                        combo.DrawItem -= DrawToolbarItem;
+                        if (Enabled) combo.DrawItem += DrawToolbarItem;
+                        Apply(combo);
+                        combo.DrawMode = Enabled ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
+                    }
+                    else if (item is ToolStripTextBox field) Apply(field.TextBox);
                 }
                 strip.Invalidate();
                 return;
@@ -175,6 +184,15 @@ namespace UserControls
             {
                 if (control.BackColor == Surface || control.BackColor == Input) control.ResetBackColor();
                 if (control.ForeColor == Text) control.ResetForeColor();
+            }
+            if (control is NumericUpDown number)
+            {
+                foreach (Control child in number.Controls)
+                {
+                    if (child is TextBoxBase) continue;
+                    child.Paint -= PaintSpinner;
+                    if (Enabled) child.Paint += PaintSpinner;
+                }
             }
             if (control is ListViewWithSelection list) list.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);
             if (control is CodersLabTreeView modelTree)
@@ -246,6 +264,44 @@ namespace UserControls
             {
                 if (child is ScrollBar) Apply(child);
                 else RefreshScrollBars(child);
+            }
+        }
+        private static void DrawToolbarItem(object sender, DrawItemEventArgs e)
+        {
+            ComboBox combo = (ComboBox)sender;
+            bool field = (e.State & DrawItemState.ComboBoxEdit) != 0;
+            bool selected = !field && (e.State & DrawItemState.Selected) != 0;
+            using (Brush brush = new SolidBrush(selected ? Selection : Input)) e.Graphics.FillRectangle(brush, e.Bounds);
+            if (e.Index < 0 || e.Index >= combo.Items.Count) return;
+            Color ink = !combo.Enabled ? Muted : selected ? Color.White : Text;
+            TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), e.Font, e.Bounds, ink,
+                                  TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                                  TextFormatFlags.EndEllipsis);
+            if (field && combo.Focused && !combo.DroppedDown) e.DrawFocusRectangle();
+        }
+        private static void PaintSpinner(object sender, PaintEventArgs e)
+        {
+            Control buttons = (Control)sender;
+            Graphics graphics = e.Graphics;
+            graphics.Clear(Input);
+            Point mouse = buttons.PointToClient(Control.MousePosition);
+            int half = buttons.Height / 2;
+            if (buttons.Enabled && buttons.ClientRectangle.Contains(mouse))
+            {
+                using (Brush brush = new SolidBrush(buttons.Capture ? Selection : Hover))
+                    graphics.FillRectangle(brush, 0, mouse.Y < half ? 0 : half, buttons.Width, half);
+            }
+            int x = buttons.Width / 2;
+            int size = Math.Max(2, buttons.LogicalToDeviceUnits(3));
+            using (Brush brush = new SolidBrush(buttons.Enabled ? Text : Muted))
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    int y = i * half + half / 2;
+                    int direction = i == 0 ? 1 : -1;
+                    graphics.FillPolygon(brush, new Point[] { new Point(x - size, y + direction),
+                                         new Point(x + size, y + direction), new Point(x, y + direction * (1 - size)) });
+                }
             }
         }
         private static void PaintGroup(object sender, PaintEventArgs e)
