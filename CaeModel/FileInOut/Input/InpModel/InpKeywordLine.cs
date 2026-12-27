@@ -101,6 +101,11 @@ namespace FileInOut.Input
             // Fortran writes the exponent also with the letter D
             return double.Parse(text.Trim().Replace('D', 'E').Replace('d', 'E'), CultureInfo.InvariantCulture);
         }
+        public static bool IsDouble(string text)
+        {
+            return double.TryParse(text.Trim().Replace('D', 'E').Replace('d', 'E'),
+                                   NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out _);
+        }
         public static string[] SplitDataLine(string line)
         {
             return line.Split(',').Select(field => field.Trim()).ToArray();

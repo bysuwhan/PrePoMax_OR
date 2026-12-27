@@ -166,6 +166,16 @@ namespace FileInOut.Input
         public void Finish()
         {
             _conditions.EndBodyFluxes(_steps.Values, _userKeywords);
+            // A file without steps
+            if (_steps.Count == 0)
+            {
+                foreach (string text in _modelBoundaries)
+                {
+                    KeepModelKeyword(text);
+                    InpFileReader.AddWarning("The boundary conditions of a file without a step were kept as a user keyword: " +
+                                             text.Split('\n')[0].Trim());
+                }
+            }
             // The writer collects the node sets of the submodel keyword from the boundary conditions
             HashSet<string> regionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in _steps)
@@ -239,7 +249,8 @@ namespace FileInOut.Input
                 double period;
                 string[] fields = dataSet.Length > 1 ? InpKeywordLine.SplitDataLine(dataSet[1]) : new string[0];
                 if (!HasValue(fields, 1)) return 1;
-                return double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out period) ? period : double.NaN;
+                bool isNumber = double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out period);
+                return isNumber ? period : double.NaN;
             }
             return double.NaN;
         }
@@ -265,6 +276,10 @@ namespace FileInOut.Input
             step.FieldOutputs.Clear();
             step.Perturbation = stepLine.Has("PERTURBATION");
             step.Nlgeom = stepLine.IsOn("NLGEOM");
+            string nlgeom = stepLine.GetUpper("NLGEOM");
+            if (step.Nlgeom && nlgeom != null && nlgeom != "YES")
+                InpFileReader.AddWarning("The solver turns the nonlinear geometry off only with 'Nlgeom=No', so it was imported " +
+                                         "as turned on: " + stepLine.Line);
             if (step.Nlgeom) _isNlgeom = true;
             else if (stepLine.Has("NLGEOM"))
             {
@@ -443,7 +458,8 @@ namespace FileInOut.Input
         private static void CheckReadFields(string[] dataSet, string[] fields, int numOfRead)
         {
             if (fields.Skip(numOfRead).Any(field => field.Length > 0))
-                InpFileReader.AddWarning("Only the first " + numOfRead + " values were imported: " + dataSet[0] + " | " + dataSet[1]);
+                InpFileReader.AddWarning("Only the first " + numOfRead + " values were imported: " + dataSet[0] + " | " +
+                                         dataSet[1]);
         }
         private static bool HasValue(string[] fields, int index)
         {
@@ -490,8 +506,8 @@ namespace FileInOut.Input
             //
             string type = keyword.TrimStart('*');
             if (type == "NODEFILE" || type == "NODEOUTPUT" || type == "ELFILE" || type == "ELEMENTFILE" ||
-                type == "ELEMENTOUTPUT" || type == "CONTACTFILE" || type == "CONTACTOUTPUT" || type == "NODEPRINT" || type == "ELPRINT" ||
-                type == "CONTACTPRINT" || type == "SECTIONPRINT")
+                type == "ELEMENTOUTPUT" || type == "CONTACTFILE" || type == "CONTACTOUTPUT" || type == "NODEPRINT" ||
+                type == "ELPRINT" || type == "CONTACTPRINT" || type == "SECTIONPRINT")
             {
                 // The solver skips such an output
                 if (keywordLine.GetInt("FREQUENCY") == 0)

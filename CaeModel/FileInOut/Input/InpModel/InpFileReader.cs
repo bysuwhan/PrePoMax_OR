@@ -261,7 +261,8 @@ namespace FileInOut.Input
                 {
                     string normalizedKeyword = InpKeywordLine.Normalize(keywordDataSet[0].Split(',')[0]);
                     if (normalizedKeyword == "*STEP") isInStep = true;
-                    if (!isInStep && (!onlyMaterials || IsMaterialKeyword(normalizedKeyword))) CheckReadOptions(keywordDataSet[0]);
+                    bool isRead = !onlyMaterials || IsMaterialKeyword(normalizedKeyword);
+                    if (!isInStep && isRead) CheckReadOptions(keywordDataSet[0]);
                     if (normalizedKeyword == "*ENDSTEP") isInStep = false;
                 }
                 //
@@ -380,8 +381,8 @@ namespace FileInOut.Input
                 int[] nodeIds = isAdded ? mesh.Nodes.Keys.ToArray() : null;
                 int[] elementIds = isAdded ? mesh.Elements.Keys.ToArray() : null;
                 if (model.Mesh != null) uniqueNames.RenameMeshItems(model, mesh, referencePoints);
-                uniqueNames.RenameModelItems(model, materials, sections, constraints, surfaceInteractions, contactPairs, amplitudes,
-                                             steps);
+                uniqueNames.RenameModelItems(model, materials, sections, constraints, surfaceInteractions, contactPairs,
+                                             amplitudes, steps);
                 //
                 model.ImportMesh(mesh, model.GetReservedPartNames(), false, false);
                 if (isAdded) uniqueNames.RenameInUserKeywords(userKeywords, GetNewIds(nodeIds, mesh.Nodes.Keys),
@@ -884,8 +885,9 @@ namespace FileInOut.Input
             int count = line.SplitAny(fields, FieldSeparators, StringSplitOptions.RemoveEmptyEntries);
             ReadOnlySpan<Range> values = fields.Slice(0, count);
             int id = int.Parse(line[values[0]]);
-            double x = double.Parse(line[values[1]]);
-            double y = double.Parse(line[values[2]]);
+            // The solver takes a missing coordinate as zero
+            double x = count > 1 ? double.Parse(line[values[1]]) : 0;
+            double y = count > 2 ? double.Parse(line[values[2]]) : 0;
             double z = count == 4 ? double.Parse(line[values[3]]) : 0;
             return new FeNode(id, x, y, z);
         }
@@ -1938,7 +1940,8 @@ namespace FileInOut.Input
                 foreach (var rec in record1)
                 {
                     record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length == 2 && record2[0].Trim().ToUpper() == "ZERO") zeroTemperature = double.Parse(record2[1]);
+                    if (record2.Length == 2 && record2[0].Trim().ToUpper() == "ZERO")
+                        zeroTemperature = InpKeywordLine.ParseDouble(record2[1]);
                 }
                 //
                 for (int i = 1; i < lines.Length; i++)
@@ -2087,7 +2090,7 @@ namespace FileInOut.Input
                     if (record2.Length != 2) continue;
                     else if (record2[0].Trim().ToUpper() == "ELSET") regionName = record2[1].Trim();
                     else if (record2[0].Trim().ToUpper() == "MATERIAL") materialName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "OFFSET") offset = double.Parse(record2[1]);
+                    else if (record2[0].Trim().ToUpper() == "OFFSET") offset = InpKeywordLine.ParseDouble(record2[1]);
                 }
                 //
                 if (dataSet.Length == 2)

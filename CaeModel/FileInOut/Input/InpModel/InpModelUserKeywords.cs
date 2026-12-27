@@ -78,8 +78,8 @@ namespace FileInOut.Input
                 if (indices == null)
                 {
                     indices = place.Item2;
-                    InpFileReader.AddWarning("The place of a user keyword of the model could not be found again, check it in the " +
-                                             "keyword editor: " + place.Item1.FirstLine);
+                    InpFileReader.AddWarning("The place of a user keyword of the model could not be found again, check it in " +
+                                             "the keyword editor: " + place.Item1.FirstLine);
                 }
                 if (keywords != null) Output.CalculixFileWriter.AddUserKeywordByIndices(keywords, indices, place.Item1);
                 userKeywords.Add(indices, place.Item1);
@@ -116,7 +116,8 @@ namespace FileInOut.Input
             else if (keyword is CalTitle title)
             {
                 // The title of a step
-                if (title.Keywords.Count > 0 && title.Keywords[0] is CalStepHeader titleStep) return (title.Title, titleStep.GetBase);
+                if (title.Keywords.Count > 0 && title.Keywords[0] is CalStepHeader titleStep)
+                    return (title.Title, titleStep.GetBase);
                 return title.Title;
             }
             return keyword.GetType().Name + "|" + keyword.GetKeywordString();

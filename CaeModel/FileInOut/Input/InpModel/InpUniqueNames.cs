@@ -52,7 +52,8 @@ namespace FileInOut.Input
             _regionNames[RegionTypeEnum.ElementSetName] = Rename(mesh.ElementSets, model.Mesh.ElementSets.Keys, names, "_Im");
             _regionNames[RegionTypeEnum.SurfaceName] = Rename(mesh.Surfaces, model.Mesh.Surfaces.Keys, names, "_Im");
             _regionNames[RegionTypeEnum.PartName] = Rename(mesh.Parts, modelNames, names.Concat(mesh.Parts.Keys), null);
-            _regionNames[RegionTypeEnum.ReferencePointName] = Rename(referencePoints, model.Mesh.ReferencePoints.Keys, names, null);
+            _regionNames[RegionTypeEnum.ReferencePointName] = Rename(referencePoints, model.Mesh.ReferencePoints.Keys, names,
+                                                                     null);
             //
             foreach (var entry in mesh.Surfaces)
             {
@@ -67,7 +68,8 @@ namespace FileInOut.Input
             }
             foreach (var entry in referencePoints) SetRegionNames(entry.Value);
         }
-        public void RenameModelItems(FeModel model, IDictionary<string, Material> materials, IDictionary<string, Section> sections,
+        public void RenameModelItems(FeModel model, IDictionary<string, Material> materials,
+                                     IDictionary<string, Section> sections,
                                      IDictionary<string, Constraint> constraints,
                                      IDictionary<string, SurfaceInteraction> surfaceInteractions,
                                      IDictionary<string, ContactPair> contactPairs, IDictionary<string, Amplitude> amplitudes,
@@ -112,7 +114,8 @@ namespace FileInOut.Input
                     if (IsRenamed(loadEntry.Value.AmplitudeName, out name)) loadEntry.Value.AmplitudeName = name;
                     if (loadEntry.Value is FilmHeatTransfer film && IsRenamed(film.CoefficientAmplitudeName, out name))
                         film.CoefficientAmplitudeName = name;
-                    if (loadEntry.Value is RadiationHeatTransfer radiation && IsRenamed(radiation.EmissivityAmplitudeName, out name))
+                    if (loadEntry.Value is RadiationHeatTransfer radiation &&
+                        IsRenamed(radiation.EmissivityAmplitudeName, out name))
                         radiation.EmissivityAmplitudeName = name;
                 }
                 foreach (var fieldEntry in entry.Value.DefinedFields)
@@ -157,8 +160,8 @@ namespace FileInOut.Input
                 }
                 userKeyword.Data = string.Join(Environment.NewLine, lines);
                 if (isUnknown)
-                    InpFileReader.AddWarning("The imported mesh was renumbered or its sets were renamed, because the model already " +
-                                             "has a mesh. Check the numbers and the names in the kept user keyword: " +
+                    InpFileReader.AddWarning("The imported mesh was renumbered or its sets were renamed, because the model " +
+                                             "already has a mesh. Check the numbers and the names in the kept user keyword: " +
                                              userKeyword.FirstLine);
             }
         }
