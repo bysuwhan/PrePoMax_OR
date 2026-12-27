@@ -2777,42 +2777,14 @@ namespace CaeModel
         }
         public List<string> ImportMaterialsFromInpFile(string fileName, Action<string> WriteDataToOutput)
         {
-            FeModel model = new FeModel("Imported Materials", _unitSystem, false);
-            model.Properties.ModelSpace = _properties.ModelSpace;
-            // Add existing model materials to account for indexing of material user keywords
-            string existingMaterialName;
-            foreach (var entry in _materials)
-            {
-                existingMaterialName = "_internal_for_indices_" + entry.Key;
-                model.Materials.Add(existingMaterialName, entry.Value.DeepClone());
-            }
-            List<string> existingMaterialNames = model.Materials.Keys.ToList();
-            //
             InpFileReader.Read(fileName,
                                ElementsToImport.Solid | ElementsToImport.Shell,
-                               model,
+                               this,
                                WriteDataToOutput,
-                               out CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword>  indexedUserKeywords);
+                               out CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> indexedUserKeywords,
+                               true);
             //
             CalculixUserKeywords = indexedUserKeywords;
-            // Remove existing model materials
-            foreach (var materialName in existingMaterialNames) model.Materials.Remove(materialName);
-            //
-            string name;
-            foreach (var entry in model.Materials)
-            {
-                name = entry.Key;
-                if (_materials.ContainsKey(name))
-                {
-                    name += "_Imported";
-                    if (_materials.ContainsKey(name))
-                    {
-                        name = _materials.GetNextNumberedKey(name);
-                    }
-                }
-                entry.Value.Name = name;
-                _materials.Add(name, entry.Value);
-            }
             //
             return InpFileReader.Errors;
         }
