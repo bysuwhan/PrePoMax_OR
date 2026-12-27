@@ -277,6 +277,8 @@ namespace FileInOut.Input
                                                              steps, userKeywords, Path.GetDirectoryName(Path.GetFullPath(fileName)));
                 // The step reader checks the options of the keywords in the steps
                 bool isInStep = false;
+                bool areMassesRead = false;
+                List<string[]> lateConditions = new List<string[]>();
                 foreach (string[] keywordDataSet in dataSets)
                 {
                     string normalizedKeyword = InpKeywordLine.Normalize(keywordDataSet[0].Split(',')[0]);
@@ -353,8 +355,10 @@ namespace FileInOut.Input
                     {
                         try
                         {
-                            if (steps.Count == 0)
+                            ReadModelConditions(lateConditions, stepReader, initialConditions, userKeywords);
+                            if (!areMassesRead)
                                 stepReader.SetMassSectionNames(pointElementReader.ReadMasses(sections, dataSets.Skip(i)));
+                            areMassesRead = true;
                             stepReader.ReadStep(dataSets, ref i);
                         }
                         catch (Exception ex)
@@ -362,7 +366,12 @@ namespace FileInOut.Input
                             AddError("Failed to import step (" + ex.Message + "): " + dataSet[0]);
                         }
                     }
-                    else if (keyword == "*BOUNDARY") stepReader.ReadModelBoundary(dataSet);
+                    else if (keyword == "*BOUNDARY" || InpKeywordLine.Normalize(keyword) == "*INITIALCONDITIONS")
+                    {
+                        lateConditions.Add(dataSet);
+                        if (!lateConditions.Any(referencePointReader.AreNodesAwaited))
+                            ReadModelConditions(lateConditions, stepReader, initialConditions, userKeywords);
+                    }
                     else if (keyword == "*SUBMODEL") stepReader.AddSubmodel(dataSet);
                     else if (sectionReader.TryRead(dataSet) || interactionReader.TryRead(dataSets, ref i)) { }
                     else if (stepReader.ReadModelKeyword(dataSet, initialConditions)) { }
@@ -378,6 +387,7 @@ namespace FileInOut.Input
                     else if (!_meshKeywords.Contains(keyword))
                         AddWarning("The keyword was not imported at this place of the file: " + dataSet[0]);
                 }
+                ReadModelConditions(lateConditions, stepReader, initialConditions, userKeywords);
                 InpModelUserKeywords modelUserKeywords = new InpModelUserKeywords(model);
                 if (onlyMaterials)
                 {
@@ -465,6 +475,18 @@ namespace FileInOut.Input
                 }
                 indexedUserKeywords = GetIndexedUserKeywords(model, modelUserKeywords, userKeywords);
             }
+        }
+        // The conditions keep their order, because a later one replaces an earlier one
+        private static void ReadModelConditions(List<string[]> dataSets, InpStepReader stepReader,
+                                                IDictionary<string, InitialCondition> initialConditions,
+                                                List<CalculixUserKeyword> userKeywords)
+        {
+            foreach (string[] dataSet in dataSets)
+            {
+                if (InpKeywordLine.Normalize(dataSet[0].Split(',')[0]) == "*BOUNDARY") stepReader.ReadModelBoundary(dataSet);
+                else if (!stepReader.ReadModelKeyword(dataSet, initialConditions)) AddModelKeyword(dataSet, userKeywords);
+            }
+            dataSets.Clear();
         }
         private static CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> GetIndexedUserKeywords(
             FeModel model, InpModelUserKeywords modelUserKeywords, List<CalculixUserKeyword> userKeywords)

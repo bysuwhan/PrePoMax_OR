@@ -79,6 +79,8 @@ namespace FileInOut.Input
         private readonly List<InpLoadData> _endedLoads;
         private readonly List<string> _oneStepLines;
         private readonly List<Step> _bodyFluxEndSteps;
+        private readonly IDictionary<string, Constraint> _constraints;
+        private readonly Dictionary<int, double[]> _initialVelocities;
         private Dictionary<string, string> _massSectionNames;
         private Step _step;
         private double _totalTime;
@@ -91,7 +93,7 @@ namespace FileInOut.Input
 
         // Constructors                                                                                                             
         public InpConditionReader(FeMesh mesh, ModelSpaceEnum modelSpace, IDictionary<string, FeReferencePoint> referencePoints,
-                                  IDictionary<string, Amplitude> amplitudes, string folder)
+                                  IDictionary<string, Constraint> constraints, IDictionary<string, Amplitude> amplitudes, string folder)
         {
             _mesh = mesh;
             _twoD = modelSpace.IsTwoD();
@@ -112,6 +114,8 @@ namespace FileInOut.Input
             _endedLoads = new List<InpLoadData>();
             _oneStepLines = new List<string>();
             _bodyFluxEndSteps = new List<Step>();
+            _constraints = constraints;
+            _initialVelocities = new Dictionary<int, double[]>();
             _massSectionNames = new Dictionary<string, string>();
         }
 
@@ -565,6 +569,12 @@ namespace FileInOut.Input
                 //
                 bool isTemperature = first == 11 && last == 11;
                 InpNodeRegion region = GetNodeRegion(fields[0], !isTemperature && !isSubmodel);
+                if (IsRigidBodyReferenceNode(region) && last > 3 && last <= 6)
+                {
+                    WarnAboutRotations(line);
+                    if (first > 3) continue;
+                    last = 3;
+                }
                 Type type = isTemperature ? typeof(TemperatureBC) :
                             isSubmodel ? typeof(SubmodelBC) : typeof(DisplacementRotation);
                 int[] dofs = isTemperature ? new int[0] : GetBoundaryDofs(first, last, value, region);
@@ -830,6 +840,11 @@ namespace FileInOut.Input
                 int dof = int.Parse(fields[1]);
                 double value = GetValue(fields, 2);
                 InpNodeRegion region = GetNodeRegion(fields[0], true);
+                if (IsRigidBodyReferenceNode(region) && dof > 3 && dof <= 6)
+                {
+                    WarnAboutRotations(line);
+                    continue;
+                }
                 if (region != null && region.IsRotation) dof = dof <= 3 ? dof + 3 : 0;
                 Type type = dof > 3 ? typeof(MomentLoad) : typeof(CLoad);
                 //
@@ -1531,6 +1546,7 @@ namespace FileInOut.Input
             if (!_keptInitialConditions.Contains(type) &&
                 keywordLine.GetOptionTextsExcept(new string[] { "TYPE" }).Length == 0)
                 items = isTemperature ? GetInitialTemperatures(dataSet) : GetInitialVelocities(dataSet);
+            if (items != null && !isTemperature && !AreVelocitiesWritten(items)) items = null;
             if (items == null)
             {
                 // The later values replace the earlier ones, so they stay behind them
@@ -1610,7 +1626,51 @@ namespace FileInOut.Input
             items = JoinNodes(items, item => item.Region, item => item.Signature);
             return items.Count == 0 || items.Count > MaxItemsFromOneKeyword ? null : items;
         }
+        // The model writes no velocity component of 0, so it cannot replace an earlier one
+        private bool AreVelocitiesWritten(List<InpBoundaryData> items)
+        {
+            foreach (var item in items)
+            {
+                foreach (int nodeId in item.Region.NodeIds)
+                {
+                    double[] earlier;
+                    if (!_initialVelocities.TryGetValue(nodeId, out earlier)) continue;
+                    for (int i = 0; i < earlier.Length; i++)
+                    {
+                        if (item.Values[i] == 0 && earlier[i] != 0) return false;
+                    }
+                }
+            }
+            foreach (var item in items)
+            {
+                foreach (int nodeId in item.Region.NodeIds)
+                {
+                    double[] velocity;
+                    if (!_initialVelocities.TryGetValue(nodeId, out velocity))
+                    {
+                        velocity = new double[3];
+                        _initialVelocities.Add(nodeId, velocity);
+                    }
+                    for (int i = 0; i < velocity.Length; i++)
+                    {
+                        if (!double.IsNaN(item.Values[i])) velocity[i] = item.Values[i];
+                    }
+                }
+            }
+            return true;
+        }
         // Regions
+        private bool IsRigidBodyReferenceNode(InpNodeRegion region)
+        {
+            return region != null && !region.IsRotation && region.Type == RegionTypeEnum.ReferencePointName &&
+                   _constraints.Values.Any(constraint => constraint is RigidBody rigidBody &&
+                                                         rigidBody.ReferencePointName == region.Name);
+        }
+        private static void WarnAboutRotations(string line)
+        {
+            InpFileReader.AddWarning("The degrees of freedom 4 to 6 at the reference node of a rigid body were left out, because " +
+                                     "the solver ignores them. They belong to its rotation node: " + line);
+        }
         public bool AreReferencePointNodes(ICollection<int> nodeIds)
         {
             return _referencePoints.Count > 0 && nodeIds.Count > 0 && nodeIds.All(id => _referencePoints.Values.Any(

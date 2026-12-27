@@ -77,7 +77,8 @@ namespace FileInOut.Input
             _contactPairs = contactPairs;
             _steps = steps;
             _userKeywords = userKeywords;
-            _conditions = new InpConditionReader(mesh, model.Properties.ModelSpace, referencePoints, amplitudes, folder);
+            _conditions = new InpConditionReader(mesh, model.Properties.ModelSpace, referencePoints, constraints, amplitudes,
+                                                 folder);
             _submodels = new List<string[]>();
             _transforms = new List<string[]>();
             CoordinateSystems = new CaeGlobals.OrderedDictionary<string, CoordinateSystem>("Coordinate Systems",

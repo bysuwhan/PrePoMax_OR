@@ -26,6 +26,8 @@ namespace FileInOut.Input
         private readonly Dictionary<int, int> _rotationNodeIds;
         // The nodes that cannot leave the mesh
         private readonly HashSet<int> _meshNodeIds;
+        // The nodes that become reference points later in the file
+        private readonly HashSet<int> _awaitedNodeIds;
 
 
         // Constructors                                                                                                             
@@ -37,6 +39,7 @@ namespace FileInOut.Input
             _referencePoints = referencePoints;
             _rotationNodeIds = new Dictionary<int, int>();
             _meshNodeIds = new HashSet<int>();
+            _awaitedNodeIds = new HashSet<int>();
             CollectNodes(dataSets);
         }
 
@@ -55,9 +58,13 @@ namespace FileInOut.Input
                 int referenceNodeId;
                 if (!int.TryParse(keywordLine.Get("REF NODE"), out referenceNodeId)) continue;
                 referenceNodeIds.Add(referenceNodeId);
+                // A rigid body of an element set stays a user keyword, which needs both nodes
+                bool isKept = keyword == "*RIGIDBODY" && keywordLine.Has("ELSET");
+                if (isKept) _meshNodeIds.Add(referenceNodeId);
                 //
                 int rotationNodeId;
                 if (keyword != "*RIGIDBODY" || !int.TryParse(keywordLine.Get("ROT NODE"), out rotationNodeId)) continue;
+                if (isKept) _meshNodeIds.Add(rotationNodeId);
                 // Rigid bodies that share only one of the two nodes are a joint
                 int existingId;
                 if (_rotationNodeIds.TryGetValue(referenceNodeId, out existingId) && existingId != rotationNodeId)
@@ -77,6 +84,23 @@ namespace FileInOut.Input
                     if (referenceNodeIds.Contains(nodeId) || rotationReference.ContainsKey(nodeId)) _meshNodeIds.Add(nodeId);
                 }
             }
+            _awaitedNodeIds.UnionWith(referenceNodeIds);
+            _awaitedNodeIds.UnionWith(rotationReference.Keys);
+            _awaitedNodeIds.ExceptWith(_meshNodeIds);
+        }
+        // The conditions given before the constraint wait for its reference point
+        public bool AreNodesAwaited(string[] dataSet)
+        {
+            if (_awaitedNodeIds.Count == 0) return false;
+            foreach (string line in dataSet.Skip(1))
+            {
+                int nodeId;
+                FeNodeSet nodeSet;
+                string region = line.Split(',')[0].Trim();
+                if (int.TryParse(region, out nodeId) ? _awaitedNodeIds.Contains(nodeId) :
+                    _mesh.NodeSets.TryGetValue(region, out nodeSet) && nodeSet.Labels.Any(_awaitedNodeIds.Contains)) return true;
+            }
+            return false;
         }
         // Returns null when the nodes must stay in the mesh
         public string GetReferencePointName(int referenceNodeId, int[] regionNodeIds)
@@ -105,6 +129,8 @@ namespace FileInOut.Input
                 referencePoint.RotNodeId = rotationNodeId;
             }
             _referencePoints.Add(name, referencePoint);
+            _awaitedNodeIds.Remove(referenceNodeId);
+            _awaitedNodeIds.Remove(rotationNodeId);
             return name;
         }
         private string GetNameFromNodeSet(int nodeId)
