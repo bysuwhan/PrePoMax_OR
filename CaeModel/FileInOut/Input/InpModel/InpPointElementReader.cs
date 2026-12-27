@@ -289,7 +289,8 @@ namespace FileInOut.Input
                 HashSet<int> set;
                 _keptElements.TryGetSet(setName, out set);
                 if (!set.Overlaps(elementIds)) continue;
-                if (!set.IsSubsetOf(elementIds) || _mesh.ElementSets.ContainsKey(setName)) return false;
+                if (!set.IsSubsetOf(elementIds) || _mesh.ElementSets.ContainsKey(setName) ||
+                    _mesh.Parts.ContainsKey(setName)) return false;
                 itemSetNames.Add(setName);
             }
             //

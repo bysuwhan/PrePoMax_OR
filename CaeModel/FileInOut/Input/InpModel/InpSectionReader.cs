@@ -163,7 +163,7 @@ namespace FileInOut.Input
                 if (fields[0].Length > 0) thickness = InpKeywordLine.ParseDouble(fields[0]);
                 if (thickness <= 0) thickness = 1;
             }
-            return new SolidSection(GetSectionName(), keywordLine.Get("MATERIAL"), regionName, RegionTypeEnum.ElementSetName,
+            return new SolidSection(GetSectionName(), keywordLine.Get("MATERIAL"), regionName, GetRegionType(regionName),
                                     thickness, _twoD);
         }
         private Section GetShellSection(InpKeywordLine keywordLine, string[] dataSet)
@@ -194,14 +194,14 @@ namespace FileInOut.Input
             string name = GetSectionName();
             if (isMembrane)
             {
-                MembraneSection section = new MembraneSection(name, materialName, regionName, RegionTypeEnum.ElementSetName,
+                MembraneSection section = new MembraneSection(name, materialName, regionName, GetRegionType(regionName),
                                                               thickness, _twoD);
                 section.Offset.SetEquationFromValue(offset);
                 return section;
             }
             else
             {
-                ShellSection section = new ShellSection(name, materialName, regionName, RegionTypeEnum.ElementSetName, thickness,
+                ShellSection section = new ShellSection(name, materialName, regionName, GetRegionType(regionName), thickness,
                                                         _twoD);
                 section.Offset.SetEquationFromValue(offset);
                 return section;
@@ -267,7 +267,7 @@ namespace FileInOut.Input
             if (!IsOrientationFree(isGlobal ? null : firstName, regionName)) return null;
             if (!isGlobal) AddMaterialOrientation(firstName, regionName);
             _readOrientationNames.UnionWith(orientationNames.Where(name => name != null));
-            return new CompositeShellSection(GetSectionName(), regionName, RegionTypeEnum.ElementSetName, layers, _twoD);
+            return new CompositeShellSection(GetSectionName(), regionName, GetRegionType(regionName), layers, _twoD);
         }
         private string GetSectionName()
         {
@@ -276,7 +276,14 @@ namespace FileInOut.Input
         private bool IsKeptSet(string elementSetName)
         {
             return elementSetName == null ||
-                   (_keptElements.TryGetSet(elementSetName, out _) && !_mesh.ElementSets.ContainsKey(elementSetName));
+                   (_keptElements.TryGetSet(elementSetName, out _) && !_mesh.ElementSets.ContainsKey(elementSetName) &&
+                    !_mesh.Parts.ContainsKey(elementSetName));
+        }
+        // The mesh does not hold an element set with the name and the elements of a part
+        private RegionTypeEnum GetRegionType(string elementSetName)
+        {
+            return !_mesh.ElementSets.ContainsKey(elementSetName) && _mesh.Parts.ContainsKey(elementSetName) ?
+                   RegionTypeEnum.PartName : RegionTypeEnum.ElementSetName;
         }
         private bool IsIsotropic(string materialName)
         {
@@ -287,9 +294,11 @@ namespace FileInOut.Input
         // Orientations
         private int[] GetElementIds(string elementSetName)
         {
+            BasePart part;
             FeElementSet elementSet;
-            if (elementSetName == null || !_mesh.ElementSets.TryGetValue(elementSetName, out elementSet)) return new int[0];
-            return elementSet.Labels;
+            if (elementSetName == null) return new int[0];
+            if (_mesh.ElementSets.TryGetValue(elementSetName, out elementSet)) return elementSet.Labels;
+            return _mesh.Parts.TryGetValue(elementSetName, out part) ? part.Labels : new int[0];
         }
         // The material orientations of the model act on their elements in all sections
         private bool IsOrientationFree(string orientationName, string regionName)
@@ -301,9 +310,8 @@ namespace FileInOut.Input
         }
         private FeElement[] GetShellElements(string elementSetName)
         {
-            FeElementSet elementSet;
-            if (!_mesh.ElementSets.TryGetValue(elementSetName, out elementSet) || elementSet.Labels.Length == 0) return null;
-            return elementSet.Labels.Select(id => _mesh.Elements[id]).ToArray();
+            int[] elementIds = GetElementIds(elementSetName);
+            return elementIds.Length == 0 ? null : elementIds.Select(id => _mesh.Elements[id]).ToArray();
         }
         private bool ReadSectionOrientation(string orientationName, string regionName)
         {
@@ -370,7 +378,7 @@ namespace FileInOut.Input
         private void AddMaterialOrientation(string orientationName, string regionName)
         {
             string name = MaterialOrientations.GetNextNumberedKey("Material_orientation");
-            MaterialOrientation orientation = new MaterialOrientation(name, regionName, RegionTypeEnum.ElementSetName);
+            MaterialOrientation orientation = new MaterialOrientation(name, regionName, GetRegionType(regionName));
             orientation.CoordinateSystemName = GetCoordinateSystemName(orientationName);
             MaterialOrientations.Add(name, orientation);
             foreach (int id in GetElementIds(regionName)) _elementOrientationNames[id] = orientationName;

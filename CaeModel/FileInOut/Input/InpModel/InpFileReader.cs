@@ -1417,7 +1417,8 @@ namespace FileInOut.Input
                     // is kept, while elements given by their ids and element sets sharing a face type are collected
                     foreach (var entry in faceNameRegions)
                     {
-                        if (entry.Value.Count == 1 && !int.TryParse(entry.Value[0], out elementId))
+                        if (entry.Value.Count == 1 && !int.TryParse(entry.Value[0], out elementId) &&
+                            (mesh.ElementSets.ContainsKey(entry.Value[0]) || !mesh.Parts.ContainsKey(entry.Value[0])))
                         {
                             if (!mesh.ElementSets.ContainsKey(entry.Value[0]))
                                 _errors.Add("The element set '" + entry.Value[0] + "' of the surface '" + name +
@@ -1474,6 +1475,7 @@ namespace FileInOut.Input
         {
             int elementId;
             bool allFound = true;
+            BasePart part;
             FeElementSet elementSet;
             HashSet<int> elementIds = new HashSet<int>();
             //
@@ -1489,6 +1491,7 @@ namespace FileInOut.Input
                     }
                 }
                 else if (mesh.ElementSets.TryGetValue(region, out elementSet)) elementIds.UnionWith(elementSet.Labels);
+                else if (mesh.Parts.TryGetValue(region, out part)) elementIds.UnionWith(part.Labels);
                 else
                 {
                     allFound = false;

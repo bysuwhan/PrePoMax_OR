@@ -240,11 +240,21 @@ namespace FileInOut.Input
                                    RegionTypeEnum.SurfaceName, slaveName, RegionTypeEnum.SurfaceName, false);
             if (numOfGraphSectors > 1)
             {
+                BasePart part;
                 FeElementSet elementSet;
                 string elementSetName = keywordLine.Get("ELSET");
-                if (elementSetName == null || !_mesh.ElementSets.TryGetValue(elementSetName, out elementSet)) return false;
-                cyclicSymmetry.RegionName = elementSet.Name;
-                cyclicSymmetry.RegionType = RegionTypeEnum.ElementSetName;
+                if (elementSetName == null) return false;
+                if (_mesh.ElementSets.TryGetValue(elementSetName, out elementSet))
+                {
+                    cyclicSymmetry.RegionName = elementSet.Name;
+                    cyclicSymmetry.RegionType = RegionTypeEnum.ElementSetName;
+                }
+                else if (_mesh.Parts.TryGetValue(elementSetName, out part))
+                {
+                    cyclicSymmetry.RegionName = part.Name;
+                    cyclicSymmetry.RegionType = RegionTypeEnum.PartName;
+                }
+                else return false;
             }
             _constraints.Add(tieName, cyclicSymmetry);
             return true;
