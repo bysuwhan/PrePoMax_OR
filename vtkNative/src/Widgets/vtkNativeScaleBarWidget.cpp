@@ -274,8 +274,13 @@ namespace vtkn
 
     void ScaleBarWidget::SetTextStyle(const vtkn_text_style& style)
     {
-        ScaleBackgroundActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
-        ScaleBorderActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
+        // Soften the light segments on dark backgrounds while keeping the labels at full text contrast.
+        const double intensity = style.color[0] + style.color[1] + style.color[2] > 1.5 ? 0.72 : 1.0;
+        const double r = intensity * style.color[0];
+        const double g = intensity * style.color[1];
+        const double b = intensity * style.color[2];
+        ScaleBackgroundActor->GetProperty()->SetColor(r, g, b);
+        ScaleBorderActor->GetProperty()->SetColor(r, g, b);
         TextStyle = style;
         HasTextStyle = true;
         TextWidget::ApplyTextStyle(ScaleTextMappers[0]->GetTextProperty(), ScaleTextStyle(style));
