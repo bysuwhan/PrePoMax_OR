@@ -78,7 +78,6 @@ namespace FileInOut.Input
         private readonly List<InpBoundaryData> _endedBoundaries;
         private readonly List<InpLoadData> _endedLoads;
         private readonly List<string> _oneStepLines;
-        private readonly List<Step> _bodyFluxEndSteps;
         private readonly IDictionary<string, Constraint> _constraints;
         private readonly Dictionary<int, double[]> _initialVelocities;
         private Dictionary<string, string> _massSectionNames;
@@ -88,7 +87,6 @@ namespace FileInOut.Input
         private bool _isAnySolvedInTime;
         private bool _temperaturesGiven;
         private bool _temperaturesCleared;
-        private bool _bodyFluxCleared;
         private bool _areBoundariesRenewed;
         private bool _areBoundariesUnwritten;
 
@@ -116,7 +114,6 @@ namespace FileInOut.Input
             _endedBoundaries = new List<InpBoundaryData>();
             _endedLoads = new List<InpLoadData>();
             _oneStepLines = new List<string>();
-            _bodyFluxEndSteps = new List<Step>();
             _constraints = constraints;
             _initialVelocities = new Dictionary<int, double[]>();
             _massSectionNames = new Dictionary<string, string>();
@@ -155,7 +152,6 @@ namespace FileInOut.Input
             _clearedKeptKeywords.Clear();
             _temperaturesGiven = false;
             _temperaturesCleared = false;
-            _bodyFluxCleared = false;
             foreach (var boundary in _boundaries) boundary.IsNew = false;
             foreach (var load in _loads) load.IsNew = false;
             foreach (var temperature in _temperatures) temperature.IsNew = false;
@@ -302,7 +298,6 @@ namespace FileInOut.Input
                 if (_temperaturesCleared && step.DefinedFields.Count == 0)
                     AddUserKeyword("*Temperature, op=New", step, userKeywords);
             }
-            if (_bodyFluxCleared && !_clearedKeptKeywords.Contains("*DFLUX")) _bodyFluxEndSteps.Add(step);
             foreach (string keyword in _clearedKeptKeywords)
             {
                 if (keyword == "*DFLUX" || keyword == "*FILM" || keyword == "*RADIATE")
@@ -487,18 +482,6 @@ namespace FileInOut.Input
             }
             return value + amplitude.ShiftY;
         }
-        public void EndBodyFluxes(IEnumerable<Step> steps, List<CalculixUserKeyword> userKeywords)
-        {
-            // The end of the body fluxes is written only in a model with surface fluxes
-            if (steps.Any(step => step.Loads.Values.Any(load => load is DFlux))) return;
-            foreach (Step step in _bodyFluxEndSteps)
-            {
-                if (step.Loads.Values.Any(load => load is BodyFlux))
-                    InpFileReader.AddWarning("The body fluxes of a previous step end at the step '" + step.Name +
-                                             "', check the written file.");
-                else AddUserKeyword("*Dflux, op=New", step, userKeywords);
-            }
-        }
         private static void AddUserKeyword(string text, Step step, List<CalculixUserKeyword> userKeywords)
         {
             CalculixUserKeyword userKeyword = new CalculixUserKeyword(text);
@@ -535,7 +518,6 @@ namespace FileInOut.Input
             // The solver keeps the fluxes together with the concentrated loads and clears them at once
             else
             {
-                if (keyword == "*DFLUX") _bodyFluxCleared = _loads.Any(load => load.Type == typeof(BodyFlux));
                 Predicate<InpLoadData> isEnded = load => load.Keyword == keyword ||
                                                          (keyword == "*CLOAD" && load.Keyword == "*CFLUX");
                 _endedLoads.AddRange(_loads.FindAll(isEnded));
@@ -1072,13 +1054,6 @@ namespace FileInOut.Input
                 {
                     if (AddFaceLoads(loads, keyLoad, fields[0], label, new double[] { GetValue(fields, 2) }, "*DLOAD",
                                      label[0] == 'P' ? typeof(DLoad) : typeof(ShellEdgeLoad), line)) continue;
-                }
-                //
-                // The solver cannot take the zero gravity that is written as the real part of an imaginary one
-                if (load != null && label == "GRAV" && keywordLine.GetInt("LOAD CASE") == 2)
-                {
-                    load.AmplitudeName = keywordLine.Get("AMPLITUDE");
-                    if (GetRealLoad(load) == null) load = null;
                 }
                 //
                 if (load == null) keptLines.Add(line);

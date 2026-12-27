@@ -2770,7 +2770,7 @@ Every `add_*` has a matching `replace_*` that takes `old_name` first and `name` 
 
 | Shared argument | Description |
 | --- | --- |
-| `nlgeom` | Accounts for the geometric nonlinearity. A heat transfer and a boundary displacement step do not use it. |
+| `nlgeom` | Accounts for the geometric nonlinearity. A heat transfer and a boundary displacement step do not use it. The solver keeps it for the next steps, so a static, dynamic or temperature displacement step without it after a step with it is written with `Nlgeom=NO`. |
 | `max_increments` | The maximum number of increments, at least 1. A step of the `add_static` arguments uses it under the incrementation type `Automatic` or `Direct` only, and refuses it under `Default`; a frequency, complex frequency, buckle, steady state dynamics or boundary displacement step never uses it. |
 | `incrementation_type` | `Default`, `Automatic` or `Direct`. Only a step of the `add_static` arguments other than a modal dynamics step uses it; the other types accept only the type their dialog keeps, `Automatic` for a modal dynamics step and `Default` for the rest, or the value the step carries. |
 | `solver_type` | `Default`, `PaStiX`, `Pardiso`, `Spooles`, `IterativeScaling` or `IterativeCholesky`. A new step starts from the solver type in the application settings. A complex frequency step does not use it. |

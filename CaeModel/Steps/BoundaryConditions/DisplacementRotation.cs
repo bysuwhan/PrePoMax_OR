@@ -189,6 +189,18 @@ namespace CaeModel
             if (!double.IsNaN(UR3.Value)) directions.Add(6);
             return directions.ToArray();
         }
+        // False when the same displacements are prescribed in every coordinate system: all are zero, or all are fixed
+        public bool DependsOnDirections()
+        {
+            double[] displacements = TwoD ? new double[] { _u1.Value, _u2.Value } :
+                                            new double[] { _u1.Value, _u2.Value, _u3.Value };
+            double[] rotations = TwoD ? new double[0] : new double[] { UR1.Value, UR2.Value, UR3.Value };
+            return DependsOnDirections(displacements) || DependsOnDirections(rotations);
+        }
+        private static bool DependsOnDirections(double[] values)
+        {
+            return !values.All(double.IsNaN) && !values.All(value => value == 0) && !values.All(double.IsPositiveInfinity);
+        }
         public int GetConstraintHash()
         {
             int[] dir = GetConstrainedDirections();

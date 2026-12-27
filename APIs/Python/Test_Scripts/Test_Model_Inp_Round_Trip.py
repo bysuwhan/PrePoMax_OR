@@ -54,6 +54,8 @@ CHILDREN = {"MATERIAL": ("ELASTIC", "DENSITY", "PLASTIC", "HYPERELASTIC", "EXPAN
 # Conditions on nodes or elements, which stay active in the next steps until Op=New or a new value, as Nlgeom does
 NODE_CONDITIONS = ("BOUNDARY", "CLOAD", "CFLUX", "TEMPERATURE")
 ELEMENT_CONDITIONS = ("DLOAD", "DFLUX", "FILM", "RADIATE")
+# The solver ends Nlgeom with these procedures
+LINEAR_PROCEDURES = ("FREQUENCY", "COMPLEX FREQUENCY", "BUCKLE", "MODAL DYNAMIC", "STEADY STATE DYNAMICS")
 OUTPUTS = ("NODE FILE", "EL FILE", "CONTACT FILE", "NODE PRINT", "EL PRINT", "CONTACT PRINT", "SECTION PRINT")
 
 
@@ -230,6 +232,8 @@ class Deck(object):
                         block.options["NLGEOM"] = ""
                     step = []
                     self.steps.append(step)
+                elif kind in LINEAR_PROCEDURES:
+                    nlgeom = None
                 if kind in NAME_OPTIONS and NAME_OPTIONS[kind] in block.options:
                     self.definitions[(kind, block.options[NAME_OPTIONS[kind]])] = self.item(block)
                 if step is None:
@@ -484,6 +488,10 @@ def build_statics():
                                rotational_speed=1000)
     step.loads.add_body_force("B", part_of("Blk"), f1=0.1, f2=0.2, f3=0.3)
     step.loads.add_surface_traction("T", surface_of("S_Blk_z1"), f1=100, f3=-50)
+    # A linear step after the nonlinear ones
+    step = model.steps.add_static("Linear", **automatic())
+    step.bcs.add_fixed("Fix", nodes_of("N_Blk_z0"))
+    step.loads.add_pressure("P", surface_of("S_Blk_x1"), 2)
     step = model.steps.add_buckle("Step-3", number_of_buckling_factors=3, accuracy=0.005)
     step.bcs.add_fixed("Fix", nodes_of("N_Blk_z0"))
     step.loads.add_pressure("P", surface_of("S_Blk_z1"), 1)
@@ -517,6 +525,7 @@ def build_dynamics():
     step.bcs.add_fixed("Fix", nodes_of("N_Blk_z0"))
     step.loads.add_concentrated_force("F", nodes_of("N_Blk_z1"), f1=0.5, phase_deg=30)
     step.loads.add_pressure("P", surface_of("S_Blk_y0"), 0.1, phase_deg=60)
+    step.loads.add_gravity("G", part_of("Blk"), f1=9810, phase_deg=90)
     step = model.steps.add_dynamic("Dynamic", alpha=-0.1, nlgeom=True, relative_to_absolute=True,
                                    damping=c.damping("Rayleigh", alpha=20.0, beta=1e-7),
                                    **automatic(time_period=2e-4, initial_time_increment=2e-5, min_time_increment=1e-9,
@@ -642,9 +651,48 @@ def build_plane():
     step.loads.add_concentrated_force("F", nodes_of("N_Plt_x1"), f2=3)
 
 
+def build_directions():
+    """Forces and equations on nodes whose boundary condition has a coordinate system."""
+    mesh = Mesh()
+    mesh.add("Blk", [0, 0, 0], [10, 10, 40], [2, 2, 4])
+    mesh.import_mesh()
+    model = pmx.model
+    add_steel()
+    model.sections.add_solid("Section", "Steel", part_of("Blk"))
+    model.coordinate_systems.add("Turned", [0, 0, 0], [0.6, 0.8, 0], [-0.8, 0.6, 0], "Rectangular")
+    model.constraints.add_compression_only("Support", surface_of("S_Blk_x1"), spring_stiffness=50)
+    step = model.steps.add_static("Step-1")
+    step.bcs.add_fixed("Fix", nodes_of("N_Blk_z0"))
+    step.bcs.add_displacement_rotation("Roll", nodes_of("N_Blk_z1"), u3=0, coordinate_system_name="Turned")
+    step.loads.add_concentrated_force("Global", nodes_of("N_Blk_z1"), f1=100)
+    step.loads.add_concentrated_force("Same", nodes_of("N_Blk_z1"), f1=7, coordinate_system_name="Turned")
+
+
+def build_fluxes():
+    """A body flux that ends, in a model without a surface flux."""
+    mesh = Mesh()
+    mesh.add("Blk", [0, 0, 0], [10, 10, 40], [2, 2, 4])
+    mesh.import_mesh()
+    add_thermal_steel()
+    pmx.model.sections.add_solid("Section", "Steel", part_of("Blk"))
+    for name in ("Heated", "Cooled"):
+        step = pmx.model.steps.add_heat_transfer(name, steady_state=True)
+        step.bcs.add_temperature("T0", nodes_of("N_Blk_z0"), 60)
+        if name == "Heated":
+            step.loads.add_body_flux("BF", part_of("Blk"), 0.5)
+
+
+# What the decks of the models must hold, because the solver gives wrong results or stops without it
+WRITTEN = {"statics": [r"\*Step, Nlgeom=NO, Inc=50\n\*Static"],
+           "dynamics": [r"\*Dload, Load case=1.*\n.*, Grav, 0, 1, 0, 0\n", r"\*Dload, Load case=2.*\n.*, Grav, 9810, 1, 0, 0\n"],
+           "directions": [r"\*\* Name: Global\n\*Cload\n37, 1, 60\n37, 2, -80\n", r"\*\* Name: Same\n\*Cload\n37, 1, 7\n38, 1, 7\n",
+                          r"\*Equation\n3\n\d+, 1, 1, 39, 1, -0\.6, 39, 2, 0\.8\n"],
+           "fluxes": [r"(?s)\*Dflux, op=New.*\*End step.*\*Dflux, op=New.*\*End step"]}
+
+
 # Written by hand the way an Abaqus deck is: mixed case, spaces, sets in capitals, a boundary condition before the
 # steps, and conditions that the second step keeps, changes and adds to without Op=New. The third step starts anew.
-# The second step reads a file whose path has a space.
+# The second step reads a file whose path has a space, and keeps Nlgeom, which the third step turns off.
 # The options Time reset and Follower have no counterpart in the application, so the import must name them.
 FOREIGN_MODEL = """*MATERIAL ,  name = steel
 *Density
@@ -677,7 +725,7 @@ Blk , GRAV , 9810. , 0. , 0. , -1.
 *NODE PRINT , nset = N_BLK_Z0 , TOTALS = yes
  rf
 *END STEP
-*Step, inc=88, nlgeom
+*Step, inc=88
 *static , direct
  .25 , 1.
 *boundary
@@ -686,7 +734,7 @@ N_BLK_Z1 , 3 , 3 , 0.02
 N_Blk_Z1 , 2 , 1.5
 *Temperature , file = "C:/Old results/first run.frd" , step = 1
 *end step
-*step , NLGEOM
+*step , NLGEOM = no
 *Static
 *BOUNDARY , OP = NEW
 N_BLK_Z0 , 1 , 3
@@ -706,7 +754,8 @@ def foreign_deck():
 
 
 BUILDERS = {"statics": build_statics, "dynamics": build_dynamics, "assembly": build_assembly,
-            "thermal": build_thermal, "shells": build_shells, "plane": build_plane}
+            "thermal": build_thermal, "shells": build_shells, "plane": build_plane, "directions": build_directions,
+            "fluxes": build_fluxes}
 
 
 # The sessions ----------------------------------------------------------------------------------------------------
@@ -774,6 +823,9 @@ def round_trip(root, name):
     if name in BUILDERS:
         first, _ = run_session(root, "build", name)
         added_keywords = None
+        for pattern in WRITTEN.get(name, []):
+            if not re.search(pattern, first.replace("\r\n", "\n"), re.I):
+                return ["the written deck does not hold " + pattern]
     else:
         first = foreign_deck()
         with open(deck_path(directory, name, False), "w", encoding="utf-8") as writer:

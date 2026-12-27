@@ -281,8 +281,9 @@ namespace FileInOut.Input
                     new InpSectionReader(mesh, twoD, materials, sections, userKeywords, keptElements, dataSets);
                 InpPointElementReader pointElementReader =
                     new InpPointElementReader(mesh, model.Properties.ModelSpace, referencePoints, keptElements, userKeywords);
-                InpStepReader stepReader = new InpStepReader(model, mesh, referencePoints, constraints, contactPairs, amplitudes,
-                                                             steps, userKeywords, Path.GetDirectoryName(Path.GetFullPath(fileName)));
+                InpStepReader stepReader = new InpStepReader(model, mesh, materials, referencePoints, constraints, contactPairs,
+                                                             amplitudes, steps, userKeywords,
+                                                             Path.GetDirectoryName(Path.GetFullPath(fileName)));
                 // The step reader checks the options of the keywords in the steps
                 bool isInStep = false;
                 bool isInMaterial = false;

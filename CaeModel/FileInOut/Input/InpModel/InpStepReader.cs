@@ -44,8 +44,14 @@ namespace FileInOut.Input
             "*CFD", "*CRACKPROPAGATION", "*ELECTROMAGNETICS", "*FEASIBLEDIRECTION", "*GREEN", "*REFINEMESH", "*ROBUSTDESIGN",
             "*SENSITIVITY", "*SUBSTRUCTUREGENERATE", "*VISCO"
         };
+        // The solver ends Nlgeom with these procedures
+        private static readonly HashSet<string> _linearProcedures = new HashSet<string>
+        {
+            "*FREQUENCY", "*COMPLEXFREQUENCY", "*BUCKLE", "*MODALDYNAMIC", "*MODALDYNAMICS", "*STEADYSTATEDYNAMICS"
+        };
         private readonly FeModel _model;
         private readonly FeMesh _mesh;
+        private readonly IDictionary<string, Material> _materials;
         private readonly IDictionary<string, FeReferencePoint> _referencePoints;
         private readonly IDictionary<string, Constraint> _constraints;
         private readonly IDictionary<string, ContactPair> _contactPairs;
@@ -57,7 +63,11 @@ namespace FileInOut.Input
         private readonly List<string> _modelBoundaries;
         private Step _previousStep;
         private int _outputFrequency;
+        // The solver keeps Nlgeom from step to step: in the imported file, in the file written from the model, and in the steps
+        // of the model, whose Nlgeom the writer turns off
         private bool _isNlgeom;
+        private bool _isWrittenNlgeom;
+        private bool _isModelNlgeom;
 
 
         // Properties                                                                                                               
@@ -65,13 +75,15 @@ namespace FileInOut.Input
 
 
         // Constructors                                                                                                             
-        public InpStepReader(FeModel model, FeMesh mesh, IDictionary<string, FeReferencePoint> referencePoints,
+        public InpStepReader(FeModel model, FeMesh mesh, IDictionary<string, Material> materials,
+                             IDictionary<string, FeReferencePoint> referencePoints,
                              IDictionary<string, Constraint> constraints, IDictionary<string, ContactPair> contactPairs,
                              IDictionary<string, Amplitude> amplitudes, IDictionary<string, Step> steps,
                              List<CalculixUserKeyword> userKeywords, string folder)
         {
             _model = model;
             _mesh = mesh;
+            _materials = materials;
             _referencePoints = referencePoints;
             _constraints = constraints;
             _contactPairs = contactPairs;
@@ -87,6 +99,8 @@ namespace FileInOut.Input
             _previousStep = null;
             _outputFrequency = 1;
             _isNlgeom = false;
+            _isWrittenNlgeom = false;
+            _isModelNlgeom = false;
         }
 
 
@@ -182,6 +196,7 @@ namespace FileInOut.Input
                 InpFileReader.AddWarning("The step data could not be read (" + ex.Message + "): " + stepDataSets[0][0]);
             }
             //
+            SetNlgeom(step, stepLine, stepDataSets);
             _conditions.BeginStep(step, perturbation);
             if (step == null)
             {
@@ -217,7 +232,6 @@ namespace FileInOut.Input
         }
         public void Finish()
         {
-            _conditions.EndBodyFluxes(_steps.Values, _userKeywords);
             foreach (string[] dataSet in _transforms)
             {
                 if (!ReadTransform(dataSet)) KeepModelKeyword(string.Join(Environment.NewLine, dataSet));
@@ -394,18 +408,6 @@ namespace FileInOut.Input
             step.Name = _steps.GetNextNumberedKey("Step");
             step.FieldOutputs.Clear();
             step.Perturbation = stepLine.Has("PERTURBATION");
-            step.Nlgeom = stepLine.IsOn("NLGEOM");
-            string nlgeom = stepLine.GetUpper("NLGEOM");
-            if (step.Nlgeom && nlgeom != null && nlgeom != "YES")
-                InpFileReader.AddWarning("The solver turns the nonlinear geometry off only with 'Nlgeom=No', so it was " +
-                                         "imported as turned on: " + stepLine.Line);
-            if (step.Nlgeom) _isNlgeom = true;
-            else if (stepLine.Has("NLGEOM"))
-            {
-                if (_isNlgeom) InpFileReader.AddWarning("The option 'Nlgeom=No' was not imported and the solver keeps the " +
-                                                        "nonlinear geometry of a previous step: " + stepLine.Line);
-                _isNlgeom = false;
-            }
             //
             int? maxIncrements = stepLine.GetInt("INC");
             if (maxIncrements != null)
@@ -416,6 +418,56 @@ namespace FileInOut.Input
                     maxIncrements.Value != new StaticStep("Static").MaxIncrements)
                     step.IncrementationType = IncrementationTypeEnum.Automatic;
             }
+        }
+        private void SetNlgeom(Step step, InpKeywordLine stepLine, string[][] stepDataSets)
+        {
+            bool isGiven = stepLine.Has("NLGEOM");
+            bool isOn = stepLine.IsOn("NLGEOM");
+            bool isLinearProcedure = stepDataSets.Any(x => _linearProcedures.Contains(
+                                                          InpKeywordLine.Normalize(x[0].Split(',')[0])));
+            if (isGiven) _isNlgeom = isOn;
+            //
+            if (step == null)
+            {
+                if (isGiven) _isWrittenNlgeom = isOn;
+            }
+            else
+            {
+                step.Nlgeom = isOn || (_isNlgeom && step.IsNlgeomSupported() && !step.Perturbation);
+                string nlgeom = stepLine.GetUpper("NLGEOM");
+                if (isOn && nlgeom != null && nlgeom != "YES")
+                    InpFileReader.AddWarning("The solver turns the nonlinear geometry off only with 'Nlgeom=No', so it was " +
+                                             "imported as turned on: " + stepLine.Line);
+                //
+                bool isWriterAble = _isModelNlgeom && !IsNlgeomByMaterial();
+                if (step.Nlgeom)
+                {
+                    _isWrittenNlgeom = true;
+                    _isModelNlgeom = true;
+                }
+                else if (isWriterAble)
+                {
+                    if (step.IsNlgeomSupported())
+                    {
+                        _isWrittenNlgeom = false;
+                        _isModelNlgeom = false;
+                    }
+                }
+                else if (isGiven && !isOn && !isLinearProcedure && (_isWrittenNlgeom || IsNlgeomByMaterial()))
+                    InpFileReader.AddWarning("The option 'Nlgeom=No' was not imported and the solver uses the nonlinear " +
+                                             "geometry: " + stepLine.Line);
+            }
+            if (isLinearProcedure)
+            {
+                _isNlgeom = false;
+                _isWrittenNlgeom = false;
+            }
+        }
+        // The solver turns Nlgeom on by itself for the hyperelastic materials
+        private bool IsNlgeomByMaterial()
+        {
+            return _materials.Values.Concat(_model.Materials.Values)
+                                    .Any(material => material.Properties.Any(property => property is Hyperelastic));
         }
         private Step GetStep(string[] dataSet)
         {

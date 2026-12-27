@@ -429,6 +429,17 @@ namespace CaeMesh
             Vec3D direction = vector[0] * directionX + vector[1] * directionY + vector[2] * directionZ;
             return direction.Coor;
         }
+        public double[] GetLocalVectorAtPoint(double[] vector, double[] coor)
+        {
+            Vec3D v = new Vec3D(vector);
+            double[] result = new double[] { Vec3D.DotProduct(v, DirectionX(coor)),
+                                             Vec3D.DotProduct(v, DirectionY(coor)),
+                                             Vec3D.DotProduct(v, DirectionZ(coor)) };
+            // Remove the round-off, so that a vector along an axis has only one component
+            double limit = 1E-14 * v.Len;
+            for (int i = 0; i < result.Length; i++) if (Math.Abs(result[i]) < limit) result[i] = 0;
+            return result;
+        }
         public double[] GetLocalCoordinates(double[] globalCoor)
         {
             double[] result = new double[3];
