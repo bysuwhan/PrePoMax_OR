@@ -33,7 +33,7 @@ namespace UserControls
                 case "#9a9a9a": return "#747474";
                 case "#787878": return name == "NoEdges" ? "#808080" : "#929292";
                 case "#a8a8a8": return name == "NoEdges" ? "#ACACAC" : value;
-                case "#e41a1a": return name == "Delete" ? "#FF6B66" : value;
+                case "#e41a1a": return name == "Delete" ? System.Drawing.ColorTranslator.ToHtml(DarkTheme.DeleteColor) : value;
                 case "#000":
                 case "#000000": return "#D7DEE8";
                 case "#ffffff":

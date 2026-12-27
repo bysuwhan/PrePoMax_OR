@@ -18,13 +18,13 @@ namespace UserControls
     {
         // Variables                                                                                                                
         private readonly TextStyle _keywordStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.LightSkyBlue : Brushes.Blue, null, FontStyle.Regular);
+            DarkTheme.CreateTextStyle(Brushes.Blue, Brushes.LightSkyBlue, FontStyle.Regular);
         private readonly TextStyle _stringStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.LightSalmon : Brushes.Brown, null, FontStyle.Regular);
+            DarkTheme.CreateTextStyle(Brushes.Brown, Brushes.LightSalmon, FontStyle.Regular);
         private readonly TextStyle _commentStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.LightGreen : Brushes.Green, null, FontStyle.Italic);
+            DarkTheme.CreateTextStyle(Brushes.Green, Brushes.LightGreen, FontStyle.Italic);
         private readonly TextStyle _numberStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.Turquoise : Brushes.DarkCyan, null, FontStyle.Regular);
+            DarkTheme.CreateTextStyle(Brushes.DarkCyan, Brushes.Turquoise, FontStyle.Regular);
 
 
         // Methods                                                                                                                  

@@ -26,7 +26,10 @@ namespace UserControls
     public class PropertyGridMissingValuePainter : NativeWindow
     {
         // Variables
-        public static readonly Color MissingValueColor = Color.Red;
+        public static Color MissingValueColor
+        {
+            get { return DarkTheme.Enabled ? DarkTheme.DeleteColor : Color.FromArgb(228, 26, 26); }
+        }
         private const int WM_PAINT = 0x000F;
         private const int RowValueRectangle = 2;
         private static readonly FieldInfo _gridViewField =

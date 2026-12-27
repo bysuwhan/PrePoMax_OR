@@ -88,6 +88,17 @@ namespace UserControls
 
 
         // Constructors                                                                                                             
+        internal void ApplyPalette()
+        {
+            ScottPlot.Color ink = ScottPlot.Color.FromColor(DarkTheme.Ink);
+            Plot.FigureBackground.Color = DarkTheme.Enabled ? ScottPlot.Color.FromColor(DarkTheme.Surface) : Colors.White;
+            Plot.DataBackground.Color = DarkTheme.Enabled ? ScottPlot.Color.FromColor(DarkTheme.Input) : Colors.White;
+            Plot.Axes.Color(ink);
+            _plotLegend.LabelStyle.ForeColor = ink;
+            _zeroLine.Color = _zeroLineY2.Color = ink;
+            System.Drawing.Color gridColor = DarkTheme.Enabled ? DarkTheme.GridLine : System.Drawing.Color.Gainsboro;
+            Plot.Grid.MajorLineColor = ScottPlot.Color.FromColor(gridColor);
+        }
         public PlotView()
         {
             InitializeComponent();
@@ -100,12 +111,6 @@ namespace UserControls
             _y2Axis.Visible = false;
             _plotLegend = new PlotLegend(this);
             ScottPlot.Color ink = ScottPlot.Color.FromColor(DarkTheme.Ink);
-            if (DarkTheme.Enabled)
-            {
-                Plot.FigureBackground.Color = ScottPlot.Color.FromColor(DarkTheme.Surface);
-                Plot.DataBackground.Color = ScottPlot.Color.FromColor(DarkTheme.Input);
-                Plot.Axes.Color(ink);
-            }
             _zeroLine = Plot.Add.HorizontalLine(0, 1, ink);
             _zeroLineY2 = Plot.Add.HorizontalLine(0, 1, ink);
             _zeroLineY2.Axes.YAxis = Plot.Axes.Right;
@@ -116,8 +121,7 @@ namespace UserControls
             Plot.Add.Plottable(_plotLegend);
             Plot.Axes.AddPanel(_plotLegend);
             Plot.HideLegend();
-            System.Drawing.Color gridColor = DarkTheme.Enabled ? DarkTheme.Border : System.Drawing.Color.Gainsboro;
-            Plot.Grid.MajorLineColor = ScottPlot.Color.FromColor(gridColor);
+            ApplyPalette();
             if (Plot.ZoomRectangle is ZoomRectangle zoomRectangle)
             {
                 zoomRectangle.FillStyle.Color = Colors.Gray.WithAlpha(0.15);

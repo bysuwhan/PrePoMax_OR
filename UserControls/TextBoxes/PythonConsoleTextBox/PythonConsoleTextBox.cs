@@ -32,13 +32,13 @@ namespace UserControls
         private const string MorePrompt = "... ";
         //
         private readonly TextStyle _promptStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.LightSkyBlue : Brushes.DarkBlue, null, FontStyle.Bold);
+            DarkTheme.CreateTextStyle(Brushes.DarkBlue, Brushes.LightSkyBlue, FontStyle.Bold);
         private readonly TextStyle _outputStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.Gainsboro : Brushes.Black, null, FontStyle.Regular);
+            DarkTheme.CreateTextStyle(Brushes.Black, Brushes.Gainsboro, FontStyle.Regular);
         private readonly TextStyle _errorStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.Salmon : Brushes.DarkRed, null, FontStyle.Regular);
+            DarkTheme.CreateTextStyle(Brushes.DarkRed, Brushes.Salmon, FontStyle.Regular);
         private readonly TextStyle _introStyle =
-            new TextStyle(DarkTheme.Enabled ? Brushes.LightGreen : Brushes.DarkGreen, null, FontStyle.Italic);
+            DarkTheme.CreateTextStyle(Brushes.DarkGreen, Brushes.LightGreen, FontStyle.Italic);
         private readonly PythonTextBoxSyntaxHighlighter _syntaxHighlighter = new PythonTextBoxSyntaxHighlighter();
         private PythonConsoleFastTextBox _textBox;
         private AutocompleteMenu _autocompleteMenu;

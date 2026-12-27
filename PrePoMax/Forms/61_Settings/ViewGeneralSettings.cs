@@ -178,7 +178,7 @@ namespace PrePoMax.Settings
         //
         [Category("Appearance")]
         [OrderedDisplayName(0, 10, "Dark mode")]
-        [Description("Change the 3D background on Apply. Restart PrePoMax for the new window and icon colors.")]
+        [Description("Apply the theme to windows, icons and the 3D background. Customize the background under Graphics.")]
         [Id(1, 6)]
         public bool DarkMode
         {

@@ -566,6 +566,25 @@ namespace UserControls
         
 
         // Methods                                                                                                                  
+        internal void RefreshNodeColors(TreeNodeCollection nodes)
+        {
+            foreach (TreeNode node in nodes)
+            {
+                htblSelectedNodesOrigColors.TryGetValue(node.GetHashCode(), out Color[] original);
+                Color color = original == null ? node.ForeColor : original[1];
+                if (color == Color.Black || color == DarkTheme.Text) color = DarkTheme.Ink;
+                else if (color == Color.Gray || color == DarkTheme.Muted) color = DarkTheme.HiddenText;
+                else if (color == Color.Red || color == DarkTheme.DeleteColor) color = HighlightForeErrorColor;
+                if (original != null)
+                {
+                    original[1] = color;
+                    node.BackColor = color == HighlightForeErrorColor ? color : SelectionBackColor;
+                    node.ForeColor = Color.White;
+                }
+                else if (node.ForeColor != color) node.ForeColor = color;
+                if (node.Nodes.Count > 0) RefreshNodeColors(node.Nodes);
+            }
+        }
         public void SetNodeForeColor(TreeNode node, Color color)
         {
             if (htblSelectedNodesOrigColors.TryGetValue(node.GetHashCode(), out Color[] originalColors))

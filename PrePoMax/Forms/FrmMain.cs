@@ -10334,6 +10334,7 @@ namespace PrePoMax
         {
             int previousAutomationPort = _controller.AutomationSettings.Port;
             _controller.Settings = settings;
+            UserControls.DarkTheme.Switch(settings.General.DarkMode);
             UpdateAutomationServerAfterSettings(previousAutomationPort);
         }
 

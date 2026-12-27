@@ -431,6 +431,32 @@ namespace UserControls
             //
             foreach (SearchTextBox searchBox in searchBoxes) searchBox.ScaleHeight(factor);
         }
+        internal void RefreshPalette()
+        {
+            // Native tree handles lose their expanded branches and scroll position when the palette changes.
+            CodersLabTreeView[] trees = { cltvGeometry, cltvModel, cltvResults };
+            List<TreeNode> expanded = new List<TreeNode>();
+            TreeNode[] top = new TreeNode[trees.Length];
+            for (int i = 0; i < trees.Length; i++)
+            {
+                top[i] = trees[i].TopNode;
+                CollectExpandedNodes(trees[i].Nodes, expanded);
+            }
+            if (_iconImages != null) ScaleIcons((float)ilIcons.ImageSize.Width / _iconImages[0].Width);
+            DarkTheme.ApplyColors(this);
+            foreach (TreeNode node in expanded)
+                if (!node.IsExpanded) node.Expand();
+            for (int i = 0; i < trees.Length; i++)
+                if (top[i] != null) trees[i].TopNode = top[i];
+        }
+        private static void CollectExpandedNodes(TreeNodeCollection nodes, List<TreeNode> expanded)
+        {
+            foreach (TreeNode node in nodes)
+            {
+                if (node.IsExpanded) expanded.Add(node);
+                if (node.Nodes.Count > 0) CollectExpandedNodes(node.Nodes, expanded);
+            }
+        }
         private void ScaleIcons(float factor)
         {
             if (_iconImages == null)

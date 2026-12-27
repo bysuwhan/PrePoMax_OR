@@ -984,7 +984,7 @@ namespace vtkControl
             _scaleWidget.SetWidth(400);
             _scaleWidget.SetHorizontallyRelativePosition(ScaledPixels(320), 0);
             _scaleWidget.SetBorderColor(0, 0, 0);
-            _scaleWidget.SetTextStyle(CreateTextStyle());
+            _scaleWidget.SetTextStyle(CreateTextStyle(true));
             _scaleWidget.SetPadding(5);
             _scaleWidget.SetBackgroundColor(1, 1, 1);
             _scaleWidget.VisibilityOn();
@@ -3888,7 +3888,7 @@ namespace vtkControl
         }
         private void UpdateWidgetStyles()
         {
-            _scaleWidget.SetTextStyle(CreateTextStyle());
+            _scaleWidget.SetTextStyle(CreateTextStyle(true));
             _colorBarWidget.SetTextStyle(CreateTextStyle());
             _statusBlockWidget.SetTextStyle(CreateTextStyle());
             _probeWidget.SetTextStyle(CreateTextStyle());
@@ -3897,14 +3897,14 @@ namespace vtkControl
                 arrowWidget.SetTextStyle(CreateTextStyle());
             if (_nativeMirrorScalarBar != null) _nativeMirrorScalarBar.SetTextStyle(CreateTextStyle());
         }
-        private VtkNativeTextStyle CreateTextStyle()
+        private VtkNativeTextStyle CreateTextStyle(bool scaleBar = false)
         {
             VtkNativeTextStyle style = VtkNativeTextStyle.CreateWidgetStyle(_textFontSize);
             if (_lightWidgetText)
             {
-                style.ColorR = _lightWidgetForeground[0];
-                style.ColorG = _lightWidgetForeground[1];
-                style.ColorB = _lightWidgetForeground[2];
+                style.ColorR = scaleBar ? 0.62f : _lightWidgetForeground[0];
+                style.ColorG = scaleBar ? 0.66f : _lightWidgetForeground[1];
+                style.ColorB = scaleBar ? 0.71f : _lightWidgetForeground[2];
             }
             return style;
         }

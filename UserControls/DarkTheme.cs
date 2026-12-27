@@ -9,6 +9,9 @@
 
 using System;
 using System.Drawing;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using FastColoredTextBoxNS;
 
@@ -21,7 +24,12 @@ namespace UserControls
         public static readonly Color Input = Color.FromArgb(31, 35, 40);
         public static readonly Color Text = Color.FromArgb(222, 227, 234);
         public static readonly Color Muted = Color.FromArgb(155, 164, 176);
-        public static readonly Color Border = Color.FromArgb(75, 82, 91);
+        public static readonly Color Border = Color.FromArgb(63, 69, 77);
+        public static readonly Color GridLine = Color.FromArgb(53, 59, 66);
+        public static readonly Color DeleteColor = Color.FromArgb(255, 107, 102);
+        private static readonly ConditionalWeakTable<TextStyle, Action> _editorStyles =
+            new ConditionalWeakTable<TextStyle, Action>();
+        private static bool _switching;
         public static readonly Color ErrorBackground = Color.FromArgb(99, 46, 52);
         public static readonly Color Hover = Color.FromArgb(54, 74, 94);
         public static readonly Color Selection = Color.FromArgb(37, 83, 133);
@@ -37,12 +45,47 @@ namespace UserControls
         // Static methods                                                                                                           
         public static void Enable()
         {
-            if (SystemInformation.HighContrast) return;
-            // The native controls and the SVG cache both select their palette before the first window is created.
+            Switch(true);
+        }
+        public static void Switch(bool dark)
+        {
+            dark &= !SystemInformation.HighContrast;
+            if (dark == Enabled) return;
+            Enabled = dark;
 #pragma warning disable WFO5001
-            Application.SetColorMode(SystemColorMode.Dark);
+            Application.SetColorMode(dark ? SystemColorMode.Dark : SystemColorMode.Classic);
 #pragma warning restore WFO5001
-            Enabled = true;
+            CaeGlobals.DpiAwareMessageBox.ApplyDarkTheme = dark ? Apply : null;
+            SvgIcons.RefreshPalette();
+            foreach (var style in _editorStyles) style.Value();
+            List<Form> forms = new List<Form>();
+            foreach (Form form in Application.OpenForms) forms.Add(form);
+            _switching = true;
+            try
+            {
+                foreach (Form form in forms)
+                {
+                    if (form.IsDisposed || form.Parent != null || form.InvokeRequired) continue;
+                    Apply(form);
+                    form.Invalidate(true);
+                }
+            }
+            finally { _switching = false; }
+        }
+        // The text buffer keeps style references, so update the brushes without replacing its text or undo history.
+        internal static TextStyle CreateTextStyle(Brush light, Brush dark, FontStyle font, bool highlight = false)
+        {
+            SolidBrush background = highlight ? new SolidBrush(Color.Empty) : null;
+            TextStyle style = new TextStyle(light, background, font);
+            Action update = () =>
+            {
+                style.ForeBrush = Enabled ? dark : light;
+                if (background != null)
+                    background.Color = Enabled ? Color.FromArgb(34, 64, 46) : Color.FromArgb(230, 255, 230);
+            };
+            update();
+            _editorStyles.Add(style, update);
+            return style;
         }
         // Only for the built-in curve colors. User-defined curves keep their selected colors.
         internal static Color DefaultCurveColor(Color color)
@@ -53,71 +96,128 @@ namespace UserControls
         }
         public static void Apply(Control control)
         {
-            if (!Enabled || control == null || control.IsDisposed) return;
+            if ((!Enabled && !_switching) || control == null || control.IsDisposed) return;
+            if (_switching && control is ModelTree model) model.RefreshPalette();
+            else ApplyColors(control);
+        }
+        internal static void ApplyColors(Control control)
+        {
+            if (_switching)
+            {
+                if (control is PlotView plot) plot.ApplyPalette();
+                if (control.IsHandleCreated)
+                {
+                    if (control is Form form && form.TopLevel)
+                    {
+                        int dark = Enabled ? 1 : 0;
+                        DwmSetWindowAttribute(form.Handle, 20, ref dark, sizeof(int));
+                    }
+                    // Combo, scroll bar and tab renderers cache the system palette for the lifetime of their native handle.
+                    if (control is ComboBox || control is TabControl || control is ScrollBar) RecreateHandle(control);
+                    else if (control is TextBoxBase || control is TreeView || control is ListView || control is ListBox ||
+                             control is ButtonBase || control is FastColoredTextBox)
+                        SetWindowTheme(control.Handle, Enabled ? "DarkMode_Explorer" : "Explorer", null);
+                }
+            }
+            if (control is GroupBox group)
+            {
+                group.Paint -= PaintGroup;
+                if (Enabled) group.Paint += PaintGroup;
+            }
+            if (Enabled) DarkBorder.Attach(control);
             if (control is PropertyGrid properties)
             {
-                properties.BackColor = Surface;
-                properties.ViewBackColor = Input;
-                properties.ViewForeColor = Text;
-                properties.ViewBorderColor = Border;
-                properties.LineColor = Surface;
-                properties.CategoryForeColor = Text;
-                properties.CategorySplitterColor = Border;
-                properties.HelpBackColor = Surface;
-                properties.HelpForeColor = Text;
-                properties.HelpBorderColor = Border;
-                properties.DisabledItemForeColor = Muted;
-                properties.SelectedItemWithFocusBackColor = Selection;
-                properties.SelectedItemWithFocusForeColor = Color.White;
+                if (_switching) RefreshScrollBars(properties);
+                properties.BackColor = Enabled ? Surface : SystemColors.Control;
+                properties.ViewBackColor = Enabled ? Input : SystemColors.Window;
+                properties.ViewForeColor = Enabled ? Text : SystemColors.WindowText;
+                properties.ViewBorderColor = Enabled ? Border : SystemColors.ControlDark;
+                properties.LineColor = Enabled ? Color.FromArgb(37, 41, 46) : SystemColors.InactiveBorder;
+                properties.CategoryForeColor = Enabled ? Text : SystemColors.ControlText;
+                properties.CategorySplitterColor = Enabled ? Border : SystemColors.Control;
+                properties.HelpBackColor = Enabled ? Surface : SystemColors.Control;
+                properties.HelpForeColor = Enabled ? Text : SystemColors.ControlText;
+                properties.HelpBorderColor = Enabled ? Border : SystemColors.ControlDark;
+                properties.DisabledItemForeColor = Enabled ? Muted : SystemColors.GrayText;
+                properties.SelectedItemWithFocusBackColor = Enabled ? Selection : SystemColors.Highlight;
+                properties.SelectedItemWithFocusForeColor = Enabled ? Color.White : SystemColors.HighlightText;
                 return;
             }
             if (control is DataGridView grid)
             {
-                grid.EnableHeadersVisualStyles = false;
-                grid.BackgroundColor = Input;
-                grid.GridColor = Border;
+                if (_switching) RefreshScrollBars(grid);
+                grid.EnableHeadersVisualStyles = !Enabled;
+                grid.BackgroundColor = Enabled ? Input : SystemColors.AppWorkspace;
+                grid.GridColor = Enabled ? GridLine : SystemColors.ControlDark;
                 ApplyCells(grid.DefaultCellStyle, Input);
                 if (!grid.AlternatingRowsDefaultCellStyle.BackColor.IsEmpty)
-                    grid.AlternatingRowsDefaultCellStyle.BackColor = Surface;
+                    grid.AlternatingRowsDefaultCellStyle.BackColor = Enabled ? Surface : Color.WhiteSmoke;
                 ApplyCells(grid.ColumnHeadersDefaultCellStyle, Surface);
                 ApplyCells(grid.RowHeadersDefaultCellStyle, Surface);
                 return;
             }
             if (control is StatusStrip status)
             {
-                status.RenderMode = ToolStripRenderMode.Professional;
-                status.BackColor = Surface;
-                foreach (ToolStripItem item in status.Items) item.ForeColor = Text;
+                status.RenderMode = Enabled ? ToolStripRenderMode.Professional : ToolStripRenderMode.System;
+                status.BackColor = Enabled ? Surface : SystemColors.Control;
+                foreach (ToolStripItem item in status.Items) item.ForeColor = Enabled ? Text : SystemColors.ControlText;
             }
-            if (control is ToolStrip) return;
-            if (control is ListViewWithSelection list) list.MouseOverColor = Hover;
+            if (control is ToolStrip strip)
+            {
+                if (_switching)
+                {
+                    foreach (Control child in strip.Controls) Apply(child);
+                }
+                strip.Invalidate();
+                return;
+            }
+            if (!Enabled)
+            {
+                if (control.BackColor == Surface || control.BackColor == Input) control.ResetBackColor();
+                if (control.ForeColor == Text) control.ResetForeColor();
+            }
+            if (control is ListViewWithSelection list) list.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);
             if (control is CodersLabTreeView modelTree)
             {
-                modelTree.MouseOverColor = Hover;
-                modelTree.RelatedColor = Color.FromArgb(82, 61, 93);
-                modelTree.SelectionBackColor = Selection;
-                modelTree.HighlightForeErrorColor = Color.Salmon;
+                modelTree.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);
+                modelTree.RelatedColor = Enabled ? Color.FromArgb(82, 61, 93) : Color.FromArgb(235, 223, 235);
+                modelTree.SelectionBackColor = Enabled ? Selection : SystemColors.Highlight;
+                modelTree.HighlightForeErrorColor = Enabled ? DeleteColor : Color.Red;
+                if (_switching) modelTree.RefreshNodeColors(modelTree.Nodes);
             }
             if (control is LinkLabel link)
             {
-                link.LinkColor = Accent;
-                link.VisitedLinkColor = Color.Plum;
-                link.ActiveLinkColor = Color.LightSkyBlue;
+                link.LinkColor = Enabled ? Accent : Color.Blue;
+                link.VisitedLinkColor = Enabled ? Color.Plum : Color.Purple;
+                link.ActiveLinkColor = Enabled ? Color.LightSkyBlue : Color.Red;
             }
-            if (control is TreeView tree) tree.LineColor = Muted;
+            if (control is TreeView tree) tree.LineColor = Enabled ? Muted : SystemColors.GrayText;
             if (control is FastColoredTextBox editor)
             {
-                editor.IndentBackColor = Surface;
-                editor.LineNumberColor = Muted;
-                editor.PaddingBackColor = Input;
-                editor.CaretColor = Text;
-                editor.SelectionColor = Color.FromArgb(110, Accent);
+                editor.IndentBackColor = Enabled ? Surface : Color.WhiteSmoke;
+                editor.LineNumberColor = Enabled ? Muted : Color.Teal;
+                editor.PaddingBackColor = Enabled ? Input : Color.Transparent;
+                editor.CaretColor = Enabled ? Text : Color.Black;
+                editor.SelectionColor = Enabled ? Color.FromArgb(110, Accent) : Color.FromArgb(60, Color.Blue);
             }
             if (control is Button button && button.FlatStyle == FlatStyle.Flat)
             {
-                button.FlatAppearance.BorderColor = Surface;
-                if (button.FlatAppearance.MouseOverBackColor.IsEmpty) button.FlatAppearance.MouseOverBackColor = Hover;
-                if (button.FlatAppearance.MouseDownBackColor.IsEmpty) button.FlatAppearance.MouseDownBackColor = Selection;
+                button.FlatAppearance.BorderColor = Enabled ? Surface : Color.Empty;
+                if (!Enabled)
+                {
+                    if (button.FlatAppearance.MouseOverBackColor == Hover) button.FlatAppearance.MouseOverBackColor = Color.Empty;
+                    if (button.FlatAppearance.MouseDownBackColor == Selection)
+                        button.FlatAppearance.MouseDownBackColor = Color.Empty;
+                }
+                else if (button.FlatAppearance.MouseOverBackColor.IsEmpty) button.FlatAppearance.MouseOverBackColor = Hover;
+                if (Enabled && button.FlatAppearance.MouseDownBackColor.IsEmpty)
+                    button.FlatAppearance.MouseDownBackColor = Selection;
+            }
+            if (!Enabled)
+            {
+                control.ControlAdded -= ChildAdded;
+                foreach (Control child in control.Controls) Apply(child);
+                return;
             }
             Color back = control.BackColor;
             if (control is TextBoxBase || control is ListControl || control is ListView || control is TreeView ||
@@ -134,16 +234,40 @@ namespace UserControls
             }
             foreach (Control child in control.Controls) Apply(child);
         }
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "RecreateHandle")]
+        private static extern void RecreateHandle(Control control);
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr handle, string theme, string classes);
+        private static void RefreshScrollBars(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (child is ScrollBar) Apply(child);
+                else RefreshScrollBars(child);
+            }
+        }
+        private static void PaintGroup(object sender, PaintEventArgs e)
+        {
+            GroupBox group = (GroupBox)sender;
+            Graphics graphics = e.Graphics;
+            graphics.Clear(group.BackColor);
+            int top = group.Font.Height / 2;
+            using (Pen pen = new Pen(Border))
+                graphics.DrawRectangle(pen, 0, top, group.Width - 1, group.Height - top - 1);
+            TextRenderer.DrawText(graphics, group.Text, group.Font, new Point(7, 0), group.ForeColor, group.BackColor);
+        }
         private static void ChildAdded(object sender, ControlEventArgs e)
         {
             Apply(e.Control);
         }
         private static void ApplyCells(DataGridViewCellStyle style, Color background)
         {
-            style.BackColor = background;
-            style.ForeColor = Text;
-            style.SelectionBackColor = Selection;
-            style.SelectionForeColor = Color.White;
+            style.BackColor = Enabled ? background : background == Input ? SystemColors.Window : SystemColors.Control;
+            style.ForeColor = Enabled ? Text : SystemColors.WindowText;
+            style.SelectionBackColor = Enabled ? Selection : SystemColors.Highlight;
+            style.SelectionForeColor = Enabled ? Color.White : SystemColors.HighlightText;
         }
     }
 }

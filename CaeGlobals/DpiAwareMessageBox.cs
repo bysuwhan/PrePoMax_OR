@@ -19,9 +19,24 @@ namespace CaeGlobals
     public static class DpiAwareMessageBox
     {
         // Methods                                                                                                                  
+        public static Action<Form> ApplyDarkTheme { get; set; }
         public static DialogResult Show(IWin32Window owner, string text, string caption, MessageBoxButtons buttons,
                                         MessageBoxIcon icon)
         {
+            return Show(owner, text, caption, buttons, icon, 0);
+        }
+        public static DialogResult Show(IWin32Window owner, string text, string caption, MessageBoxButtons buttons,
+                                        MessageBoxIcon icon, int timeout)
+        {
+            if (ApplyDarkTheme != null)
+            {
+                using (FrmDarkMessage dialog = new FrmDarkMessage(text, caption, GetResults(buttons), icon, timeout))
+                {
+                    ApplyDarkTheme(dialog);
+                    if (owner == null) dialog.StartPosition = FormStartPosition.CenterScreen;
+                    return dialog.ShowDialog(owner);
+                }
+            }
             Dictionary<TaskDialogButton, DialogResult> results = new Dictionary<TaskDialogButton, DialogResult>();
             TaskDialogPage page = new TaskDialogPage();
             page.Caption = string.IsNullOrEmpty(caption) ? " " : caption;

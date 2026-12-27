@@ -38,6 +38,11 @@ namespace UserControls
             // 
             else
             {
+                if (DarkTheme.Enabled)
+                {
+                    CaeGlobals.DpiAwareMessageBox.Show(Form.ActiveForm, text, caption, buttons, icon, timeout);
+                    return;
+                }
                 _caption = caption;
                 _timeoutTimer = new System.Threading.Timer(OnTimerElapsed,
                     null, timeout, System.Threading.Timeout.Infinite);
