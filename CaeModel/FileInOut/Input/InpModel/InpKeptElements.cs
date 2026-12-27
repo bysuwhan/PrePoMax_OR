@@ -25,7 +25,8 @@ namespace FileInOut.Input
         private static readonly Dictionary<string, int> _numOfNodes = new Dictionary<string, int>
         {
             { "MASS", 1 }, { "SPRING1", 1 }, { "DCOUP3D", 1 }, { "SPRING2", 2 }, { "SPRINGA", 2 }, { "GAPUNI", 2 }, { "D", 3 },
-            { "B21", 2 }, { "B31", 2 }, { "B31R", 2 }, { "T2D2", 2 }, { "B22", 3 }, { "B32", 3 }, { "B32R", 3 }
+            { "B21", 2 }, { "B31", 2 }, { "B31R", 2 }, { "T2D2", 2 }, { "T3D2", 2 }, { "T3D3", 3 },
+            { "B22", 3 }, { "B32", 3 }, { "B32R", 3 }
         };
         private readonly HashSet<int> _ids;
         // The nodes of the elements with one node

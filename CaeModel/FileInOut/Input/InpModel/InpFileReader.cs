@@ -186,8 +186,8 @@ namespace FileInOut.Input
             { "*SLIP WEAR", new string[] { } },
             { "*ELASTIC", new string[] { "TYPE" } },
             { "*PLASTIC", new string[] { "HARDENING" } },
-            { "*EXPANSION", new string[] { "ZERO" } },
-            { "*CONDUCTIVITY", new string[] { } },
+            { "*EXPANSION", new string[] { "ZERO", "TYPE" } },
+            { "*CONDUCTIVITY", new string[] { "TYPE" } },
             { "*SPECIFIC HEAT", new string[] { } },
             { "*SOLID SECTION", new string[] { "ELSET", "MATERIAL", "ORIENTATION", "COMPOSITE", "NODAL THICKNESS" } },
             { "*SHELL SECTION", new string[] { "ELSET", "MATERIAL", "OFFSET", "ORIENTATION", "COMPOSITE", "NODAL THICKNESS" } },
@@ -780,6 +780,15 @@ namespace FileInOut.Input
                 return ReadBlocks(file, counts, readModel, nodes, elements, nodeSets, elementSets);
             }
         }
+        // The solver takes the quotes for a part of the name, so all uses of the name have them
+        private static string RemoveQuotes(string line)
+        {
+            if (line.IndexOf('"') < 0) return line;
+            string[] parts = line.Split('"');
+            // The names of the model have no spaces
+            for (int i = 1; i < parts.Length; i += 2) parts[i] = parts[i].Trim().Replace(' ', '_');
+            return string.Concat(parts);
+        }
         private static List<int> CountBlockRows(FileStream file)
         {
             // Size the mesh dictionaries without keeping the numeric text in memory.
@@ -817,7 +826,10 @@ namespace FileInOut.Input
                     while (!line.IsEmpty && (line.Length < 2 || line[0] != '*')) line = rows.ReadLine();
                 }
                 if (line.Length < 2 || line[0] != '*') throw new InvalidDataException("The INP file changed while reading.");
-                string header = line.ToString();
+                string header = RemoveQuotes(line.ToString());
+                bool isText = header.StartsWith("*INCLUDE", StringComparison.OrdinalIgnoreCase) ||
+                              header.StartsWith("*HEADING", StringComparison.OrdinalIgnoreCase);
+                if (isText) header = line.ToString();
                 rows.BeginBlock(counts[i]);
                 bool meshBlock = ReadMeshBlock(header, rows, readModel, nodes, elements, nodeSets, elementSets);
                 // Keep headers for the model's second pass, but only retain rows it still needs.
@@ -825,7 +837,11 @@ namespace FileInOut.Input
                 {
                     string[] block = new string[meshBlock ? 1 : counts[i] + 1];
                     block[0] = header;
-                    for (int j = 1; j < block.Length; j++) block[j] = rows.ReadRow().ToString();
+                    for (int j = 1; j < block.Length; j++)
+                    {
+                        string row = rows.ReadRow().ToString();
+                        block[j] = isText ? row : RemoveQuotes(row);
+                    }
                     dataSets[i] = block;
                 }
                 // Drain ignored blocks and any unread rows following an element error.
@@ -1153,7 +1169,8 @@ namespace FileInOut.Input
         private static bool IsElementTypeSupported(string header)
         {
             string elementType = new InpKeywordLine(header).GetUpper("TYPE");
-            return elementType == null || TryGetElementReader(elementType, out _, out _);
+            // The writer has no trusses
+            return elementType == null || !elementType.StartsWith("T3D") && TryGetElementReader(elementType, out _, out _);
         }
         private static bool TryGetElementReader(string elementType, out string supportedElementType,
                                                 out RowReader<FeElement> elementReader)
@@ -1531,7 +1548,7 @@ namespace FileInOut.Input
                         else if (keyword == "*ELASTIC")
                         {
                             string elasticityType = GetMaterialElasticityType(dataSet[0]);
-                            if (elasticityType == null || elasticityType == "ISO")
+                            if (elasticityType == null || elasticityType.StartsWith("ISO"))
                             {
                                 Elastic elastic = GetMaterialElasticity(dataSet, out temperatureDependent);
                                 if (elastic != null) material.AddProperty(elastic);
@@ -1582,13 +1599,13 @@ namespace FileInOut.Input
                             }
                         }
                         // Thermal
-                        else if (keyword == "*EXPANSION")
+                        else if (keyword == "*EXPANSION" && IsIsotropic(dataSet[0]))
                         {
                             ThermalExpansion thermalExpansion = GetMaterialThermalExpansion(dataSet, out temperatureDependent);
                             if (thermalExpansion != null) material.AddProperty(thermalExpansion);
                             if (temperatureDependent) material.TemperatureDependent = true;
                         }
-                        else if (keyword == "*CONDUCTIVITY")
+                        else if (keyword == "*CONDUCTIVITY" && IsIsotropic(dataSet[0]))
                         {
                             ThermalConductivity thermalConductivity =
                                 GetMaterialThermalConductivity(dataSet, out temperatureDependent);
@@ -1686,6 +1703,11 @@ namespace FileInOut.Input
                 _errors.Add("Failed to import slip wear: " + lines.ToRows());
                 return null;
             }
+        }
+        private static bool IsIsotropic(string keywordLine)
+        {
+            string type = GetMaterialElasticityType(keywordLine);
+            return type == null || !(type.StartsWith("ORTHO") || type.StartsWith("ANISO"));
         }
         private static string GetMaterialElasticityType(string keywordLine)
         {

@@ -40,6 +40,8 @@ namespace FileInOut.Input
         private readonly Dictionary<string, string> _orientationSystemNames;
         private readonly HashSet<string> _readOrientationNames;
         private readonly HashSet<string> _keptOrientationNames;
+        private readonly Dictionary<int, string> _elementOrientationNames;
+        private readonly HashSet<int> _keptSectionElementIds;
 
 
         // Properties                                                                                                               
@@ -64,6 +66,8 @@ namespace FileInOut.Input
             _orientationSystemNames = new Dictionary<string, string>(sc);
             _readOrientationNames = new HashSet<string>(sc);
             _keptOrientationNames = new HashSet<string>(sc);
+            _elementOrientationNames = new Dictionary<int, string>();
+            _keptSectionElementIds = new HashSet<int>();
             CoordinateSystems = new CaeGlobals.OrderedDictionary<string, CoordinateSystem>("Coordinate Systems", sc);
             MaterialOrientations = new CaeGlobals.OrderedDictionary<string, MaterialOrientation>("Material Orientations", sc);
             // An orientation of every element of a curved shell would fill the model with sections
@@ -82,9 +86,13 @@ namespace FileInOut.Input
             //
             Section section = null;
             string reason = "";
+            int[] elementIds = GetElementIds(keywordLine.Get("ELSET"));
             try
             {
-                if (keywordLine.Keyword == "*SOLIDSECTION") section = GetSolidSection(keywordLine, dataSet);
+                // The kept sections are written after the sections of the model, and the last section of an element counts
+                if (_keptSectionElementIds.Count > 0 && elementIds.Any(_keptSectionElementIds.Contains))
+                    reason = " (it follows a kept section of the same elements)";
+                else if (keywordLine.Keyword == "*SOLIDSECTION") section = GetSolidSection(keywordLine, dataSet);
                 else section = GetShellSection(keywordLine, dataSet);
             }
             catch (Exception ex)
@@ -96,6 +104,7 @@ namespace FileInOut.Input
                 _sections.Add(section.Name, section);
                 return true;
             }
+            _keptSectionElementIds.UnionWith(elementIds);
             _keptOrientationNames.UnionWith(GetOrientationNames(keywordLine, dataSet));
             InpFileReader.AddWarning("The section was kept as a user keyword" + reason + ": " + dataSet[0]);
             return false;
@@ -103,6 +112,15 @@ namespace FileInOut.Input
         // The orientations used only by the sections of the model are written from the material orientations
         public void Finish()
         {
+            foreach (CalculixUserKeyword userKeyword in _userKeywords)
+            {
+                foreach (string line in userKeyword.Data.Split('\n'))
+                {
+                    if (!line.StartsWith("*") || line.StartsWith("**")) continue;
+                    string name = new InpKeywordLine(line).Get("ORIENTATION");
+                    if (name != null) _keptOrientationNames.Add(name);
+                }
+            }
             foreach (string name in _readOrientationNames)
             {
                 if (!_keptOrientationNames.Contains(name)) _userKeywords.Remove(_orientationKeywords[name]);
@@ -170,6 +188,7 @@ namespace FileInOut.Input
             string[] fields = dataSet.Length > 1 ? InpKeywordLine.SplitDataLine(dataSet[1]) : new string[] { "" };
             if (dataSet.Length != 2 || fields[0].Length == 0) throw new Exception("The thickness is missing.");
             double thickness = InpKeywordLine.ParseDouble(fields[0]);
+            if (!IsOrientationFree(keywordLine.Get("ORIENTATION"), regionName)) return null;
             if (keywordLine.Has("ORIENTATION") && !ReadSectionOrientation(keywordLine.Get("ORIENTATION"), regionName)) return null;
             //
             string name = GetSectionName();
@@ -245,6 +264,7 @@ namespace FileInOut.Input
                 if (Math.Abs(angle - Math.Round(angle, 3)) <= 1E-5) angle = Math.Round(angle, 3);
                 layers.Add(new CompositeLayer(rows[i][2], InpKeywordLine.ParseDouble(rows[i][0]), angle));
             }
+            if (!IsOrientationFree(isGlobal ? null : firstName, regionName)) return null;
             if (!isGlobal) AddMaterialOrientation(firstName, regionName);
             _readOrientationNames.UnionWith(orientationNames.Where(name => name != null));
             return new CompositeShellSection(GetSectionName(), regionName, RegionTypeEnum.ElementSetName, layers, _twoD);
@@ -265,6 +285,20 @@ namespace FileInOut.Input
                    !_userKeywords.Any(userKeyword => userKeyword.Parent == material);
         }
         // Orientations
+        private int[] GetElementIds(string elementSetName)
+        {
+            FeElementSet elementSet;
+            if (elementSetName == null || !_mesh.ElementSets.TryGetValue(elementSetName, out elementSet)) return new int[0];
+            return elementSet.Labels;
+        }
+        // The material orientations of the model act on their elements in all sections
+        private bool IsOrientationFree(string orientationName, string regionName)
+        {
+            string name;
+            return _elementOrientationNames.Count == 0 ||
+                   GetElementIds(regionName).All(id => !_elementOrientationNames.TryGetValue(id, out name) ||
+                                                 string.Equals(name, orientationName, StringComparison.OrdinalIgnoreCase));
+        }
         private FeElement[] GetShellElements(string elementSetName)
         {
             FeElementSet elementSet;
@@ -339,6 +373,7 @@ namespace FileInOut.Input
             MaterialOrientation orientation = new MaterialOrientation(name, regionName, RegionTypeEnum.ElementSetName);
             orientation.CoordinateSystemName = GetCoordinateSystemName(orientationName);
             MaterialOrientations.Add(name, orientation);
+            foreach (int id in GetElementIds(regionName)) _elementOrientationNames[id] = orientationName;
         }
         private string GetCoordinateSystemName(string orientationName)
         {
