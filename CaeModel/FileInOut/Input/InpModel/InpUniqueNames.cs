@@ -103,7 +103,7 @@ namespace FileInOut.Input
             foreach (var entry in Rename(amplitudes, model.Amplitudes.Keys, false)) _amplitudeNames.Add(entry.Key, entry.Value);
             _regionNames[RegionTypeEnum.MassSection] = Rename(sections, model.Sections.Keys, false);
             Rename(constraints, model.Constraints.Keys, false);
-            Rename(contactPairs, model.ContactPairs.Keys, false);
+            _regionNames[RegionTypeEnum.ContactPair] = Rename(contactPairs, model.ContactPairs.Keys, false);
             Rename(steps, model.StepCollection.GetStepNames(), false);
             //
             string name;
@@ -186,7 +186,8 @@ namespace FileInOut.Input
             RenameKeptItems(GetKeptNames(userKeywords, "NSET", "*NSET"), mesh.NodeSets.Keys,
                             model.Mesh.NodeSets.Keys.Concat(GetKeptNames(modelKeywords, "NSET", "*NSET")),
                             _regionNames[RegionTypeEnum.NodeSetName]);
-            RenameKeptItems(GetKeptNames(userKeywords, "ELSET", "*ELSET", "*ELEMENT"), mesh.ElementSets.Keys,
+            RenameKeptItems(GetKeptNames(userKeywords, "ELSET", "*ELSET", "*ELEMENT"),
+                            mesh.ElementSets.Keys.Concat(mesh.Parts.Keys).Concat(_regionNames[RegionTypeEnum.PartName].Keys),
                             model.Mesh.ElementSets.Keys.Concat(GetKeptNames(modelKeywords, "ELSET", "*ELSET", "*ELEMENT")),
                             _regionNames[RegionTypeEnum.ElementSetName]);
             RenameKeptItems(GetKeptNames(userKeywords, "NAME", "*ORIENTATION"), new string[0],
@@ -337,9 +338,13 @@ namespace FileInOut.Input
             int newId;
             if (int.TryParse(region, out id)) return ids.TryGetValue(id, out newId) ? newId.ToString() : region;
             if (isNode) return GetName(RegionTypeEnum.NodeSetName, region);
-            string name = GetName(RegionTypeEnum.ElementSetName, region);
-            if (name == region) name = GetName(RegionTypeEnum.PartName, region);
+            string name = GetElementSetName(region);
             return name == region ? GetName(RegionTypeEnum.SurfaceName, region) : name;
+        }
+        private string GetElementSetName(string name)
+        {
+            string newName = GetName(RegionTypeEnum.ElementSetName, name);
+            return newName == name ? GetName(RegionTypeEnum.PartName, name) : newName;
         }
         private string GetKeywordLine(string line, Dictionary<int, int> nodeIds, Dictionary<int, int> elementIds)
         {
@@ -359,8 +364,9 @@ namespace FileInOut.Input
                 else if (option == "INTERACTION") newName = GetNewName(_interactionNames, name);
                 else if (option == "ORIENTATION" || (option == "NAME" && _keyword == "*ORIENTATION"))
                     newName = GetNewName(_orientationNames, name);
-                else if (option == "ELSET") newName = GetName(RegionTypeEnum.ElementSetName, name);
-                else if (option == "SURFACE") newName = GetName(RegionTypeEnum.SurfaceName, name);
+                else if (option == "ELSET") newName = GetElementSetName(name);
+                else if (option == "SURFACE" || option == "MASTER" || option == "SLAVE")
+                    newName = GetName(RegionTypeEnum.SurfaceName, name);
                 else if (option.EndsWith("AMPLITUDE") && IsRenamed(name, out string amplitudeName)) newName = amplitudeName;
                 if (newName != name) fields[i] = fields[i].Substring(0, index + 1) + newName;
             }
