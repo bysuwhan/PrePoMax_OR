@@ -145,6 +145,34 @@ namespace FileInOut.Input
             }
             return null;
         }
+        // The reference points keep their node ids only where the model has no such nodes
+        public void RenumberNodes(FeMesh modelMesh, Dictionary<int, int> nodeIds)
+        {
+            if (_referencePoints.Count == 0) return;
+            HashSet<int> usedIds = modelMesh.GetReferencePointNodeIds();
+            int maxId = Math.Max(modelMesh.GetMaxNodeIdWithReferencePoints(),
+                                 _referencePoints.Values.Max(point => Math.Max(point.RefNodeId, point.RotNodeId)));
+            foreach (var entry in _referencePoints)
+            {
+                FeReferencePoint point = entry.Value;
+                point.RefNodeId = GetFreeId(point.RefNodeId, modelMesh, usedIds, nodeIds, ref maxId);
+                point.RotNodeId = GetFreeId(point.RotNodeId, modelMesh, usedIds, nodeIds, ref maxId);
+                if (point.CreatedFromRefNodeId1 > 0) point.CreatedFromRefNodeId1 = point.RefNodeId;
+                if (point.CreatedFromRefNodeId2 > 0) point.CreatedFromRefNodeId2 = point.RotNodeId;
+            }
+        }
+        private static int GetFreeId(int id, FeMesh modelMesh, HashSet<int> usedIds, Dictionary<int, int> nodeIds, ref int maxId)
+        {
+            if (id <= 0) return id;
+            int newId = id;
+            if (modelMesh.Nodes.ContainsKey(id) || usedIds.Contains(id))
+            {
+                newId = ++maxId;
+                nodeIds.Add(id, newId);
+            }
+            usedIds.Add(newId);
+            return newId;
+        }
         // The nodes of the reference points are written by the reference points, so they leave the mesh and its node sets
         public void RemoveNodes(List<CalculixUserKeyword> userKeywords)
         {

@@ -26,12 +26,34 @@ namespace FileInOut.Input
             "*STEP", "*ENDSTEP", "*STATIC", "*VISCO", "*FREQUENCY", "*COMPLEXFREQUENCY", "*BUCKLE", "*MODALDYNAMIC",
             "*MODALDYNAMICS", "*STEADYSTATEDYNAMICS", "*DYNAMIC", "*HEATTRANSFER", "*UNCOUPLEDTEMPERATURE-DISPLACEMENT",
             "*COUPLEDTEMPERATURE-DISPLACEMENT", "*CONTROLS", "*MODALDAMPING", "*DAMPING", "*NODEFILE", "*NODEOUTPUT", "*ELFILE",
-            "*ELEMENTFILE", "*ELEMENTOUTPUT", "*CONTACTFILE", "*CONTACTOUTPUT", "*OUTPUT", "*PHYSICALCONSTANTS"
+            "*ELEMENTFILE", "*ELEMENTOUTPUT", "*CONTACTFILE", "*CONTACTOUTPUT", "*OUTPUT", "*PHYSICALCONSTANTS",
+            "*NODEPRINT", "*ELPRINT", "*CONTACTPRINT", "*SECTIONPRINT", "*SPRING", "*MASS", "*DASHPOT", "*GAP", "*ORIENTATION",
+            "*TRANSFORM", "*COUPLING", "*KINEMATIC", "*DISTRIBUTING", "*RIGIDBODY", "*BEAMSECTION", "*BEAMGENERALSECTION",
+            "*FLUIDSECTION", "*PRE-TENSIONSECTION", "*AMPLITUDE"
+        };
+        private static readonly HashSet<string> _sectionKeywords = new HashSet<string>
+        {
+            "*SOLIDSECTION", "*SHELLSECTION", "*MEMBRANESECTION"
+        };
+        private static readonly HashSet<string> _elementConditionTypes = new HashSet<string>
+        {
+            "STRESS", "PLASTICSTRAIN", "SOLUTION"
         };
         private static readonly string[] _nodeKeywords = new string[] { "*BOUNDARY", "*CLOAD", "*CFLUX", "*TEMPERATURE" };
         private readonly StringComparer _comparer;
         private readonly Dictionary<RegionTypeEnum, Dictionary<string, string>> _regionNames;
         private readonly Dictionary<string, string> _amplitudeNames;
+        private readonly Dictionary<string, string> _orientationNames;
+        private Dictionary<string, string> _materialNames;
+        private Dictionary<string, string> _interactionNames;
+        // The place in the keyword that is being renamed
+        private string _keyword;
+        private bool _isComposite;
+        private bool _isElementCondition;
+        private bool _isGenerated;
+        private int _numOfNodes;
+        private int _numOfReadIds;
+        private int _numOfTerms;
 
 
         // Constructors                                                                                                             
@@ -40,6 +62,9 @@ namespace FileInOut.Input
             _comparer = StringComparer.OrdinalIgnoreCase;
             _regionNames = new Dictionary<RegionTypeEnum, Dictionary<string, string>>();
             _amplitudeNames = new Dictionary<string, string>(_comparer);
+            _orientationNames = new Dictionary<string, string>(_comparer);
+            _materialNames = new Dictionary<string, string>(_comparer);
+            _interactionNames = new Dictionary<string, string>(_comparer);
         }
 
 
@@ -73,8 +98,8 @@ namespace FileInOut.Input
                                      IDictionary<string, ContactPair> contactPairs, IDictionary<string, Amplitude> amplitudes,
                                      IDictionary<string, Step> steps)
         {
-            Dictionary<string, string> materialNames = Rename(materials, model.Materials.Keys, false);
-            Dictionary<string, string> interactionNames = Rename(surfaceInteractions, model.SurfaceInteractions.Keys, false);
+            _materialNames = Rename(materials, model.Materials.Keys, false);
+            _interactionNames = Rename(surfaceInteractions, model.SurfaceInteractions.Keys, false);
             foreach (var entry in Rename(amplitudes, model.Amplitudes.Keys, false)) _amplitudeNames.Add(entry.Key, entry.Value);
             _regionNames[RegionTypeEnum.MassSection] = Rename(sections, model.Sections.Keys, false);
             Rename(constraints, model.Constraints.Keys, false);
@@ -85,15 +110,22 @@ namespace FileInOut.Input
             foreach (var entry in sections)
             {
                 SetRegionNames(entry.Value);
-                if (entry.Value.MaterialName != null && materialNames.TryGetValue(entry.Value.MaterialName, out name))
+                if (entry.Value.MaterialName != null && _materialNames.TryGetValue(entry.Value.MaterialName, out name))
                     entry.Value.MaterialName = name;
+                if (entry.Value is CompositeShellSection composite)
+                {
+                    foreach (var layer in composite.Layers)
+                    {
+                        if (_materialNames.TryGetValue(layer.MaterialName, out name)) layer.MaterialName = name;
+                    }
+                }
             }
             foreach (var entry in constraints) SetRegionNames(entry.Value);
             foreach (var entry in contactPairs)
             {
                 SetRegionNames(entry.Value);
                 if (entry.Value.SurfaceInteractionName != null &&
-                    interactionNames.TryGetValue(entry.Value.SurfaceInteractionName, out name))
+                    _interactionNames.TryGetValue(entry.Value.SurfaceInteractionName, out name))
                     entry.Value.SurfaceInteractionName = name;
             }
             foreach (var entry in steps)
@@ -146,38 +178,75 @@ namespace FileInOut.Input
                 }
             }
         }
+        // The sets and orientations that are only in the kept user keywords
+        public void RenameKeptItems(FeModel model, FeMesh mesh, IEnumerable<CalculixUserKeyword> userKeywords)
+        {
+            if (model.CalculixUserKeywords == null) return;
+            List<CalculixUserKeyword> modelKeywords = model.CalculixUserKeywords.Values.ToList();
+            RenameKeptItems(GetKeptNames(userKeywords, "NSET", "*NSET"), mesh.NodeSets.Keys,
+                            model.Mesh.NodeSets.Keys.Concat(GetKeptNames(modelKeywords, "NSET", "*NSET")),
+                            _regionNames[RegionTypeEnum.NodeSetName]);
+            RenameKeptItems(GetKeptNames(userKeywords, "ELSET", "*ELSET", "*ELEMENT"), mesh.ElementSets.Keys,
+                            model.Mesh.ElementSets.Keys.Concat(GetKeptNames(modelKeywords, "ELSET", "*ELSET", "*ELEMENT")),
+                            _regionNames[RegionTypeEnum.ElementSetName]);
+            RenameKeptItems(GetKeptNames(userKeywords, "NAME", "*ORIENTATION"), new string[0],
+                            GetKeptNames(modelKeywords, "NAME", "*ORIENTATION"), _orientationNames);
+        }
+        private void RenameKeptItems(IEnumerable<string> names, IEnumerable<string> meshNames, IEnumerable<string> modelNames,
+                                     Dictionary<string, string> newNames)
+        {
+            HashSet<string> usedNames = new HashSet<string>(modelNames, _comparer);
+            HashSet<string> otherNames = new HashSet<string>(names.Concat(meshNames), _comparer);
+            foreach (string name in names.Distinct(_comparer).ToArray())
+            {
+                // The set of the mesh and its kept nodes or elements have one name
+                if (!usedNames.Contains(name) || newNames.ContainsKey(name) || meshNames.Contains(name, _comparer)) continue;
+                int count = 1;
+                while (usedNames.Contains(name + "_Im-" + count) || otherNames.Contains(name + "_Im-" + count)) count++;
+                newNames.Add(name, name + "_Im-" + count);
+                otherNames.Add(name + "_Im-" + count);
+            }
+        }
+        private static List<string> GetKeptNames(IEnumerable<CalculixUserKeyword> userKeywords, string option,
+                                                 params string[] keywords)
+        {
+            List<string> names = new List<string>();
+            foreach (CalculixUserKeyword userKeyword in userKeywords)
+            {
+                foreach (string line in userKeyword.Data.Split('\n'))
+                {
+                    if (!line.StartsWith("*") || line.StartsWith("**")) continue;
+                    InpKeywordLine keywordLine = new InpKeywordLine(line);
+                    if (!keywords.Contains(keywordLine.Keyword) || keywordLine.Get(option) == null) continue;
+                    names.Add(keywordLine.Get(option));
+                }
+            }
+            return names;
+        }
         // The kept user keywords address the nodes and the elements by their numbers in the file
         public void RenameInUserKeywords(IEnumerable<CalculixUserKeyword> userKeywords, Dictionary<int, int> nodeIds,
                                          Dictionary<int, int> elementIds)
         {
-            if (nodeIds == null && elementIds == null && _amplitudeNames.Count == 0 &&
-                _regionNames.Values.All(names => names.Count == 0)) return;
+            if (nodeIds.Count == 0 && elementIds.Count == 0 && _amplitudeNames.Count == 0 && _orientationNames.Count == 0 &&
+                _materialNames.Count == 0 && _interactionNames.Count == 0 && _regionNames.Values.All(names => names.Count == 0))
+                return;
             //
             foreach (var userKeyword in userKeywords)
             {
                 if (userKeyword.Parent is Material || userKeyword.Parent is SurfaceInteraction) continue;
                 //
+                _keyword = null;
                 bool isUnknown = false;
-                string keyword = null;
                 string[] lines = userKeyword.Data.Split(new string[] { Environment.NewLine }, StringSplitOptions.None);
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (lines[i].StartsWith("**") || lines[i].Trim().Length == 0) continue;
                     if (lines[i][0] == '*')
                     {
-                        keyword = InpKeywordLine.Normalize(lines[i].Split(',')[0]);
-                        lines[i] = GetKeywordLine(lines[i]);
+                        StartKeyword(lines[i]);
+                        lines[i] = GetKeywordLine(lines[i], nodeIds, elementIds);
                     }
-                    else if (keyword == null || _keywordsWithoutRegions.Contains(keyword)) continue;
-                    else if (InpConditionReader.IsConditionKeyword(keyword))
-                    {
-                        bool isNode = _nodeKeywords.Contains(keyword);
-                        int index = lines[i].IndexOf(',');
-                        if (index < 0) index = lines[i].Length;
-                        lines[i] = GetRegion(lines[i].Substring(0, index).Trim(), isNode, isNode ? nodeIds : elementIds) +
-                                   lines[i].Substring(index);
-                    }
-                    else isUnknown = true;
+                    else if (_keyword != null && !TryRenameDataLine(ref lines[i], nodeIds, elementIds)) isUnknown = true;
                 }
                 userKeyword.Data = string.Join(Environment.NewLine, lines);
                 if (isUnknown)
@@ -186,17 +255,93 @@ namespace FileInOut.Input
                                              userKeyword.FirstLine);
             }
         }
+        private void StartKeyword(string line)
+        {
+            InpKeywordLine keywordLine = new InpKeywordLine(line);
+            _keyword = keywordLine.Keyword;
+            _isComposite = keywordLine.Has("COMPOSITE");
+            _isGenerated = keywordLine.Has("GENERATE");
+            _isElementCondition = _elementConditionTypes.Contains(keywordLine.GetUpper("TYPE") ?? "");
+            _numOfNodes = InpKeptElements.GetNumOfNodes(line);
+            _numOfReadIds = 0;
+            _numOfTerms = 0;
+        }
+        private bool TryRenameDataLine(ref string line, Dictionary<int, int> nodeIds, Dictionary<int, int> elementIds)
+        {
+            if (_keywordsWithoutRegions.Contains(_keyword)) return true;
+            string[] fields = line.Split(',');
+            if (_sectionKeywords.Contains(_keyword))
+            {
+                if (!_isComposite) return true;
+                if (fields.Length > 2) fields[2] = " " + GetNewName(_materialNames, fields[2].Trim());
+                if (fields.Length > 3) fields[3] = " " + GetNewName(_orientationNames, fields[3].Trim());
+            }
+            else if (_keyword == "*ELEMENT")
+            {
+                for (int i = 0; i < fields.Length; i++)
+                {
+                    if (fields[i].Trim().Length == 0) continue;
+                    fields[i] = GetNewId(fields[i], _numOfReadIds == 0 ? elementIds : nodeIds);
+                    _numOfReadIds++;
+                }
+                if (_numOfReadIds > _numOfNodes) _numOfReadIds = 0;
+            }
+            else if ((_keyword == "*NSET" || _keyword == "*ELSET") && !_isGenerated)
+            {
+                bool isNode = _keyword == "*NSET";
+                for (int i = 0; i < fields.Length; i++)
+                    fields[i] = (i == 0 ? "" : " ") + GetRegion(fields[i].Trim(), isNode, isNode ? nodeIds : elementIds);
+            }
+            else if (_keyword == "*EQUATION")
+            {
+                if (_numOfTerms == 0)
+                {
+                    int.TryParse(fields[0], out _numOfTerms);
+                    return _numOfTerms > 0;
+                }
+                for (int i = 0; i + 2 < fields.Length && _numOfTerms > 0; i += 3)
+                {
+                    fields[i] = (i == 0 ? "" : " ") + GetRegion(fields[i].Trim(), true, nodeIds);
+                    _numOfTerms--;
+                }
+            }
+            else if (_keyword == "*MPC")
+            {
+                for (int i = 0; i < fields.Length; i++) fields[i] = GetNewId(fields[i], nodeIds);
+            }
+            else if (_keyword == "*TIE" || _keyword == "*CONTACTPAIR")
+            {
+                for (int i = 0; i < fields.Length; i++)
+                    fields[i] = (i == 0 ? "" : " ") + GetName(RegionTypeEnum.SurfaceName, fields[i].Trim());
+            }
+            else if (_keyword == "*INITIALCONDITIONS" || InpConditionReader.IsConditionKeyword(_keyword))
+            {
+                bool isNode = _keyword == "*INITIALCONDITIONS" ? !_isElementCondition : _nodeKeywords.Contains(_keyword);
+                fields[0] = GetRegion(fields[0].Trim(), isNode, isNode ? nodeIds : elementIds);
+            }
+            else return false;
+            //
+            line = string.Join(",", fields);
+            return true;
+        }
+        private static string GetNewId(string field, Dictionary<int, int> ids)
+        {
+            int id;
+            int newId;
+            if (!int.TryParse(field, out id) || !ids.TryGetValue(id, out newId)) return field;
+            return field.StartsWith(" ") ? " " + newId : newId.ToString();
+        }
         private string GetRegion(string region, bool isNode, Dictionary<int, int> ids)
         {
             int id;
             int newId;
-            if (int.TryParse(region, out id)) return ids != null && ids.TryGetValue(id, out newId) ? newId.ToString() : region;
+            if (int.TryParse(region, out id)) return ids.TryGetValue(id, out newId) ? newId.ToString() : region;
             if (isNode) return GetName(RegionTypeEnum.NodeSetName, region);
             string name = GetName(RegionTypeEnum.ElementSetName, region);
             if (name == region) name = GetName(RegionTypeEnum.PartName, region);
             return name == region ? GetName(RegionTypeEnum.SurfaceName, region) : name;
         }
-        private string GetKeywordLine(string line)
+        private string GetKeywordLine(string line, Dictionary<int, int> nodeIds, Dictionary<int, int> elementIds)
         {
             string[] fields = line.Split(',');
             for (int i = 1; i < fields.Length; i++)
@@ -207,7 +352,13 @@ namespace FileInOut.Input
                 string option = InpKeywordLine.Normalize(fields[i].Substring(0, index));
                 string name = fields[i].Substring(index + 1).Trim();
                 string newName = name;
-                if (option == "NSET") newName = GetName(RegionTypeEnum.NodeSetName, name);
+                if (option == "NSET" || option == "ADJUST") newName = GetName(RegionTypeEnum.NodeSetName, name);
+                else if (option == "REFNODE" || option == "ROTNODE" || option == "NODE") newName = GetRegion(name, true, nodeIds);
+                else if (option == "ELEMENT") newName = GetNewId(name, elementIds);
+                else if (option == "MATERIAL") newName = GetNewName(_materialNames, name);
+                else if (option == "INTERACTION") newName = GetNewName(_interactionNames, name);
+                else if (option == "ORIENTATION" || (option == "NAME" && _keyword == "*ORIENTATION"))
+                    newName = GetNewName(_orientationNames, name);
                 else if (option == "ELSET") newName = GetName(RegionTypeEnum.ElementSetName, name);
                 else if (option == "SURFACE") newName = GetName(RegionTypeEnum.SurfaceName, name);
                 else if (option.EndsWith("AMPLITUDE") && IsRenamed(name, out string amplitudeName)) newName = amplitudeName;
@@ -224,6 +375,10 @@ namespace FileInOut.Input
         {
             Dictionary<string, string> names;
             if (name == null || !_regionNames.TryGetValue(regionType, out names)) return name;
+            return GetNewName(names, name);
+        }
+        private static string GetNewName(Dictionary<string, string> names, string name)
+        {
             return names.TryGetValue(name, out string newName) ? newName : name;
         }
         private void SetRegionNames(object item)

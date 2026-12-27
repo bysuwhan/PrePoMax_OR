@@ -68,12 +68,36 @@ namespace FileInOut.Input
         {
             return GetElements(dataSet).Select(element => element[0]).ToArray();
         }
+        // Returns 0 when the elements are not continued in the next line
+        public static int GetNumOfNodes(string line)
+        {
+            int numOfNodes;
+            _numOfNodes.TryGetValue(new InpKeywordLine(line).GetUpper("TYPE") ?? "", out numOfNodes);
+            return numOfNodes;
+        }
+        public void RenumberNodes(Dictionary<int, int> nodeIds)
+        {
+            int newId;
+            foreach (int id in _nodeIds.Keys.ToArray())
+            {
+                if (nodeIds.TryGetValue(_nodeIds[id], out newId)) _nodeIds[id] = newId;
+            }
+        }
+        // The new numbers of the elements that have the number of another element
+        public Dictionary<int, int> GetNewIds(HashSet<int> usedIds)
+        {
+            Dictionary<int, int> newIds = new Dictionary<int, int>();
+            if (!_ids.Overlaps(usedIds)) return newIds;
+            //
+            int maxId = Math.Max(_ids.Max(), usedIds.Max());
+            foreach (int id in _ids.Where(usedIds.Contains).OrderBy(id => id)) newIds.Add(id, ++maxId);
+            return newIds;
+        }
         private static List<int[]> GetElements(string[] dataSet)
         {
             // *Element, Type=SPRING1, Elset=PS_All
             // 17, 1
-            int numOfNodes;
-            if (!_numOfNodes.TryGetValue(new InpKeywordLine(dataSet[0]).GetUpper("TYPE") ?? "", out numOfNodes)) numOfNodes = 0;
+            int numOfNodes = GetNumOfNodes(dataSet[0]);
             //
             int id;
             List<int> element = null;

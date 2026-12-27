@@ -22,6 +22,15 @@ namespace FileInOut.Input
     // written, so this is done only where no element stays kept with an id of its own
     internal class InpPointElementReader
     {
+        private class KeywordData
+        {
+            public string[] DataSet;
+            public InpKeywordLine Line;
+            public int[] ElementIds;
+            public HashSet<string> UsedNames;
+        }
+
+
         // Variables                                                                                                                
         private const int MaxItems = 50;
         private const double Tolerance = 1E-6;
@@ -34,6 +43,7 @@ namespace FileInOut.Input
         private readonly HashSet<int> _itemElementIds;
         private readonly HashSet<CalculixUserKeyword> _itemKeywords;
         private readonly List<string> _createdNodeSetNames;
+        private readonly Dictionary<CalculixUserKeyword, KeywordData> _keywordData;
 
 
         // Constructors                                                                                                             
@@ -49,6 +59,7 @@ namespace FileInOut.Input
             _itemElementIds = new HashSet<int>();
             _itemKeywords = new HashSet<CalculixUserKeyword>();
             _createdNodeSetNames = new List<string>();
+            _keywordData = new Dictionary<CalculixUserKeyword, KeywordData>();
         }
 
 
@@ -286,11 +297,12 @@ namespace FileInOut.Input
             HashSet<int> sectionElementIds = new HashSet<int>();
             foreach (CalculixUserKeyword userKeyword in _userKeywords)
             {
-                string[] dataSet = GetLines(userKeyword);
-                InpKeywordLine line = new InpKeywordLine(dataSet[0]);
+                KeywordData data = GetKeywordData(userKeyword);
+                string[] dataSet = data.DataSet;
+                InpKeywordLine line = data.Line;
                 if (line.Keyword == "*ELEMENT")
                 {
-                    int[] ids = InpKeptElements.GetElementIds(dataSet);
+                    int[] ids = data.ElementIds;
                     int count = ids.Count(elementIds.Contains);
                     if (count == 0) continue;
                     if (count < ids.Length || line.GetUpper("TYPE") != type) return false;
@@ -307,7 +319,7 @@ namespace FileInOut.Input
                     sectionDataSets.Add(dataSet);
                     keywords.Add(userKeyword);
                 }
-                else if (GetUsedNames(new string[][] { dataSet }).Overlaps(itemSetNames)) return false;
+                else if (itemSetNames.Any(data.UsedNames.Contains)) return false;
             }
             return numOfElements == elementIds.Count && sectionElementIds.SetEquals(elementIds);
         }
@@ -350,9 +362,19 @@ namespace FileInOut.Input
             return _userKeywords.Select(userKeyword => new InpKeywordLine(userKeyword.FirstLine)).Where(
                    line => line.Keyword == "*ELEMENT" && line.GetUpper("TYPE") == type && line.Get("ELSET") != null).ToList();
         }
-        private static string[] GetLines(CalculixUserKeyword userKeyword)
+        // Every item looks through all user keywords
+        private KeywordData GetKeywordData(CalculixUserKeyword userKeyword)
         {
-            return userKeyword.Data.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            KeywordData data;
+            if (_keywordData.TryGetValue(userKeyword, out data)) return data;
+            //
+            data = new KeywordData();
+            data.DataSet = userKeyword.Data.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            data.Line = new InpKeywordLine(data.DataSet[0]);
+            if (data.Line.Keyword == "*ELEMENT") data.ElementIds = InpKeptElements.GetElementIds(data.DataSet);
+            else data.UsedNames = GetUsedNames(new string[][] { data.DataSet });
+            _keywordData.Add(userKeyword, data);
+            return data;
         }
         private static HashSet<string> GetUsedNames(IEnumerable<string[]> dataSets)
         {

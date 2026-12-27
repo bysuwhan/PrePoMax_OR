@@ -412,18 +412,25 @@ namespace FileInOut.Input
                 //
                 foreach (var entry in stepReader.CoordinateSystems) sectionReader.CoordinateSystems.Add(entry.Key, entry.Value);
                 InpUniqueNames uniqueNames = new InpUniqueNames();
-                bool isAdded = model.Mesh != null && model.Mesh.Nodes.Count > 0 && userKeywords.Count > 0;
+                bool isAdded = model.Mesh != null && (model.Mesh.Nodes.Count > 0 || model.Mesh.ReferencePoints.Count > 0) &&
+                               (userKeywords.Count > 0 || referencePoints.Count > 0);
                 int[] nodeIds = isAdded ? mesh.Nodes.Keys.ToArray() : null;
                 int[] elementIds = isAdded ? mesh.Elements.Keys.ToArray() : null;
-                if (model.Mesh != null) uniqueNames.RenameMeshItems(model, mesh, referencePoints);
+                if (model.Mesh != null)
+                {
+                    uniqueNames.RenameMeshItems(model, mesh, referencePoints);
+                    uniqueNames.RenameKeptItems(model, mesh, userKeywords);
+                }
                 uniqueNames.RenameModelItems(model, materials, sections, constraints, surfaceInteractions, contactPairs,
                                              amplitudes, steps);
                 uniqueNames.RenameOrientationItems(model, sectionReader.CoordinateSystems, sectionReader.MaterialOrientations,
                                                    initialConditions, steps);
                 //
                 model.ImportMesh(mesh, model.GetReservedPartNames(), false, false);
-                if (isAdded) uniqueNames.RenameInUserKeywords(userKeywords, GetNewIds(nodeIds, mesh.Nodes.Keys),
-                                                              GetNewIds(elementIds, mesh.Elements.Keys));
+                Dictionary<int, int> newNodeIds = GetNewIds(nodeIds, mesh.Nodes.Keys);
+                Dictionary<int, int> newElementIds = GetNewIds(elementIds, mesh.Elements.Keys);
+                if (isAdded) referencePointReader.RenumberNodes(model.Mesh, newNodeIds);
+                keptElements.RenumberNodes(newNodeIds);
                 // Add model items
                 foreach (var entry in referencePoints) model.Mesh.ReferencePoints.Add(entry.Key, entry.Value);
                 foreach (var entry in sectionReader.CoordinateSystems) model.Mesh.CoordinateSystems.Add(entry.Key, entry.Value);
@@ -437,6 +444,12 @@ namespace FileInOut.Input
                 foreach (var entry in initialConditions) model.InitialConditions.Add(entry.Key, entry.Value);
                 foreach (var entry in steps) model.StepCollection.AddStep(entry.Value, false);
                 pointElementReader.ReadSprings(model);
+                if (isAdded && keptElements.Count > 0)
+                {
+                    foreach (var entry in keptElements.GetNewIds(InpModelUserKeywords.GetElementIds(model)))
+                        newElementIds[entry.Key] = entry.Value;
+                }
+                uniqueNames.RenameInUserKeywords(userKeywords, newNodeIds, newElementIds);
                 foreach (CalculixUserKeyword userKeyword in userKeywords)
                 {
                     if (new InpKeywordLine(userKeyword.FirstLine).Keyword == "*ELEMENT")
@@ -853,7 +866,7 @@ namespace FileInOut.Input
         private static Dictionary<int, int> GetNewIds(int[] ids, IEnumerable<int> newIds)
         {
             // The renumbering keeps the order
-            if (ids.SequenceEqual(newIds)) return null;
+            if (ids == null || ids.SequenceEqual(newIds)) return new Dictionary<int, int>();
             return ids.Zip(newIds, (id, newId) => (id, newId)).ToDictionary(pair => pair.id, pair => pair.newId);
         }
         private static bool ReadMeshBlock(string header, InpLineReader rows, bool readModel, Dictionary<int, FeNode> nodes,

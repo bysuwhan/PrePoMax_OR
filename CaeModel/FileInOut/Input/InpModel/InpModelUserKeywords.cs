@@ -68,6 +68,46 @@ namespace FileInOut.Input
                 return null;
             }
         }
+        // The elements of the mesh, of the user keywords and those the writer makes from the springs, masses and other items
+        public static HashSet<int> GetElementIds(FeModel model)
+        {
+            HashSet<int> ids = new HashSet<int>(model.Mesh.Elements.Keys);
+            if (model.CalculixUserKeywords != null)
+            {
+                foreach (var entry in model.CalculixUserKeywords) AddElementIds(entry.Value.Data, ids);
+            }
+            Stack<CalculixKeyword> keywords = new Stack<CalculixKeyword>(GetKeywords(model) ?? new List<CalculixKeyword>());
+            while (keywords.Count > 0)
+            {
+                CalculixKeyword keyword = keywords.Pop();
+                foreach (CalculixKeyword child in keyword.Keywords) keywords.Push(child);
+                if (!(keyword is CalElement)) continue;
+                //
+                string line = keyword.GetKeywordString();
+                if (InpKeptElements.GetNumOfNodes(line) > 0) AddElementIds(line + keyword.GetDataString(), ids);
+            }
+            return ids;
+        }
+        private static void AddElementIds(string data, HashSet<int> ids)
+        {
+            List<string> dataSet = new List<string>();
+            foreach (string line in data.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (line.StartsWith("**")) continue;
+                if (line[0] == '*')
+                {
+                    AddElementIds(dataSet, ids);
+                    dataSet.Clear();
+                }
+                dataSet.Add(line);
+            }
+            AddElementIds(dataSet, ids);
+        }
+        private static void AddElementIds(List<string> dataSet, HashSet<int> ids)
+        {
+            if (dataSet.Count > 1 && new InpKeywordLine(dataSet[0]).Keyword == "*ELEMENT")
+                ids.UnionWith(InpKeptElements.GetElementIds(dataSet.ToArray()));
+        }
         public CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> AddTo(List<CalculixKeyword> keywords)
         {
             CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> userKeywords =
