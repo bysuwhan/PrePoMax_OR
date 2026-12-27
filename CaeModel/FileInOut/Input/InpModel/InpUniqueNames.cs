@@ -46,14 +46,12 @@ namespace FileInOut.Input
         // Methods                                                                                                                  
         public void RenameMeshItems(FeModel model, FeMesh mesh, IDictionary<string, FeReferencePoint> referencePoints)
         {
-            string[] modelNames = model.GetReservedPartNames().ToArray();
-            string[] names = modelNames.Concat(mesh.GetAllMeshEntityNames()).ToArray();
-            _regionNames[RegionTypeEnum.NodeSetName] = Rename(mesh.NodeSets, model.Mesh.NodeSets.Keys, names, "_Im");
-            _regionNames[RegionTypeEnum.ElementSetName] = Rename(mesh.ElementSets, model.Mesh.ElementSets.Keys, names, "_Im");
-            _regionNames[RegionTypeEnum.SurfaceName] = Rename(mesh.Surfaces, model.Mesh.Surfaces.Keys, names, "_Im");
-            _regionNames[RegionTypeEnum.PartName] = Rename(mesh.Parts, modelNames, names.Concat(mesh.Parts.Keys), null);
-            _regionNames[RegionTypeEnum.ReferencePointName] = Rename(referencePoints, model.Mesh.ReferencePoints.Keys, names,
-                                                                     null);
+            // The names are those the mesh gets when it is added to the model, because a command history refers to them
+            _regionNames[RegionTypeEnum.NodeSetName] = Rename(mesh.NodeSets, model.Mesh.NodeSets.Keys, true);
+            _regionNames[RegionTypeEnum.ElementSetName] = Rename(mesh.ElementSets, model.Mesh.ElementSets.Keys, true);
+            _regionNames[RegionTypeEnum.SurfaceName] = Rename(mesh.Surfaces, model.Mesh.Surfaces.Keys, true);
+            _regionNames[RegionTypeEnum.PartName] = Rename(mesh.Parts, model.GetReservedPartNames(), false);
+            _regionNames[RegionTypeEnum.ReferencePointName] = Rename(referencePoints, model.Mesh.ReferencePoints.Keys, false);
             //
             foreach (var entry in mesh.Surfaces)
             {
@@ -75,15 +73,13 @@ namespace FileInOut.Input
                                      IDictionary<string, ContactPair> contactPairs, IDictionary<string, Amplitude> amplitudes,
                                      IDictionary<string, Step> steps)
         {
-            Dictionary<string, string> materialNames = Rename(materials, model.Materials.Keys, materials.Keys, null);
-            Dictionary<string, string> interactionNames = Rename(surfaceInteractions, model.SurfaceInteractions.Keys,
-                                                                 surfaceInteractions.Keys, null);
-            foreach (var entry in Rename(amplitudes, model.Amplitudes.Keys, amplitudes.Keys, null))
-                _amplitudeNames.Add(entry.Key, entry.Value);
-            Rename(sections, model.Sections.Keys, sections.Keys, null);
-            Rename(constraints, model.Constraints.Keys, constraints.Keys, null);
-            Rename(contactPairs, model.ContactPairs.Keys, contactPairs.Keys, null);
-            Rename(steps, model.StepCollection.GetStepNames(), steps.Keys, null);
+            Dictionary<string, string> materialNames = Rename(materials, model.Materials.Keys, false);
+            Dictionary<string, string> interactionNames = Rename(surfaceInteractions, model.SurfaceInteractions.Keys, false);
+            foreach (var entry in Rename(amplitudes, model.Amplitudes.Keys, false)) _amplitudeNames.Add(entry.Key, entry.Value);
+            Rename(sections, model.Sections.Keys, false);
+            Rename(constraints, model.Constraints.Keys, false);
+            Rename(contactPairs, model.ContactPairs.Keys, false);
+            Rename(steps, model.StepCollection.GetStepNames(), false);
             //
             string name;
             foreach (var entry in sections)
@@ -215,20 +211,26 @@ namespace FileInOut.Input
             }
         }
         private Dictionary<string, string> Rename<T>(IDictionary<string, T> items, IEnumerable<string> modelNames,
-                                                     IEnumerable<string> usedNames, string suffix) where T : NamedClass
+                                                     bool isMeshSet) where T : NamedClass
         {
-            HashSet<string> taken = new HashSet<string>(modelNames, _comparer);
-            HashSet<string> used = new HashSet<string>(usedNames, _comparer);
-            used.UnionWith(taken);
+            int count = 1;
+            HashSet<string> names = new HashSet<string>(modelNames, _comparer);
             Dictionary<string, string> newNames = new Dictionary<string, string>(_comparer);
             KeyValuePair<string, T>[] entries = items.ToArray();
             foreach (var entry in entries)
             {
-                if (!taken.Contains(entry.Key)) continue;
-                string baseName = suffix == null ? NamedClass.GetNameWithoutLastValue(entry.Key) : entry.Key + suffix;
-                string name = used.GetNextNumberedKey(baseName);
-                used.Add(name);
-                newNames.Add(entry.Key, name);
+                string name = entry.Key;
+                if (names.Contains(name))
+                {
+                    if (isMeshSet)
+                    {
+                        while (names.Contains(name + "_Im-" + count) || items.ContainsKey(name + "_Im-" + count)) count++;
+                        name += "_Im-" + count;
+                    }
+                    else name = names.GetNextNumberedKey(NamedClass.GetNameWithoutLastValue(name));
+                    newNames.Add(entry.Key, name);
+                }
+                names.Add(name);
             }
             if (newNames.Count == 0) return newNames;
             // The order of the items is kept
