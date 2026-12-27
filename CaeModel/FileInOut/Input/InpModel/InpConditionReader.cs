@@ -377,12 +377,14 @@ namespace FileInOut.Input
                 bool isTemperature = boundary.Type == typeof(TemperatureBC);
                 double[] values = isTemperature ? new double[] { boundary.Temperature } : boundary.Values;
                 // A new boundary condition starts from the displacement the nodes have at the end of the last solved step
-                bool isUnknown = !isSolvedInTime && _isAnySolvedInTime && boundary.IsNew && !boundary.IsReachedTaken;
+                bool isStarted = !isSolvedInTime && _isAnySolvedInTime && boundary.IsNew;
+                bool isUnknown = false;
                 for (int i = 0; i < values.Length; i++)
                 {
                     if (double.IsNaN(values[i]) || double.IsInfinity(values[i])) continue;
                     if (isSolvedInTime) boundary.Reached[i] = values[i] * GetEndFactor(boundary.AmplitudeName, timePeriod);
-                    if (double.IsNaN(boundary.Reached[i]) || boundary.PhaseDeg != 0) isUnknown = true;
+                    if (double.IsNaN(boundary.Reached[i]) || boundary.PhaseDeg != 0 ||
+                        (isStarted && !boundary.AreReachedTaken[i])) isUnknown = true;
                 }
                 if (isWithoutHold || !IsStepTimeAmplitude(boundary.AmplitudeName)) continue;
                 if (isUnknown) boundary.IsReachedUnknown = true;
@@ -757,7 +759,7 @@ namespace FileInOut.Input
                 if ((ended.Type == typeof(TemperatureBC)) != (boundary.Type == typeof(TemperatureBC)) ||
                     !ended.Region.NodeIds.Overlaps(nodeIds)) continue;
                 //
-                boundary.IsReachedTaken = true;
+                boundary.TakeReached(ended);
                 if (ended.Reached.Any(value => value != 0))
                     boundary.SetReached(ended, ended.Region.NodeIds.SetEquals(nodeIds));
             }
@@ -767,7 +769,7 @@ namespace FileInOut.Input
                     !previous.Region.NodeIds.Overlaps(nodeIds)) continue;
                 //
                 bool isCovered = previous.Region.NodeIds.All(nodeIds.Contains);
-                boundary.IsReachedTaken = true;
+                boundary.TakeReached(previous);
                 boundary.SetReached(previous, isCovered && previous.Region.NodeIds.Count == nodeIds.Count);
                 if (!isCovered) continue;
                 //
@@ -786,10 +788,10 @@ namespace FileInOut.Input
                     foreach (int nodeId in nodeIds)
                     {
                         double[] reached = RemoveKeptValue("*BOUNDARY", (nodeId, entry.Key), true);
-                        if (reached != null) boundary.IsReachedTaken = true;
-                        if (reached != null && reached[0] != 0)
-                            boundary.Reached[isTemperature ? 0 : int.Parse(entry.Key) - 1] = nodeIds.Count == 1 ? reached[0] :
-                                                                                                               double.NaN;
+                        if (reached == null) continue;
+                        int index = isTemperature ? 0 : int.Parse(entry.Key) - 1;
+                        boundary.AreReachedTaken[index] = true;
+                        if (reached[0] != 0) boundary.Reached[index] = nodeIds.Count == 1 ? reached[0] : double.NaN;
                     }
                 }
             }

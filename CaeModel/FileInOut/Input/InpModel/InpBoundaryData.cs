@@ -35,6 +35,8 @@ namespace FileInOut.Input
         public double PhaseDeg { get; set; }
         public bool IsBeforeSteps { get; set; }
         public string Signature { get { return _type.Name + "|" + string.Join("|", _values) + "|" + Temperature; } }
+        // The directions in which an earlier boundary condition gave the values this one starts from
+        public bool[] AreReachedTaken { get; }
 
 
         // Constructors                                                                                                             
@@ -45,6 +47,7 @@ namespace FileInOut.Input
             _ranges = new List<string>();
             _values = Enumerable.Repeat(double.NaN, 6).ToArray();
             Reached = new double[6];
+            AreReachedTaken = new bool[6];
         }
 
 
@@ -78,6 +81,14 @@ namespace FileInOut.Input
             if (_type == typeof(TemperatureBC)) return name + "Temperature";
             else if (_type == typeof(SubmodelBC)) return name + "Submodel";
             else return name + "Displacement_rotation";
+        }
+        public void TakeReached(InpBoundaryData previous)
+        {
+            if (!_region.NodeIds.All(previous.Region.NodeIds.Contains)) return;
+            for (int i = 0; i < _values.Length; i++)
+            {
+                if (_type == typeof(TemperatureBC) || !double.IsNaN(previous.Values[i])) AreReachedTaken[i] = true;
+            }
         }
         public void SetReached(InpBoundaryData previous, bool isSameRegion)
         {

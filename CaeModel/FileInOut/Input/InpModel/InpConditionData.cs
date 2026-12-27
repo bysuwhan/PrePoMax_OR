@@ -24,8 +24,6 @@ namespace FileInOut.Input
         // The values the solver applied at the end of the last step it solved in time; NaN is an unknown value
         public double[] Reached { get; set; }
         public bool IsReachedUnknown { get; set; }
-        // An earlier condition gave the values this one starts from
-        public bool IsReachedTaken { get; set; }
         public List<string> Lines { get { return _lines; } }
     }
 }
