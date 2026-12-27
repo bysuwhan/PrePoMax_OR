@@ -9,6 +9,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CaeGlobals;
 using CaeJob;
@@ -220,6 +221,16 @@ namespace FileInOut.Input
             {
                 if (!ReadTransform(dataSet)) KeepModelKeyword(string.Join(Environment.NewLine, dataSet));
             }
+            // A file without steps
+            if (_steps.Count == 0)
+            {
+                foreach (string text in _modelBoundaries)
+                {
+                    KeepModelKeyword(text);
+                    InpFileReader.AddWarning("The boundary conditions of a file without a step were kept as a user keyword: " +
+                                             text.Split('\n')[0].Trim());
+                }
+            }
             // The writer collects the node sets of the submodel keyword from the boundary conditions
             HashSet<string> regionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in _steps)
@@ -330,9 +341,12 @@ namespace FileInOut.Input
             foreach (var dataSet in stepDataSets)
             {
                 string keyword = InpKeywordLine.Normalize(dataSet[0].Split(',')[0]);
+                if (keyword == "*FREQUENCY" || keyword == "*COMPLEXFREQUENCY" || keyword == "*GREEN")
+                    _conditions.RemoveBoundaryValues();
                 if (InpConditionReader.IsConditionKeyword(keyword)) _conditions.Read(dataSet);
                 else SetOutputFrequency(dataSet[0]);
             }
+            _conditions.EndKeptStep(GetKeptTimePeriod(stepDataSets));
             // The boundary conditions given before the steps hold also in a step before the first step of the model
             if (_previousStep == null)
             {
@@ -347,6 +361,19 @@ namespace FileInOut.Input
             _userKeywords.Add(userKeyword);
             InpFileReader.AddWarning("The step has no counterpart in the model and was kept as a user keyword: " +
                                      (stepDataSets.Length > 1 ? stepDataSets[1][0] : stepDataSets[0][0]));
+        }
+        private static double GetKeptTimePeriod(string[][] stepDataSets)
+        {
+            foreach (var dataSet in stepDataSets)
+            {
+                if (InpKeywordLine.Normalize(dataSet[0].Split(',')[0]) != "*VISCO") continue;
+                double period;
+                string[] fields = dataSet.Length > 1 ? InpKeywordLine.SplitDataLine(dataSet[1]) : new string[0];
+                if (!HasValue(fields, 1)) return 1;
+                bool isNumber = double.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out period);
+                return isNumber ? period : double.NaN;
+            }
+            return double.NaN;
         }
         private void KeepModelKeyword(string text)
         {
@@ -370,6 +397,10 @@ namespace FileInOut.Input
             step.FieldOutputs.Clear();
             step.Perturbation = stepLine.Has("PERTURBATION");
             step.Nlgeom = stepLine.IsOn("NLGEOM");
+            string nlgeom = stepLine.GetUpper("NLGEOM");
+            if (step.Nlgeom && nlgeom != null && nlgeom != "YES")
+                InpFileReader.AddWarning("The solver turns the nonlinear geometry off only with 'Nlgeom=No', so it was imported " +
+                                         "as turned on: " + stepLine.Line);
             if (step.Nlgeom) _isNlgeom = true;
             else if (stepLine.Has("NLGEOM"))
             {
@@ -548,7 +579,8 @@ namespace FileInOut.Input
         private static void CheckReadFields(string[] dataSet, string[] fields, int numOfRead)
         {
             if (fields.Skip(numOfRead).Any(field => field.Length > 0))
-                InpFileReader.AddWarning("Only the first " + numOfRead + " values were imported: " + dataSet[0] + " | " + dataSet[1]);
+                InpFileReader.AddWarning("Only the first " + numOfRead + " values were imported: " + dataSet[0] + " | " +
+                                         dataSet[1]);
         }
         private static bool HasValue(string[] fields, int index)
         {
@@ -595,8 +627,8 @@ namespace FileInOut.Input
             //
             string type = keyword.TrimStart('*');
             if (type == "NODEFILE" || type == "NODEOUTPUT" || type == "ELFILE" || type == "ELEMENTFILE" ||
-                type == "ELEMENTOUTPUT" || type == "CONTACTFILE" || type == "CONTACTOUTPUT" || type == "NODEPRINT" || type == "ELPRINT" ||
-                type == "CONTACTPRINT" || type == "SECTIONPRINT")
+                type == "ELEMENTOUTPUT" || type == "CONTACTFILE" || type == "CONTACTOUTPUT" || type == "NODEPRINT" ||
+                type == "ELPRINT" || type == "CONTACTPRINT" || type == "SECTIONPRINT")
             {
                 // The solver skips such an output
                 if (keywordLine.GetInt("FREQUENCY") == 0)

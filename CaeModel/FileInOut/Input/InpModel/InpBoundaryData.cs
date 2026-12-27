@@ -43,6 +43,7 @@ namespace FileInOut.Input
             _region = region;
             _ranges = new List<string>();
             _values = Enumerable.Repeat(double.NaN, 6).ToArray();
+            Reached = new double[6];
         }
 
 
@@ -58,12 +59,31 @@ namespace FileInOut.Input
             }
             else if (ranges == "1-6" || ranges == "1-3;R1-3") _type = typeof(FixedBC);
         }
+        // The solver removes also the mark of a submodel boundary condition, its nodes are fixed from then on
+        public void SetToZero()
+        {
+            if (_type == typeof(SubmodelBC)) _type = typeof(DisplacementRotation);
+            for (int i = 0; i < _values.Length; i++)
+            {
+                if (!double.IsNaN(_values[i]) && !double.IsInfinity(_values[i])) _values[i] = 0;
+            }
+            Temperature = 0;
+            PhaseDeg = 0;
+        }
         public string GetBaseName()
         {
             if (_type == typeof(TemperatureBC)) return "Temperature";
             else if (_type == typeof(SubmodelBC)) return "Submodel";
             else if (_type == typeof(FixedBC)) return "Fixed";
             else return "Displacement_rotation";
+        }
+        public void SetReached(InpBoundaryData previous, bool isSameRegion)
+        {
+            for (int i = 0; i < _values.Length; i++)
+            {
+                if (_type != typeof(TemperatureBC) && (double.IsNaN(_values[i]) || double.IsNaN(previous.Values[i]))) continue;
+                Reached[i] = isSameRegion ? previous.Reached[i] : double.NaN;
+            }
         }
         public bool RemoveValues(InpBoundaryData boundary)
         {

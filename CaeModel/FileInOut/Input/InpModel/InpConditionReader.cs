@@ -22,8 +22,20 @@ namespace FileInOut.Input
     internal class InpConditionReader
     {
         // Variables                                                                                                                
-        private const int MaxItemsFromOneKeyword = 50;
+        private const int MaxItemsFromOneKeyword = 1000;
         private const string AutoCreatedName = "Auto_created";
+        // The degrees of freedom of the names Abaqus uses, as ranges
+        private static readonly Dictionary<string, string[]> _boundaryNames = new Dictionary<string, string[]>
+        {
+            { "ENCASTRE", new string[] { "1, 6" } },
+            { "PINNED", new string[] { "1, 3" } },
+            { "XSYMM", new string[] { "1, 1", "5, 6" } },
+            { "YSYMM", new string[] { "2, 2", "4, 4", "6, 6" } },
+            { "ZSYMM", new string[] { "3, 5" } },
+            { "XASYMM", new string[] { "2, 4" } },
+            { "YASYMM", new string[] { "1, 1", "3, 3", "5, 5" } },
+            { "ZASYMM", new string[] { "1, 2", "6, 6" } }
+        };
         // The options read, by keyword
         private static readonly Dictionary<string, string[]> _readOptions = new Dictionary<string, string[]>
         {
@@ -62,12 +74,19 @@ namespace FileInOut.Input
         private readonly List<InpLoadData> _loads;
         private readonly List<InpTemperatureData> _temperatures;
         private readonly List<InpKeptBlock> _keptBlocks;
+        private readonly List<InpKeptValues> _keptValues;
+        private readonly List<InpBoundaryData> _endedBoundaries;
+        private readonly List<InpLoadData> _endedLoads;
+        private readonly List<string> _oneStepLines;
         private readonly List<Step> _bodyFluxEndSteps;
         private Dictionary<string, string> _massSectionNames;
         private Step _step;
+        private double _totalTime;
         private bool _temperaturesGiven;
         private bool _temperaturesCleared;
         private bool _bodyFluxCleared;
+        private bool _areBoundariesRenewed;
+        private bool _areBoundariesUnwritten;
 
 
         // Constructors                                                                                                             
@@ -88,6 +107,10 @@ namespace FileInOut.Input
             _loads = new List<InpLoadData>();
             _temperatures = new List<InpTemperatureData>();
             _keptBlocks = new List<InpKeptBlock>();
+            _keptValues = new List<InpKeptValues>();
+            _endedBoundaries = new List<InpBoundaryData>();
+            _endedLoads = new List<InpLoadData>();
+            _oneStepLines = new List<string>();
             _bodyFluxEndSteps = new List<Step>();
             _massSectionNames = new Dictionary<string, string>();
         }
@@ -107,6 +130,8 @@ namespace FileInOut.Input
         public void BeginStep(Step step, bool perturbation)
         {
             _step = step;
+            _endedBoundaries.Clear();
+            _endedLoads.Clear();
             // The solver starts a perturbation step without the concentrated loads and the temperatures of the step before,
             // and a buckling or a steady state dynamics step without any loads
             bool isWithoutLoads = step is BuckleStep || step is SteadyStateDynamicsStep;
@@ -116,6 +141,7 @@ namespace FileInOut.Input
             {
                 foreach (string keyword in new string[] { "*DLOAD", "*DFLUX", "*FILM", "*RADIATE" }) Clear(keyword);
             }
+            if (step is FrequencyStep || step is ComplexFrequencyStep) RemoveBoundaryValues();
             //
             _openedKeywords.Clear();
             _clearedKeptKeywords.Clear();
@@ -124,7 +150,25 @@ namespace FileInOut.Input
             _bodyFluxCleared = false;
             foreach (var boundary in _boundaries) boundary.IsNew = false;
             foreach (var load in _loads) load.IsNew = false;
+            foreach (var temperature in _temperatures) temperature.IsNew = false;
+            foreach (var values in _keptValues) values.IsNew = false;
+            _keptBlocks.RemoveAll(block => block.IsInOneStep);
             foreach (var block in _keptBlocks) block.IsNew = false;
+        }
+        // The solver sets the boundary conditions given so far to zero when it reads a frequency step
+        public void RemoveBoundaryValues()
+        {
+            foreach (var boundary in _boundaries)
+            {
+                boundary.SetToZero();
+                if (IsStepTimeAmplitude(boundary.AmplitudeName)) boundary.AmplitudeName = null;
+            }
+            foreach (var values in _keptValues)
+            {
+                if (values.Keyword != "*BOUNDARY") continue;
+                foreach (var key in values.Values.Keys.ToArray()) values.Values[key] = new double[1];
+                if (IsStepTimeAmplitude(values.AmplitudeName)) values.AmplitudeName = null;
+            }
         }
         public void Read(string[] lines)
         {
@@ -135,6 +179,8 @@ namespace FileInOut.Input
             bool isNew = keywordLine.GetUpper("OP") == "NEW";
             if (isFirst && isNew) Clear(keyword);
             if (keyword == "*TEMPERATURE") _temperaturesGiven = true;
+            // The writer does not know about the boundary conditions of a step kept as a user keyword
+            if (keyword == "*BOUNDARY" && _step == null) _areBoundariesRenewed = true;
             //
             string[] dataLines = lines.Skip(1).ToArray();
             bool fromFile = keyword == "*TEMPERATURE" && keywordLine.Has("FILE");
@@ -144,6 +190,7 @@ namespace FileInOut.Input
                 InpFileReader.AddWarning("The data of a previous step kept as a user keyword might be replaced by: " + lines[0]);
             //
             List<string> keptLines = new List<string>();
+            _oneStepLines.Clear();
             try
             {
                 if (_keptOptions[keyword].Any(keywordLine.Has) || !AreAmplitudesKnown(keywordLine) ||
@@ -155,6 +202,14 @@ namespace FileInOut.Input
                     foreach (string option in keywordLine.GetOptionTextsExcept(_readOptions[keyword]))
                         InpFileReader.AddWarning("The option '" + option + "' was not imported: " + lines[0]);
                     //
+                    string[] unreadableLines = dataLines.Where(line => !IsReadable(keyword, line)).ToArray();
+                    if (unreadableLines.Length > 0)
+                    {
+                        keptLines.AddRange(unreadableLines);
+                        dataLines = dataLines.Except(unreadableLines).ToArray();
+                        InpFileReader.AddWarning("The line '" + unreadableLines[0] + "' could not be read and was kept as a " +
+                                                 "user keyword (such lines: " + unreadableLines.Length + "): " + lines[0]);
+                    }
                     if (keyword == "*BOUNDARY") ReadBoundary(keywordLine, dataLines, keptLines);
                     else if (keyword == "*CLOAD") ReadCLoad(keywordLine, dataLines, keptLines);
                     else if (keyword == "*DLOAD") ReadDLoad(keywordLine, dataLines, keptLines);
@@ -162,6 +217,14 @@ namespace FileInOut.Input
                     else if (keyword == "*TEMPERATURE") ReadTemperature(keywordLine, dataLines, keptLines);
                     else ReadSurfaceFlux(keywordLine, dataLines, keptLines);
                     //
+                    if (_oneStepLines.Count > 0)
+                    {
+                        _oneStepLines.Insert(0, isNew ? lines[0] : keywordLine.GetLineWithout("OP"));
+                        InpKeptBlock block = new InpKeptBlock(keyword, string.Join(Environment.NewLine, _oneStepLines));
+                        block.IsInOneStep = true;
+                        _keptBlocks.Add(block);
+                        if (keyword == "*BOUNDARY") _areBoundariesUnwritten = true;
+                    }
                     if (keptLines.Count == 0) return;
                 }
             }
@@ -177,11 +240,34 @@ namespace FileInOut.Input
             keptLines.Insert(0, keywordLine.GetLineWithout("OP"));
             _keptBlocks.Add(new InpKeptBlock(keyword, string.Join(Environment.NewLine, keptLines)));
         }
+        private static bool IsReadable(string keyword, string line)
+        {
+            string[] fields = InpKeywordLine.SplitDataLine(line);
+            if (fields.Length < 2) return false;
+            //
+            int firstValue = 2;
+            if (keyword == "*BOUNDARY")
+            {
+                if (_boundaryNames.ContainsKey(InpKeywordLine.Normalize(fields[1]))) return true;
+                if (fields.Length > 2 && fields[2].Length > 0 && !int.TryParse(fields[2], out _)) return false;
+                firstValue = 3;
+            }
+            else if (keyword == "*TEMPERATURE") firstValue = 1;
+            bool isNodal = keyword == "*BOUNDARY" || keyword == "*CLOAD" || keyword == "*CFLUX";
+            if (isNodal && !int.TryParse(fields[1], out _)) return false;
+            return fields.Skip(firstValue).All(field => field.Length == 0 || InpKeywordLine.IsDouble(field));
+        }
         public void EndStep(Step step, List<CalculixUserKeyword> userKeywords)
         {
+            CheckReachedValues(step);
             foreach (var boundary in _boundaries)
             {
                 BoundaryCondition boundaryCondition = boundary.Create(_twoD, step is SteadyStateDynamicsStep);
+                if (boundary.Type == typeof(SubmodelBC) && !boundary.IsNew && !(step is ModalDynamicsStep) &&
+                    !step.IsBoundaryConditionSupported(boundaryCondition))
+                    InpFileReader.AddWarning("The solver keeps the submodel boundary condition '" + boundary.Name + "' also in " +
+                                             "the step '" + step.Name + "', but the model cannot have it in this type of step. The " +
+                                             "results of the step will differ.");
                 step.AddBoundaryCondition(boundaryCondition);
             }
             foreach (var load in _loads)
@@ -190,7 +276,7 @@ namespace FileInOut.Input
                     step.AddLoad(load.Create(_twoD, _axisymmetric, step is SteadyStateDynamicsStep));
             }
             // A step without temperatures keeps the ones of the step before also in the deck written from the model
-            if (_temperaturesGiven)
+            if (_temperaturesGiven && AreTemperaturesSupported())
             {
                 foreach (var temperature in _temperatures) step.AddDefinedField(temperature.Create());
                 if (_temperaturesCleared && step.DefinedFields.Count == 0)
@@ -201,14 +287,181 @@ namespace FileInOut.Input
             {
                 if (keyword == "*DFLUX" || keyword == "*FILM" || keyword == "*RADIATE")
                     AddUserKeyword("*" + keyword[1] + keyword.Substring(2).ToLower() + ", op=New", step, userKeywords);
-                else if (keyword == "*BOUNDARY")
-                    InpFileReader.AddWarning("The boundary conditions kept as a user keyword in a previous step end at the step '" +
-                                             step.Name + "', check the written file.");
+            }
+            if (step.IsBoundaryConditionSupported(new FixedBC("BC", "Region", RegionTypeEnum.NodeSetName, _twoD)))
+                _areBoundariesUnwritten = false;
+            // Only the first keyword of a step can end the boundary conditions of the step before
+            if (_areBoundariesRenewed && !(step is ModalDynamicsStep) &&
+                !_keptBlocks.Any(block => block.IsInOneStep && block.Keyword == "*BOUNDARY"))
+            {
+                CalculixUserKeyword userKeyword = new CalculixUserKeyword("*Boundary, op=New");
+                userKeyword.Parent = new InpBeforeBoundaries(step);
+                userKeywords.Add(userKeyword);
+                _areBoundariesRenewed = false;
             }
             foreach (var block in _keptBlocks)
             {
                 if (block.IsNew || IsKeptBlockRepeated(block.Keyword, step)) AddUserKeyword(block.Text, step, userKeywords);
             }
+            foreach (var values in _keptValues)
+            {
+                bool isTemperature = values.Keyword == "*TEMPERATURE";
+                if (values.Count > 0 && (values.IsNew || (isTemperature ? _temperaturesGiven && AreTemperaturesSupported() :
+                                                                          IsKeptBlockRepeated(values.Keyword, step))))
+                    AddUserKeyword(values.GetText(), step, userKeywords);
+            }
+            // The solver does not solve the other steps in time and keeps the values of the step before
+            double timePeriod = step is StaticStep staticStep ? staticStep.TimePeriod : 0;
+            HoldReachedValues(timePeriod, step is StaticStep && !(step is ModalDynamicsStep),
+                              step is BuckleStep && step.Perturbation);
+        }
+        // A step kept as a user keyword, its time period is NaN when it is not known
+        public void EndKeptStep(double timePeriod)
+        {
+            HoldReachedValues(timePeriod, true, false);
+        }
+        private void CheckReachedValues(Step step)
+        {
+            foreach (InpConditionData condition in _boundaries.Concat<InpConditionData>(_loads))
+            {
+                if (!condition.IsReachedUnknown || condition.IsNew ||
+                    (condition is InpLoadData load && !step.IsLoadTypeSupported(load.Type))) continue;
+                condition.IsReachedUnknown = false;
+                InpFileReader.AddWarning("The solver keeps the value '" + condition.Name + "' has at the end of the previous " +
+                                         "step also in the step '" + step.Name + "'. The value could not be computed, so its " +
+                                         "amplitude starts again.");
+            }
+            foreach (var values in _keptValues)
+            {
+                if (!values.IsReachedUnknown || values.IsNew || !IsKeptBlockRepeated(values.Keyword, step)) continue;
+                values.IsReachedUnknown = false;
+                InpFileReader.AddWarning("The solver keeps the values of the end of the previous step also in the step '" +
+                                         step.Name + "'. The values kept as the user keyword " + values.Keyword + " with the " +
+                                         "amplitude '" + values.AmplitudeName + "' could not be computed.");
+            }
+            foreach (var block in _keptBlocks)
+            {
+                InpKeywordLine keywordLine = new InpKeywordLine(block.Text.Split('\n')[0]);
+                if (block.IsNew || block.Keyword == "*TEMPERATURE" || !IsKeptBlockRepeated(block.Keyword, step) ||
+                    !new string[] { "AMPLITUDE", "FILM AMPLITUDE", "RADIATION AMPLITUDE" }.Any(
+                        option => IsStepTimeAmplitude(keywordLine.Get(option)))) continue;
+                InpFileReader.AddWarning("The solver keeps the values of the end of the previous step also in the step '" +
+                                         step.Name + "', but the amplitude of the kept user keyword starts again: " +
+                                         keywordLine.Line);
+            }
+        }
+        // The solver applies an amplitude in step time only in its own step. The next steps keep the value reached at its end.
+        private void HoldReachedValues(double timePeriod, bool isSolvedInTime, bool isWithoutHold)
+        {
+            _totalTime += timePeriod;
+            foreach (var keptValues in _keptValues) HoldReachedValues(keptValues, timePeriod, isSolvedInTime, isWithoutHold);
+            foreach (var boundary in _boundaries.ToArray())
+            {
+                if (boundary.Type == typeof(SubmodelBC)) continue;
+                bool isTemperature = boundary.Type == typeof(TemperatureBC);
+                double[] values = isTemperature ? new double[] { boundary.Temperature } : boundary.Values;
+                bool isUnknown = false;
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (double.IsNaN(values[i]) || double.IsInfinity(values[i])) continue;
+                    if (isSolvedInTime) boundary.Reached[i] = values[i] * GetEndFactor(boundary.AmplitudeName, timePeriod);
+                    if (double.IsNaN(boundary.Reached[i]) || boundary.PhaseDeg != 0) isUnknown = true;
+                }
+                if (isWithoutHold || !IsStepTimeAmplitude(boundary.AmplitudeName)) continue;
+                if (isUnknown) boundary.IsReachedUnknown = true;
+                else
+                {
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        if (!double.IsNaN(values[i]) && !double.IsInfinity(values[i])) values[i] = boundary.Reached[i];
+                    }
+                    if (isTemperature) boundary.Temperature = values[0];
+                    boundary.AmplitudeName = null;
+                }
+            }
+            foreach (var load in _loads.ToArray())
+            {
+                bool isHeld = false;
+                bool isUnknown = false;
+                double[] values = load.Values.ToArray();
+                for (int i = 0; i < values.Length; i++)
+                {
+                    // The film coefficient and the emissivity have an amplitude of their own
+                    bool isSecond = i == 1 && IsAlwaysReplaced(load);
+                    string amplitudeName = isSecond ? load.SecondAmplitudeName : load.AmplitudeName;
+                    if (isSolvedInTime) load.Reached[i] = values[i] * GetEndFactor(amplitudeName, timePeriod);
+                    if (isWithoutHold || !IsStepTimeAmplitude(amplitudeName)) continue;
+                    isHeld = true;
+                    values[i] = load.Reached[i];
+                    if (double.IsNaN(values[i]) || load.PhaseDeg != 0) isUnknown = true;
+                }
+                if (!isHeld) continue;
+                if (isUnknown || (load.Type == typeof(CentrifLoad) && values[0] < 0))
+                {
+                    load.IsReachedUnknown = true;
+                    continue;
+                }
+                load.Values = values;
+                if (IsStepTimeAmplitude(load.AmplitudeName)) load.AmplitudeName = null;
+                if (IsStepTimeAmplitude(load.SecondAmplitudeName)) load.SecondAmplitudeName = null;
+                if (values.All(value => value == 0) && load.Type != typeof(FilmHeatTransfer) &&
+                    load.Type != typeof(RadiationHeatTransfer)) _loads.Remove(load);
+            }
+        }
+        private void HoldReachedValues(InpKeptValues keptValues, double timePeriod, bool isSolvedInTime, bool isWithoutHold)
+        {
+            // The solver starts the amplitude of a temperature again
+            if (keptValues.Keyword == "*TEMPERATURE") return;
+            string[] amplitudeNames = new string[] { keptValues.AmplitudeName, keptValues.SecondAmplitudeName };
+            double[] factors = amplitudeNames.Select(name => GetEndFactor(name, timePeriod)).ToArray();
+            bool[] areHeld = amplitudeNames.Select(name => !isWithoutHold && IsStepTimeAmplitude(name)).ToArray();
+            if (isSolvedInTime)
+            {
+                foreach (var entry in keptValues.Values)
+                    keptValues.ReachedValues[entry.Key] = entry.Value.Select((value, i) => value * factors[i]).ToArray();
+            }
+            if (!areHeld[0] && !areHeld[1]) return;
+            if (keptValues.ReachedValues.Values.Any(values => values.Where((value, i) => areHeld[i]).Any(double.IsNaN)))
+            {
+                keptValues.IsReachedUnknown = true;
+                return;
+            }
+            foreach (var key in keptValues.Values.Keys.ToArray())
+            {
+                double[] reached;
+                double[] values = keptValues.Values[key];
+                if (!keptValues.ReachedValues.TryGetValue(key, out reached)) reached = new double[values.Length];
+                keptValues.Values[key] = values.Select((value, i) => areHeld[i] ? reached[i] : value).ToArray();
+            }
+            if (areHeld[0]) keptValues.AmplitudeName = null;
+            if (areHeld[1]) keptValues.SecondAmplitudeName = null;
+        }
+        private bool IsStepTimeAmplitude(string name)
+        {
+            return name != null && _amplitudes.TryGetValue(name, out Amplitude amplitude) &&
+                   amplitude.TimeSpan == AmplitudeTimeSpanEnum.StepTime;
+        }
+        private double GetEndFactor(string amplitudeName, double timePeriod)
+        {
+            if (amplitudeName == null) return 1;
+            Amplitude amplitude;
+            if (!_amplitudes.TryGetValue(amplitudeName, out amplitude) || amplitude.TimeAmplitude.Length == 0) return double.NaN;
+            //
+            double time = amplitude.TimeSpan == AmplitudeTimeSpanEnum.TotalTime ? _totalTime : timePeriod;
+            if (double.IsNaN(time)) return double.NaN;
+            // Outside of its points the amplitude is constant
+            time -= amplitude.ShiftX;
+            double[][] points = amplitude.TimeAmplitude;
+            int last = Array.FindLastIndex(points, point => point[0] <= time);
+            double value;
+            if (last < 0) value = points[0][1];
+            else if (last == points.Length - 1) value = points[last][1];
+            else
+            {
+                double ratio = (time - points[last][0]) / (points[last + 1][0] - points[last][0]);
+                value = points[last][1] + ratio * (points[last + 1][1] - points[last][1]);
+            }
+            return value + amplitude.ShiftY;
         }
         public void EndBodyFluxes(IEnumerable<Step> steps, List<CalculixUserKeyword> userKeywords)
         {
@@ -245,7 +498,11 @@ namespace FileInOut.Input
         }
         private void Clear(string keyword)
         {
-            if (keyword == "*BOUNDARY") _boundaries.Clear();
+            if (keyword == "*BOUNDARY")
+            {
+                _endedBoundaries.AddRange(_boundaries);
+                _boundaries.Clear();
+            }
             else if (keyword == "*TEMPERATURE")
             {
                 _temperatures.Clear();
@@ -255,12 +512,23 @@ namespace FileInOut.Input
             else
             {
                 if (keyword == "*DFLUX") _bodyFluxCleared = _loads.Any(load => load.Type == typeof(BodyFlux));
-                _loads.RemoveAll(load => load.Keyword == keyword || (keyword == "*CLOAD" && load.Keyword == "*CFLUX"));
+                Predicate<InpLoadData> isEnded = load => load.Keyword == keyword ||
+                                                         (keyword == "*CLOAD" && load.Keyword == "*CFLUX");
+                _endedLoads.AddRange(_loads.FindAll(isEnded));
+                _loads.RemoveAll(isEnded);
             }
+            // The writer compares the boundary conditions only with the last ones it wrote
+            if (keyword == "*BOUNDARY" && _areBoundariesUnwritten) _areBoundariesRenewed = true;
             //
             int count = _keptBlocks.RemoveAll(block => block.Keyword == keyword ||
                                                        (keyword == "*CLOAD" && block.Keyword == "*CFLUX"));
-            if (count > 0) _clearedKeptKeywords.Add(keyword);
+            count += _keptValues.RemoveAll(values => values.Keyword == keyword ||
+                                                     (keyword == "*CLOAD" && values.Keyword == "*CFLUX"));
+            if (count > 0)
+            {
+                _clearedKeptKeywords.Add(keyword);
+                if (keyword == "*BOUNDARY") _areBoundariesRenewed = true;
+            }
         }
         private bool AreAmplitudesKnown(InpKeywordLine keywordLine)
         {
@@ -285,22 +553,13 @@ namespace FileInOut.Input
             string amplitude = keywordLine.Get("AMPLITUDE");
             List<InpBoundaryData> boundaries = new List<InpBoundaryData>();
             Dictionary<string, InpBoundaryData> keyBoundary = new Dictionary<string, InpBoundaryData>();
+            Dictionary<int, InpBoundaryData> nodeLastBoundary = new Dictionary<int, InpBoundaryData>();
             //
-            foreach (string line in lines)
+            foreach (string line in lines.SelectMany(GetBoundaryLines))
             {
                 string[] fields = InpKeywordLine.SplitDataLine(line);
-                int first;
-                int last;
-                if (fields[1].ToUpper() == "ENCASTRE") // Abaqus
-                {
-                    first = 1;
-                    last = 6;
-                }
-                else
-                {
-                    first = int.Parse(fields[1]);
-                    last = fields.Length > 2 && fields[2].Length > 0 ? int.Parse(fields[2]) : first;
-                }
+                int first = int.Parse(fields[1]);
+                int last = fields.Length > 2 && fields[2].Length > 0 ? int.Parse(fields[2]) : first;
                 double value = GetValue(fields, 3);
                 if (isFixed) value = double.PositiveInfinity;
                 //
@@ -310,7 +569,7 @@ namespace FileInOut.Input
                             isSubmodel ? typeof(SubmodelBC) : typeof(DisplacementRotation);
                 int[] dofs = isTemperature ? new int[0] : GetBoundaryDofs(first, last, value, region);
                 //
-                if (region == null || dofs == null || !IsBoundarySupported(type) ||
+                if (region == null || dofs == null ||
                     (isTemperature && (isFixed || isSubmodel || loadCase != null)) ||
                     (isFixed && (isSubmodel || loadCase == 2)))
                 {
@@ -320,13 +579,16 @@ namespace FileInOut.Input
                 //
                 InpBoundaryData boundary;
                 string key = type.Name + "|" + region.Key;
-                if (!keyBoundary.TryGetValue(key, out boundary))
+                // The last line of a node applies, so a line is not moved before an other one with the same node
+                if (!keyBoundary.TryGetValue(key, out boundary) ||
+                    region.NodeIds.Any(nodeId => nodeLastBoundary[nodeId] != boundary))
                 {
                     boundary = new InpBoundaryData(type, region);
                     boundary.AmplitudeName = amplitude;
                     if (isSubmodel) boundary.StepNumber = keywordLine.GetInt("STEP").Value;
                     boundaries.Add(boundary);
-                    keyBoundary.Add(key, boundary);
+                    keyBoundary[key] = boundary;
+                    foreach (int nodeId in region.NodeIds) nodeLastBoundary[nodeId] = boundary;
                 }
                 boundary.Lines.Add(line);
                 boundary.Ranges.Add((region.IsRotation ? "R" : "") + first + "-" + last);
@@ -339,18 +601,102 @@ namespace FileInOut.Input
                 foreach (var boundary in boundaries) boundary.DetectFixed(_twoD);
             }
             boundaries = JoinNodes(boundaries, boundary => boundary.Region, boundary => boundary.Signature);
-            if (boundaries.Count > MaxItemsFromOneKeyword)
+            if (_boundaries.Count(boundary => boundary.IsNew) + boundaries.Count > MaxItemsFromOneKeyword)
             {
-                foreach (var boundary in boundaries) keptLines.AddRange(boundary.Lines);
-                return;
+                if (loadCase == 2)
+                {
+                    foreach (var boundary in boundaries) keptLines.AddRange(boundary.Lines);
+                    return;
+                }
+                KeepBoundaryValues(keywordLine, boundaries);
             }
             //
             foreach (var boundary in boundaries)
             {
+                if (!IsBoundarySupported(boundary.Type)) _oneStepLines.AddRange(boundary.Lines);
                 SetNodeRegionName(boundary.Region);
                 if (loadCase == 2) AddImaginaryBoundary(boundary);
                 else AddBoundary(boundary);
             }
+        }
+        private IEnumerable<string> GetBoundaryLines(string line)
+        {
+            string[] ranges;
+            string[] fields = InpKeywordLine.SplitDataLine(line);
+            if (!_boundaryNames.TryGetValue(InpKeywordLine.Normalize(fields[1]), out ranges)) return new string[] { line };
+            // The elements of a 2D model do not have the other degrees of freedom
+            return ranges.Where(range => !_twoD || !(range[0] >= '3' && range[range.Length - 1] <= '5'))
+                         .Select(range => fields[0] + ", " + range);
+        }
+        private void KeepBoundaryValues(InpKeywordLine keywordLine, List<InpBoundaryData> boundaries)
+        {
+            List<InpBoundaryData> kept = boundaries.FindAll(
+                boundary => boundary.Region.Type == RegionTypeEnum.NodeSetName && boundary.Type != typeof(SubmodelBC) &&
+                            !boundary.Values.Any(double.IsInfinity));
+            if (kept.Count == 0) return;
+            boundaries.RemoveAll(new HashSet<InpBoundaryData>(kept).Contains);
+            //
+            HashSet<int> nodeIds = new HashSet<int>(kept.SelectMany(boundary => boundary.Region.NodeIds));
+            bool isReachedUnknown = _boundaries.Any(boundary => boundary.Reached.Any(value => value != 0) &&
+                                                                boundary.Region.NodeIds.Overlaps(nodeIds));
+            InpKeptValues keptValues = GetKeptValues(keywordLine, "", false);
+            foreach (var boundary in kept)
+            {
+                foreach (int nodeId in boundary.Region.NodeIds)
+                {
+                    foreach (var entry in GetBoundaryValues(boundary))
+                    {
+                        ValueTuple<int, string> key = (nodeId, entry.Key);
+                        double[] reached = RemoveKeptValue("*BOUNDARY", key, true);
+                        keptValues.Add(key, new double[] { entry.Value }, false);
+                        if (isReachedUnknown) keptValues.ReachedValues[key] = new double[] { double.NaN };
+                        else if (reached != null) keptValues.ReachedValues[key] = reached;
+                    }
+                }
+            }
+        }
+        private static Dictionary<string, double> GetBoundaryValues(InpBoundaryData boundary)
+        {
+            Dictionary<string, double> values = new Dictionary<string, double>();
+            if (boundary.Type == typeof(TemperatureBC)) values.Add("11", boundary.Temperature);
+            else
+            {
+                for (int i = 0; i < boundary.Values.Length; i++)
+                {
+                    if (!double.IsNaN(boundary.Values[i])) values.Add((i + 1).ToString(), boundary.Values[i]);
+                }
+            }
+            return values;
+        }
+        private InpKeptValues GetKeptValues(InpKeywordLine keywordLine, string options, bool addFlux)
+        {
+            string keyword = keywordLine.Keyword;
+            string amplitudeName = keywordLine.Get("AMPLITUDE");
+            string secondAmplitudeName = keywordLine.Get("FILM AMPLITUDE") ?? keywordLine.Get("RADIATION AMPLITUDE");
+            // The keywords of a step with equal options are written as one
+            InpKeptValues keptValues = _keptValues.FindLast(values => values.IsNew && values.Keyword == keyword);
+            if (keptValues == null ||
+                !keptValues.HasOptions(keyword, options, amplitudeName, secondAmplitudeName, addFlux))
+            {
+                keptValues = new InpKeptValues(keyword, options);
+                keptValues.AmplitudeName = amplitudeName;
+                keptValues.SecondAmplitudeName = secondAmplitudeName;
+                keptValues.AddFlux = addFlux;
+                _keptValues.Add(keptValues);
+                InpFileReader.AddWarning("The step has more than " + MaxItemsFromOneKeyword + " different values. They were " +
+                                         "kept as a user keyword, not as items of the model: " + keywordLine.Line);
+            }
+            return keptValues;
+        }
+        private double[] RemoveKeptValue(string keyword, ValueTuple<int, string> key, bool alsoNew)
+        {
+            double[] reached = null;
+            foreach (var keptValues in _keptValues)
+            {
+                if (keptValues.Keyword == keyword && (alsoNew || !keptValues.IsNew))
+                    reached = keptValues.Remove(key) ?? reached;
+            }
+            return reached;
         }
         private int[] GetBoundaryDofs(int first, int last, double value, InpNodeRegion region)
         {
@@ -391,10 +737,20 @@ namespace FileInOut.Input
             // The last value of a degree of freedom applies, so a covered one is removed
             string name = null;
             HashSet<int> nodeIds = new HashSet<int>(boundary.Region.NodeIds);
+            foreach (var ended in _endedBoundaries)
+            {
+                if ((ended.Type == typeof(TemperatureBC)) == (boundary.Type == typeof(TemperatureBC)) &&
+                    ended.Reached.Any(value => value != 0) && ended.Region.NodeIds.Overlaps(nodeIds))
+                    boundary.SetReached(ended, ended.Region.NodeIds.SetEquals(nodeIds));
+            }
             foreach (var previous in _boundaries.ToArray())
             {
                 if ((previous.Type == typeof(TemperatureBC)) != (boundary.Type == typeof(TemperatureBC)) ||
-                    !previous.Region.NodeIds.All(nodeIds.Contains)) continue;
+                    !previous.Region.NodeIds.Overlaps(nodeIds)) continue;
+                //
+                bool isCovered = previous.Region.NodeIds.All(nodeIds.Contains);
+                boundary.SetReached(previous, isCovered && previous.Region.NodeIds.Count == nodeIds.Count);
+                if (!isCovered) continue;
                 //
                 if (previous.RemoveValues(boundary))
                 {
@@ -403,6 +759,20 @@ namespace FileInOut.Input
                 }
             }
             HashSet<string> names = new HashSet<string>(_boundaries.Select(item => item.Name), StringComparer.OrdinalIgnoreCase);
+            if (_keptValues.Any(keptValues => keptValues.Keyword == "*BOUNDARY"))
+            {
+                bool isTemperature = boundary.Type == typeof(TemperatureBC);
+                foreach (var entry in GetBoundaryValues(boundary))
+                {
+                    foreach (int nodeId in nodeIds)
+                    {
+                        double[] reached = RemoveKeptValue("*BOUNDARY", (nodeId, entry.Key), true);
+                        if (reached != null && reached[0] != 0)
+                            boundary.Reached[isTemperature ? 0 : int.Parse(entry.Key) - 1] = nodeIds.Count == 1 ? reached[0] :
+                                                                                                               double.NaN;
+                    }
+                }
+            }
             boundary.Name = name ?? names.GetNextNumberedKey(boundary.GetBaseName());
             boundary.IsNew = true;
             _boundaries.Add(boundary);
@@ -418,7 +788,8 @@ namespace FileInOut.Input
                 foreach (var item in _boundaries.ToArray())
                 {
                     if (!item.IsNew || item.PhaseDeg != 0 || item.Type != typeof(DisplacementRotation) ||
-                        double.IsNaN(item.Values[i]) || item.Region.Key != boundary.Region.Key || item.AmplitudeName != boundary.AmplitudeName) continue;
+                        double.IsNaN(item.Values[i]) || item.Region.Key != boundary.Region.Key ||
+                        item.AmplitudeName != boundary.AmplitudeName) continue;
                     //
                     real[i] = item.Values[i];
                     item.Values[i] = double.NaN;
@@ -462,7 +833,7 @@ namespace FileInOut.Input
                 if (region != null && region.IsRotation) dof = dof <= 3 ? dof + 3 : 0;
                 Type type = dof > 3 ? typeof(MomentLoad) : typeof(CLoad);
                 //
-                if (region == null || dof < 1 || dof > 6 || (_twoD && dof >= 3 && dof <= 5) || !IsLoadSupported(type))
+                if (region == null || dof < 1 || dof > 6 || (_twoD && dof >= 3 && dof <= 5))
                 {
                     keptLines.Add(line);
                     continue;
@@ -496,7 +867,7 @@ namespace FileInOut.Input
                 string[] fields = InpKeywordLine.SplitDataLine(line);
                 int dof = int.Parse(fields[1]);
                 InpNodeRegion region = GetNodeRegion(fields[0], false);
-                if (region == null || (dof != 0 && dof != 11) || !IsLoadSupported(typeof(CFlux)))
+                if (region == null || (dof != 0 && dof != 11))
                 {
                     keptLines.Add(line);
                     continue;
@@ -513,19 +884,108 @@ namespace FileInOut.Input
         private void AddNodeLoads(InpKeywordLine keywordLine, List<InpLoadData> loads, List<string> keptLines)
         {
             loads = JoinNodes(loads, load => load.NodeRegion, load => load.Signature);
-            if (loads.Count > MaxItemsFromOneKeyword)
-            {
-                foreach (var load in loads) keptLines.AddRange(load.Lines);
-                return;
-            }
+            foreach (var load in loads) load.Ids = load.NodeRegion.NodeIds.ToArray();
+            if (!KeepLoadValues(keywordLine, loads, keptLines)) return;
             foreach (var load in loads)
             {
                 SetNodeRegionName(load.NodeRegion);
                 load.RegionName = load.NodeRegion.Name;
                 load.RegionType = load.NodeRegion.Type;
-                load.Ids = load.NodeRegion.NodeIds.ToArray();
                 AddLoad(load, keywordLine);
             }
+        }
+        // Returns false if the keyword stays as it is
+        private bool KeepLoadValues(InpKeywordLine keywordLine, List<InpLoadData> loads, List<string> keptLines)
+        {
+            if (_loads.Count(load => load.IsNew && load.Keyword == keywordLine.Keyword) + loads.Count <= MaxItemsFromOneKeyword)
+                return true;
+            if (keywordLine.GetInt("LOAD CASE") == 2)
+            {
+                foreach (var load in loads) keptLines.AddRange(load.Lines.Distinct());
+                return false;
+            }
+            List<InpLoadData> kept = loads.FindAll(
+                load => load.NodeRegion != null ? load.NodeRegion.Type == RegionTypeEnum.NodeSetName :
+                        load.Type != typeof(GravityLoad) && load.Type != typeof(CentrifLoad) &&
+                        (load.FaceKind != "Edge" || _twoD || load.Type == typeof(ShellEdgeLoad)));
+            if (kept.Count == 0) return true;
+            loads.RemoveAll(new HashSet<InpLoadData>(kept).Contains);
+            //
+            string options = keywordLine.Has("CAVITY") ? ", Cavity=" + keywordLine.Get("CAVITY") : "";
+            InpKeptValues keptValues = GetKeptValues(keywordLine, options, kept[0].AddFlux);
+            bool isAdded = !IsAlwaysReplaced(kept[0]);
+            foreach (var group in kept.GroupBy(load => load.Type.Name + "|" + load.FaceKind + "|" +
+                                                       (load.IsGiven == null ? "" : string.Join("|", load.IsGiven))))
+            {
+                // The values of the step before are replaced at once
+                InpLoadData all = group.First().GetClone();
+                all.Ids = group.SelectMany(load => load.Ids).Distinct().ToArray();
+                Dictionary<ValueTuple<int, string>, double[]> reachedValues =
+                    new Dictionary<ValueTuple<int, string>, double[]>();
+                if (!all.AddFlux)
+                {
+                    foreach (int id in all.Ids)
+                    {
+                        foreach (var entry in GetLoadValues(all, id))
+                        {
+                            double[] reached = RemoveKeptValue(all.Keyword, entry.Key, !isAdded);
+                            if (reached != null) reachedValues.Add(entry.Key, reached);
+                        }
+                    }
+                }
+                ReplacePreviousLoads(all);
+                bool isReachedUnknown = all.Reached.Any(value => value != 0);
+                foreach (var load in group)
+                {
+                    foreach (int id in load.Ids)
+                    {
+                        foreach (var entry in GetLoadValues(load, id))
+                        {
+                            double[] reached;
+                            keptValues.Add(entry.Key, entry.Value, isAdded);
+                            if (isReachedUnknown)
+                                keptValues.ReachedValues[entry.Key] = entry.Value.Select(value => double.NaN).ToArray();
+                            else if (reachedValues.TryGetValue(entry.Key, out reached))
+                                keptValues.ReachedValues[entry.Key] = reached;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        private static bool IsAlwaysReplaced(InpLoadData load)
+        {
+            return load.Type == typeof(FilmHeatTransfer) || load.Type == typeof(RadiationHeatTransfer);
+        }
+        // The values of one node, element or face by the degree of freedom or load label of the solver
+        private Dictionary<ValueTuple<int, string>, double[]> GetLoadValues(InpLoadData load, int id)
+        {
+            Dictionary<ValueTuple<int, string>, double[]> values = new Dictionary<ValueTuple<int, string>, double[]>();
+            if (load.IsGiven != null)
+            {
+                for (int i = 0; i < load.IsGiven.Length; i++)
+                {
+                    if (!load.IsGiven[i]) continue;
+                    string label = load.Type == typeof(BodyForce) ? "B" + "XYZ"[i] :
+                                   (load.Type == typeof(MomentLoad) ? i + 4 : i + 1).ToString();
+                    values.Add((id, label), new double[] { load.Values[i] });
+                }
+            }
+            else if (load.Type == typeof(CFlux)) values.Add((id, "11"), load.Values);
+            else if (load.Type == typeof(BodyFlux)) values.Add((id, "BF"), load.Values);
+            else if (load.IsFaceLoad) values.Add((id / 10, GetFaceLabel(load, id % 10)), load.Values);
+            return values;
+        }
+        private string GetFaceLabel(InpLoadData load, int number)
+        {
+            if (load.Type == typeof(ShellEdgeLoad)) return "EDNOR" + (number - 2);
+            //
+            string label = load.Type == typeof(DLoad) ? "P" : load.Type == typeof(DFlux) ? "S" :
+                           load.Type == typeof(FilmHeatTransfer) ? "F" : "R";
+            if (_twoD) label += number - 2;
+            else if (load.FaceKind != "Shell") label += number;
+            else if (load.Type != typeof(DLoad)) label += number == 1 ? "NEG" : "POS";
+            return load.IsCavity ? label + "CR" : label;
         }
         private void ReadDLoad(InpKeywordLine keywordLine, string[] lines, List<string> keptLines)
         {
@@ -547,7 +1007,7 @@ namespace FileInOut.Input
                 {
                     int component = label[1] - 'X';
                     load = GetElementLoad(fields[0], "*DLOAD", typeof(BodyForce), 3);
-                    if (load != null && (!_twoD || component < 2) && IsLoadSupported(load.Type))
+                    if (load != null && (!_twoD || component < 2))
                     {
                         double value = GetValue(fields, 2);
                         InpLoadData existing;
@@ -599,7 +1059,7 @@ namespace FileInOut.Input
                 load.RegionName = massSectionName;
                 load.Ids = new int[0];
             }
-            if (load == null || load.IsSingleElement || !IsLoadSupported(type)) return null;
+            if (load == null || load.IsSingleElement) return null;
             //
             double[] values = new double[7];
             for (int i = 0; i < values.Length; i++) values[i] = GetValue(fields, i + 2);
@@ -644,7 +1104,7 @@ namespace FileInOut.Input
                 if (label == "BF" && type == typeof(DFlux))
                 {
                     InpLoadData load = GetElementLoad(fields[0], keyword, typeof(BodyFlux), 1);
-                    if (load != null && IsLoadSupported(load.Type))
+                    if (load != null)
                     {
                         load.Values[0] = GetValue(fields, 2);
                         load.Lines.Add(line);
@@ -669,16 +1129,15 @@ namespace FileInOut.Input
         }
         private void AddElementLoads(InpKeywordLine keywordLine, List<InpLoadData> loads, List<string> keptLines)
         {
-            if (loads.Count > MaxItemsFromOneKeyword)
+            foreach (var load in loads)
             {
-                foreach (var load in loads) keptLines.AddRange(load.Lines.Distinct());
-                return;
+                if (load.IsFaceLoad) load.Ids = load.Faces.ToArray();
             }
+            if (!KeepLoadValues(keywordLine, loads, keptLines)) return;
             foreach (var load in loads)
             {
                 if (load.IsFaceLoad)
                 {
-                    load.Ids = load.Faces.ToArray();
                     load.RegionName = GetSurfaceName(load.Ids);
                     load.RegionType = RegionTypeEnum.SurfaceName;
                 }
@@ -686,10 +1145,7 @@ namespace FileInOut.Input
             }
             foreach (var load in loads) AddLoad(load, keywordLine);
         }
-        private bool IsLoadSupported(Type type)
-        {
-            return _step == null || _step.IsLoadTypeSupported(type);
-        }
+
         private InpLoadData GetElementLoad(string regionName, string keyword, Type type, int numOfValues)
         {
             int elementId;
@@ -722,8 +1178,7 @@ namespace FileInOut.Input
         private bool AddFaceLoads(List<InpLoadData> loads, Dictionary<string, InpLoadData> keyLoad, string regionName,
                                   string label, double[] values, string keyword, Type type, string line, bool isCavity = false)
         {
-            if (!IsLoadSupported(type)) return false;
-            //
+
             List<int> faces = new List<int>();
             FeSurface surface;
             InpLoadData region = GetElementLoad(regionName, keyword, type, 1);
@@ -815,6 +1270,7 @@ namespace FileInOut.Input
         }
         private void AddLoad(InpLoadData load, InpKeywordLine keywordLine)
         {
+            if (_step != null && !_step.IsLoadTypeSupported(load.Type)) _oneStepLines.AddRange(load.Lines.Except(_oneStepLines));
             load.AmplitudeName = keywordLine.Get("AMPLITUDE");
             load.SecondAmplitudeName = keywordLine.Get("FILM AMPLITUDE") ?? keywordLine.Get("RADIATION AMPLITUDE");
             load.CavityName = keywordLine.Get("CAVITY");
@@ -876,7 +1332,30 @@ namespace FileInOut.Input
             // The first value in a step replaces the one of the step before, the next ones add to it; films and radiations
             // always replace
             if (load.AddFlux) return null;
-            bool alwaysReplaces = load.Type == typeof(FilmHeatTransfer) || load.Type == typeof(RadiationHeatTransfer);
+            bool alwaysReplaces = IsAlwaysReplaced(load);
+            if (_keptValues.Any(keptValues => keptValues.Keyword == load.Keyword))
+            {
+                foreach (int id in load.Ids)
+                {
+                    foreach (var entry in GetLoadValues(load, id))
+                    {
+                        double[] reached = RemoveKeptValue(load.Keyword, entry.Key, alwaysReplaces);
+                        if (reached != null && reached.Any(value => value != 0))
+                            load.Reached = load.Reached.Select(value => double.NaN).ToArray();
+                    }
+                }
+            }
+            // A load that is ended and given again starts from the value it had
+            foreach (var ended in _endedLoads)
+            {
+                if (ended.GetFamily() != load.GetFamily() || !ended.Reached.Any(value => value != 0)) continue;
+                if (load.Type == typeof(GravityLoad) || load.Type == typeof(CentrifLoad))
+                {
+                    if (ended.IsSameBodyLoad(load)) load.AddReached(ended, true);
+                }
+                else if (ended.Ids.Intersect(load.Ids).Any())
+                    load.AddReached(ended, ended.Ids.Length == load.Ids.Length && !ended.Ids.Except(load.Ids).Any());
+            }
             string name = null;
             HashSet<int> ids = null;
             for (int i = 0; i < _loads.Count; i++)
@@ -885,7 +1364,11 @@ namespace FileInOut.Input
                 if ((previous.IsNew && !alwaysReplaces) || previous.GetFamily() != load.GetFamily()) continue;
                 //
                 bool isRemoved;
-                if (load.Type == typeof(GravityLoad) || load.Type == typeof(CentrifLoad)) isRemoved = previous.IsSameBodyLoad(load);
+                if (load.Type == typeof(GravityLoad) || load.Type == typeof(CentrifLoad))
+                {
+                    isRemoved = previous.IsSameBodyLoad(load);
+                    if (isRemoved) load.AddReached(previous, true);
+                }
                 else
                 {
                     if (previous.IsGiven != null &&
@@ -893,6 +1376,7 @@ namespace FileInOut.Input
                     if (ids == null) ids = new HashSet<int>(load.Ids.Select(id => GetLoadId(id, load)));
                     int[] remaining = previous.Ids.Where(id => !ids.Contains(GetLoadId(id, previous))).ToArray();
                     if (remaining.Length == previous.Ids.Length) continue;
+                    load.AddReached(previous, remaining.Length == 0 && previous.Ids.Length == load.Ids.Length);
                     //
                     InpLoadData replaced = previous.GetWithout(load.IsGiven);
                     if (remaining.Length > 0)
@@ -953,12 +1437,7 @@ namespace FileInOut.Input
             // *Temperature, Amplitude=Amp-1
             // Set_1, 100
             // *Temperature, File=Results.frd, Step=1
-            DefinedTemperature definedTemperature = new DefinedTemperature("DF", "Region", RegionTypeEnum.NodeSetName, 0);
-            if (_step != null && !_step.IsDefinedFieldSupported(definedTemperature))
-            {
-                keptLines.AddRange(lines);
-                return;
-            }
+
             List<InpTemperatureData> temperatures = new List<InpTemperatureData>();
             if (keywordLine.Has("FILE"))
             {
@@ -983,22 +1462,48 @@ namespace FileInOut.Input
                 }
             }
             temperatures = JoinNodes(temperatures, temperature => temperature.Region, temperature => temperature.Signature);
-            if (temperatures.Count > MaxItemsFromOneKeyword)
+            if (!keywordLine.Has("FILE") &&
+                temperatures.Count + _temperatures.Count(temperature => temperature.IsNew) > MaxItemsFromOneKeyword)
             {
-                foreach (var temperature in temperatures) keptLines.AddRange(temperature.Lines);
+                InpKeptValues keptValues = GetKeptValues(keywordLine, "", false);
+                foreach (var temperature in temperatures)
+                {
+                    foreach (int nodeId in temperature.Region.NodeIds)
+                    {
+                        RemoveKeptValue("*TEMPERATURE", (nodeId, ""), true);
+                        keptValues.Add((nodeId, ""), new double[] { temperature.Temperature }, false);
+                    }
+                }
                 return;
             }
+            bool isSupported = _step == null || AreTemperaturesSupported();
             foreach (var temperature in temperatures)
             {
+                if (!isSupported)
+                {
+                    if (temperature.Region != null) _oneStepLines.AddRange(temperature.Lines);
+                    else
+                    {
+                        InpKeptBlock block = new InpKeptBlock("*TEMPERATURE", keywordLine.GetLineWithout("OP"));
+                        block.IsInOneStep = true;
+                        _keptBlocks.Add(block);
+                    }
+                }
                 if (temperature.Region != null)
                 {
                     SetNodeRegionName(temperature.Region);
                     HashSet<int> nodeIds = new HashSet<int>(temperature.Region.NodeIds);
                     _temperatures.RemoveAll(item => item.Region != null && item.Region.NodeIds.All(nodeIds.Contains));
+                    foreach (int nodeId in nodeIds) RemoveKeptValue("*TEMPERATURE", (nodeId, ""), true);
                 }
+                temperature.IsNew = true;
                 temperature.Name = _temperatures.Select(item => item.Name).ToArray().GetNextNumberedKey("Temperature");
                 _temperatures.Add(temperature);
             }
+        }
+        private bool AreTemperaturesSupported()
+        {
+            return _step.IsDefinedFieldSupported(new DefinedTemperature("DF", "Region", RegionTypeEnum.NodeSetName, 0));
         }
         public string GetFullFileName(string fileName)
         {
@@ -1030,7 +1535,8 @@ namespace FileInOut.Input
             {
                 // The later values replace the earlier ones, so they stay behind them
                 _keptInitialConditions.Add(type);
-                InpFileReader.AddWarning("The initial conditions were kept as a user keyword: " + dataSet[0]);
+                InpFileReader.AddWarning("The initial conditions were kept as a user keyword, not as items of the model: " +
+                                         dataSet[0]);
                 return false;
             }
             //
@@ -1140,20 +1646,31 @@ namespace FileInOut.Input
         {
             // The nodes given by their ids that share their values form one node set
             T first;
+            // The last line of a node applies, so a node is not moved before an other item with the same node
             List<T> joinedItems = new List<T>();
-            Dictionary<string, T> signatureItem = new Dictionary<string, T>();
+            Dictionary<string, int> signatureIndex = new Dictionary<string, int>();
+            Dictionary<int, int> nodeLastIndex = new Dictionary<int, int>();
             foreach (T item in items)
             {
                 InpNodeRegion region = getRegion(item);
                 if (region != null && region.Name == null)
                 {
                     string signature = getSignature(item);
-                    if (signatureItem.TryGetValue(signature, out first) && getRegion(first).AddNodes(region.NodeIds))
+                    int index;
+                    if (signatureIndex.TryGetValue(signature, out index) &&
+                        !region.NodeIds.Any(nodeId => nodeLastIndex.TryGetValue(nodeId, out int lastIndex) && lastIndex >= index))
                     {
+                        first = joinedItems[index];
+                        getRegion(first).AddNodes(region.NodeIds);
+                        foreach (int nodeId in region.NodeIds) nodeLastIndex[nodeId] = index;
                         first.Lines.AddRange(item.Lines);
                         continue;
                     }
-                    signatureItem[signature] = item;
+                    signatureIndex[signature] = joinedItems.Count;
+                }
+                if (region != null)
+                {
+                    foreach (int nodeId in region.NodeIds) nodeLastIndex[nodeId] = joinedItems.Count;
                 }
                 joinedItems.Add(item);
             }

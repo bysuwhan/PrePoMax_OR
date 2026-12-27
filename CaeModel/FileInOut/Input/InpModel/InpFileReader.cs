@@ -185,7 +185,7 @@ namespace FileInOut.Input
             { "*DENSITY", new string[] { } },
             { "*SLIP WEAR", new string[] { } },
             { "*ELASTIC", new string[] { "TYPE" } },
-            { "*PLASTIC", new string[] { } },
+            { "*PLASTIC", new string[] { "HARDENING" } },
             { "*EXPANSION", new string[] { "ZERO" } },
             { "*CONDUCTIVITY", new string[] { } },
             { "*SPECIFIC HEAT", new string[] { } },
@@ -211,7 +211,8 @@ namespace FileInOut.Input
         // Methods                                                                                                                  
         static public void Read(string fileName, ElementsToImport elementsToImport, FeModel model,
                                 Action<string> WriteDataToOutput,
-                                out CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> indexedUserKeywords)
+                                out CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> indexedUserKeywords,
+                                bool onlyMaterials = false)
         {
             WriteDataToOutputStatic = WriteDataToOutput;
             _errors = new List<string>();
@@ -280,7 +281,8 @@ namespace FileInOut.Input
                 {
                     string normalizedKeyword = InpKeywordLine.Normalize(keywordDataSet[0].Split(',')[0]);
                     if (normalizedKeyword == "*STEP") isInStep = true;
-                    if (!isInStep) CheckReadOptions(keywordDataSet[0]);
+                    bool isRead = !onlyMaterials || IsMaterialKeyword(normalizedKeyword);
+                    if (!isInStep && isRead) CheckReadOptions(keywordDataSet[0]);
                     if (normalizedKeyword == "*ENDSTEP") isInStep = false;
                 }
                 //
@@ -289,6 +291,7 @@ namespace FileInOut.Input
                     dataSet = dataSets[i];
                     keyword = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
                     //
+                    if (onlyMaterials && keyword != "*MATERIAL") continue;
                     WriteDataToOutputStatic?.Invoke("Reading keyword line: " + dataSet[0]);
                     //
                     if (keyword == "*PART")
@@ -375,6 +378,13 @@ namespace FileInOut.Input
                     else if (!_meshKeywords.Contains(keyword))
                         AddWarning("The keyword was not imported at this place of the file: " + dataSet[0]);
                 }
+                InpModelUserKeywords modelUserKeywords = new InpModelUserKeywords(model);
+                if (onlyMaterials)
+                {
+                    AddMaterials(model, materials);
+                    indexedUserKeywords = GetIndexedUserKeywords(model, modelUserKeywords, userKeywords);
+                    return;
+                }
                 stepReader.Finish();
                 sectionReader.Finish();
                 referencePointReader.RemoveNodes(userKeywords);
@@ -390,10 +400,22 @@ namespace FileInOut.Input
                 mesh.DetectFaceTypes();
                 mesh.DetectEdgeTypes();
                 //
+                foreach (var entry in stepReader.CoordinateSystems) sectionReader.CoordinateSystems.Add(entry.Key, entry.Value);
+                InpUniqueNames uniqueNames = new InpUniqueNames();
+                bool isAdded = model.Mesh != null && model.Mesh.Nodes.Count > 0 && userKeywords.Count > 0;
+                int[] nodeIds = isAdded ? mesh.Nodes.Keys.ToArray() : null;
+                int[] elementIds = isAdded ? mesh.Elements.Keys.ToArray() : null;
+                if (model.Mesh != null) uniqueNames.RenameMeshItems(model, mesh, referencePoints);
+                uniqueNames.RenameModelItems(model, materials, sections, constraints, surfaceInteractions, contactPairs,
+                                             amplitudes, steps);
+                uniqueNames.RenameOrientationItems(model, sectionReader.CoordinateSystems, sectionReader.MaterialOrientations,
+                                                   initialConditions, steps);
+                //
                 model.ImportMesh(mesh, model.GetReservedPartNames(), false, false);
+                if (isAdded) uniqueNames.RenameInUserKeywords(userKeywords, GetNewIds(nodeIds, mesh.Nodes.Keys),
+                                                              GetNewIds(elementIds, mesh.Elements.Keys));
                 // Add model items
                 foreach (var entry in referencePoints) model.Mesh.ReferencePoints.Add(entry.Key, entry.Value);
-                foreach (var entry in stepReader.CoordinateSystems) sectionReader.CoordinateSystems.Add(entry.Key, entry.Value);
                 foreach (var entry in sectionReader.CoordinateSystems) model.Mesh.CoordinateSystems.Add(entry.Key, entry.Value);
                 foreach (var entry in sectionReader.MaterialOrientations) model.MaterialOrientations.Add(entry.Key, entry.Value);
                 foreach (var entry in materials) model.Materials.Add(entry.Key, entry.Value);
@@ -441,34 +463,54 @@ namespace FileInOut.Input
                     }
                     if (userKeywords.Count > MaxUserKeywords) userKeywords = MergeNeighbours(userKeywords);
                 }
-                // Add indices of user keywords
-                int[] indices;
-                Stack<int> indexStack = new Stack<int>();
-                List<CalculixKeyword> keywords =
-                    Output.CalculixFileWriter.GetModelKeywords(model, ConvertPyramidsToEnum.Wedges, null, true);
-                indexedUserKeywords = new CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword>("User Calculix keywords");
-                //
-                foreach (CalculixUserKeyword userKeyword in userKeywords)
-                {
-                    indexStack.Clear();
-                    indices = GetKeywordIndices(userKeyword, keywords, indexStack);
-                    // A model keyword is placed before the first step, or at the end of a file without steps
-                    if (indices == null && userKeyword.Parent is string)
-                    {
-                        userKeyword.Parent = null;
-                        indices = new int[] { keywords.Count };
-                    }
-                    if (indices != null)
-                    {
-                        Output.CalculixFileWriter.AddUserKeywordByIndices(keywords, indices, userKeyword);
-                        indexedUserKeywords.Add(indices, userKeyword);
-                    }
-                    else AddWarning("The keyword was not imported: " + userKeyword.FirstLine);
-                }
-
-
-
+                indexedUserKeywords = GetIndexedUserKeywords(model, modelUserKeywords, userKeywords);
             }
+        }
+        private static CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> GetIndexedUserKeywords(
+            FeModel model, InpModelUserKeywords modelUserKeywords, List<CalculixUserKeyword> userKeywords)
+        {
+            int[] indices;
+            Stack<int> indexStack = new Stack<int>();
+            List<CalculixKeyword> keywords = InpModelUserKeywords.GetKeywords(model);
+            CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> indexedUserKeywords = modelUserKeywords.AddTo(keywords);
+            //
+            foreach (CalculixUserKeyword userKeyword in userKeywords)
+            {
+                indexStack.Clear();
+                indices = keywords == null ? null : GetKeywordIndices(userKeyword, keywords, indexStack);
+                // A model keyword is placed before the first step, or at the end of a file without steps
+                if (indices == null && keywords != null && userKeyword.Parent is string)
+                {
+                    userKeyword.Parent = null;
+                    indices = new int[] { keywords.Count };
+                }
+                if (indices != null)
+                {
+                    Output.CalculixFileWriter.AddUserKeywordByIndices(keywords, indices, userKeyword);
+                    indexedUserKeywords.Add(indices, userKeyword);
+                }
+                else AddWarning("The keyword was not imported: " + userKeyword.FirstLine);
+            }
+            return indexedUserKeywords;
+        }
+        private static void AddMaterials(FeModel model, IDictionary<string, Material> materials)
+        {
+            foreach (var entry in materials)
+            {
+                string name = entry.Key;
+                if (model.Materials.ContainsKey(name))
+                {
+                    name += "_Imported";
+                    if (model.Materials.ContainsKey(name)) name = model.Materials.GetNextNumberedKey(name);
+                }
+                entry.Value.Name = name;
+                model.Materials.Add(name, entry.Value);
+            }
+        }
+        private static bool IsMaterialKeyword(string normalizedKeyword)
+        {
+            return normalizedKeyword == "*MATERIAL" ||
+                   _materialKeywords.Any(keyword => InpKeywordLine.Normalize(keyword) == normalizedKeyword);
         }
         static public FeMesh ReadMesh(string fileName, ElementsToImport elementsToImport, bool convertToSecondOrder)
         {
@@ -770,6 +812,12 @@ namespace FileInOut.Input
             if (!rows.ReadLine().IsEmpty) throw new InvalidDataException("The INP file changed while reading.");
             return dataSets;
         }
+        private static Dictionary<int, int> GetNewIds(int[] ids, IEnumerable<int> newIds)
+        {
+            // The renumbering keeps the order
+            if (ids.SequenceEqual(newIds)) return null;
+            return ids.Zip(newIds, (id, newId) => (id, newId)).ToDictionary(pair => pair.id, pair => pair.newId);
+        }
         private static bool ReadMeshBlock(string header, InpLineReader rows, bool readModel, Dictionary<int, FeNode> nodes,
                                           Dictionary<int, FeElement> elements, Dictionary<string, FeNodeSet> nodeSets,
                                           List<InpElementSet> elementSets)
@@ -837,7 +885,7 @@ namespace FileInOut.Input
             {
                 stackIndices.Push(i);
                 //
-                if (userKeyword.Parent.ToString() == "Model" && keyword is CalStepHeader)
+                if (userKeyword.Parent is string && keyword is CalStepHeader)
                 {
                     userKeyword.Parent = null;
                     while (stackIndices.Peek() == 0) stackIndices.Pop();
@@ -856,6 +904,14 @@ namespace FileInOut.Input
                     userKeyword.Parent = null;
                     count = keyword.Keywords.Count();
                     stackIndices.Push(count - 1);   // Last one in *End step
+                    return stackIndices.ToArray().Reverse().ToArray();
+                }
+                else if (userKeyword.Parent is InpBeforeBoundaries before && keyword is CalStepHeader header &&
+                         header.GetBase == before.Step)
+                {
+                    userKeyword.Parent = null;
+                    stackIndices.Push(keyword.Keywords.FindIndex(item => item is CalTitle title &&
+                                                                         title.Title == "Boundary conditions"));
                     return stackIndices.ToArray().Reverse().ToArray();
                 }
                 else if (userKeyword.Parent is InpAfterStep afterStep && keyword is CalTitle && keyword.Keywords.Count > 0 &&
@@ -888,8 +944,9 @@ namespace FileInOut.Input
             int count = line.SplitAny(fields, FieldSeparators, StringSplitOptions.RemoveEmptyEntries);
             ReadOnlySpan<Range> values = fields.Slice(0, count);
             int id = int.Parse(line[values[0]]);
-            double x = double.Parse(line[values[1]]);
-            double y = double.Parse(line[values[2]]);
+            // The solver takes a missing coordinate as zero
+            double x = count > 1 ? double.Parse(line[values[1]]) : 0;
+            double y = count > 2 ? double.Parse(line[values[2]]) : 0;
             double z = count == 4 ? double.Parse(line[values[3]]) : 0;
             return new FeNode(id, x, y, z);
         }
@@ -1898,7 +1955,8 @@ namespace FileInOut.Input
                 foreach (var rec in record1)
                 {
                     record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length == 2 && record2[0].Trim().ToUpper() == "ZERO") zeroTemperature = double.Parse(record2[1]);
+                    if (record2.Length == 2 && record2[0].Trim().ToUpper() == "ZERO")
+                        zeroTemperature = InpKeywordLine.ParseDouble(record2[1]);
                 }
                 //
                 for (int i = 1; i < lines.Length; i++)
@@ -2084,8 +2142,8 @@ namespace FileInOut.Input
                     if (record2.Length != 2) continue;
                     else if (record2[0].Trim().ToUpper() == "NAME") amplitudeName = record2[1].Trim();
                     else if (record2[0].Trim().ToUpper() == "TIME") totalTime = record2[1].ToUpper().Contains("TOTAL");
-                    else if (record2[0].Trim().ToUpper() == "SHIFTX") shiftX = double.Parse(record2[1].Trim());
-                    else if (record2[0].Trim().ToUpper() == "SHIFTY") shiftY = double.Parse(record2[1].Trim());
+                    else if (record2[0].Trim().ToUpper() == "SHIFTX") shiftX = InpKeywordLine.ParseDouble(record2[1]);
+                    else if (record2[0].Trim().ToUpper() == "SHIFTY") shiftY = InpKeywordLine.ParseDouble(record2[1]);
                 }
                 // Read amplitude points
                 List<double> values = new List<double>();
