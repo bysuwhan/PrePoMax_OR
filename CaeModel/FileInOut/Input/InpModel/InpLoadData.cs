@@ -122,7 +122,7 @@ namespace FileInOut.Input
         {
             // The solver compares the set name and the direction
             if (_type != load.Type || RegionName != load.RegionName) return false;
-            if (_type == typeof(GravityLoad)) return AreParallel(Values, load.Values, false);
+            if (_type == typeof(GravityLoad)) return AreParallel(Axis, load.Axis, false);
             //
             if (!AreParallel(Axis.Skip(3).ToArray(), load.Axis.Skip(3).ToArray(), false)) return false;
             // A point moved in the direction of the axis gives an other load

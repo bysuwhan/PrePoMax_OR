@@ -1102,6 +1102,7 @@ namespace FileInOut.Input
                 if (_twoD && direction.Z != 0) return null;
                 if (length > 0) direction = direction * (values[0] / length);
                 load.Values = new double[] { direction.X, direction.Y, direction.Z };
+                load.Axis = values.Skip(1).Take(3).ToArray();
             }
             else
             {
@@ -1312,7 +1313,8 @@ namespace FileInOut.Input
             }
             string name = ReplacePreviousLoads(load);
             // A value of zero only ends the load of a step before
-            if ((load.Type == typeof(CLoad) || load.Type == typeof(MomentLoad)) && load.Values.All(value => value == 0)) return;
+            if ((load.Type == typeof(CLoad) || load.Type == typeof(MomentLoad) || load.Type == typeof(GravityLoad)) &&
+                load.Values.All(value => value == 0)) return;
             AddNamedLoad(load, name);
         }
         private void AddNamedLoad(InpLoadData load, string name)
