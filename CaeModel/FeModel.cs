@@ -9726,30 +9726,20 @@ namespace CaeModel
             Dictionary<int, double[]> nodeIdVelocity;
             initialAngularVelocity.GetTranslationalVelocities(nodeIdCoor, out nodeIdVelocity);
             //
+            // A rigid body turns with the rotation node of its reference point, wherever the reference point is
+            double[] angularVelocity = initialAngularVelocity.GetAngularVelocityVector();
+            foreach (var entry in referencePoints)
+            {
+                if (entry.Value.HasRotationNode && nodeIdVelocity.ContainsKey(entry.Value.ReferenceNodeId))
+                    nodeIdVelocity[entry.Value.RotationNodeId.Value] = angularVelocity;
+            }
+            //
             int count = 0;
-            int nodeId;
             InitialTranslationalVelocity[] translationalVelocities = new InitialTranslationalVelocity[nodeIdVelocity.Count];
             foreach (var entry in nodeIdVelocity)
             {
-                nodeId = entry.Key;
-                // Is the node is on the axis
-                if (nodeId < 0)
-                {
-                    // If the node is a translational node of the reference point, get a rotational node instead
-                    foreach (var rpEntry in referencePoints)
-                    {
-                        if (rpEntry.Value.ReferenceNodeId == -nodeId)
-                        {
-                            nodeId = rpEntry.Value.HasRotationNode
-                                   ? rpEntry.Value.RotationNodeId.Value
-                                   : rpEntry.Value.ReferenceNodeId;
-                            break;
-                        }
-                    }
-                }
-                //
                 translationalVelocities[count++] =
-                    new InitialTranslationalVelocity("_iniTransVel_" + nodeId.ToString(), nodeId,
+                    new InitialTranslationalVelocity("_iniTransVel_" + entry.Key.ToString(), entry.Key,
                                                      entry.Value[0], entry.Value[1], entry.Value[2],
                                                      initialAngularVelocity.TwoD, true);
             }

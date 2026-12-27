@@ -51,30 +51,20 @@ namespace FileInOut.Output.Calculix
         }
         public override string GetDataString()
         {
-            int nodeId;
-            int deltaDOF;
             StringBuilder sb = new StringBuilder();
             //
             if (_initialTranslationalVelocities != null)
             {
                 foreach (var velocity in _initialTranslationalVelocities)
                 {
-                    nodeId = velocity.NodeId;
-                    //
-                    if (nodeId < 0) { nodeId = -nodeId; deltaDOF = 3; }
-                    else deltaDOF = 0;
-                    //
-
-                    //deltaDOF = 3;
-
                     if (velocity.V1.Value != 0)
-                        sb.AppendFormat("{0}, {1}, {2}{3}", nodeId, 1 + deltaDOF, velocity.V1.Value.ToCalculiX16String(),
+                        sb.AppendFormat("{0}, {1}, {2}{3}", velocity.NodeId, 1, velocity.V1.Value.ToCalculiX16String(),
                             Environment.NewLine);
                     if (velocity.V2.Value != 0)
-                        sb.AppendFormat("{0}, {1}, {2}{3}", nodeId, 2 + deltaDOF, velocity.V2.Value.ToCalculiX16String(),
+                        sb.AppendFormat("{0}, {1}, {2}{3}", velocity.NodeId, 2, velocity.V2.Value.ToCalculiX16String(),
                             Environment.NewLine);
                     if (velocity.V3.Value != 0)
-                        sb.AppendFormat("{0}, {1}, {2}{3}", nodeId, 3 + deltaDOF, velocity.V3.Value.ToCalculiX16String(),
+                        sb.AppendFormat("{0}, {1}, {2}{3}", velocity.NodeId, 3, velocity.V3.Value.ToCalculiX16String(),
                             Environment.NewLine);
                 }
             }

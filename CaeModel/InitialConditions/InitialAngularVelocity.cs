@@ -206,6 +206,12 @@ namespace CaeModel
             //
             return results;
         }
+        public double[] GetAngularVelocityVector()
+        {
+            Vec3D normal = new Vec3D(_n1.Value, _n2.Value, _n3.Value);
+            normal.Normalize();
+            return (normal * _rotationalSpeed.Value).Coor;
+        }
         public void GetTranslationalVelocities(Dictionary<int, double[]> nodeIdCoor, out Dictionary<int, double[]> nodeIdVelocity)
         {
             double t;
@@ -228,16 +234,10 @@ namespace CaeModel
                 t = Vec3D.DotProduct(pointToNode, normal);
                 axisPoint = point + normal * t;
                 r = node - axisPoint;
-                if (r.Len2 > 1E-3)
-                {
-                    v = Vec3D.CrossProduct(normal, r) * omega;
-                    nodeIdVelocity[entry.Key] = v.Coor;
-                }
-                else
-                {
-                    v = normal * omega;
-                    nodeIdVelocity[-entry.Key] = v.Coor;    // negative node id
-                }
+                // A node on the axis is off it only by the rounding of its coordinates
+                if (r.Len > 1E-12 * Math.Max(node.Len, point.Len)) v = Vec3D.CrossProduct(normal, r) * omega;
+                else v = new Vec3D(0, 0, 0);
+                nodeIdVelocity[entry.Key] = v.Coor;
             }
         }
     }
