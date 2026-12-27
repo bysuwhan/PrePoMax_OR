@@ -29,6 +29,7 @@ namespace UserControls
         public static readonly Color DeleteColor = Color.FromArgb(255, 107, 102);
         private static readonly ConditionalWeakTable<TextStyle, Action> _editorStyles =
             new ConditionalWeakTable<TextStyle, Action>();
+        private static readonly ConditionalWeakTable<Button, Action> _standardButtons = new ConditionalWeakTable<Button, Action>();
         private static bool _switching;
         public static readonly Color ErrorBackground = Color.FromArgb(99, 46, 52);
         public static readonly Color Hover = Color.FromArgb(54, 74, 94);
@@ -218,6 +219,7 @@ namespace UserControls
                 editor.CaretColor = Enabled ? Text : Color.Black;
                 editor.SelectionColor = Enabled ? Color.FromArgb(110, Accent) : Color.FromArgb(60, Color.Blue);
             }
+            if (control is Button standard && ApplyStandardButton(standard)) return;
             if (control is Button button && button.FlatStyle == FlatStyle.Flat)
             {
                 button.FlatAppearance.BorderColor = Enabled ? Surface : Color.Empty;
@@ -265,6 +267,61 @@ namespace UserControls
                 if (child is ScrollBar) Apply(child);
                 else RefreshScrollBars(child);
             }
+        }
+        private static bool ApplyStandardButton(Button button)
+        {
+            if (_standardButtons.TryGetValue(button, out Action restore))
+            {
+                if (!Enabled)
+                {
+                    _standardButtons.Remove(button);
+                    restore();
+                }
+                return true;
+            }
+            if (!Enabled || button.FlatStyle != FlatStyle.Standard ||
+                (!button.UseVisualStyleBackColor && button.BackColor != Surface && button.BackColor != SystemColors.Control))
+                return false;
+            //
+            bool visualStyle = button.UseVisualStyleBackColor;
+            _standardButtons.Add(button, () =>
+            {
+                button.Paint -= PaintButtonFrame;
+                button.FlatStyle = FlatStyle.Standard;
+                button.FlatAppearance.MouseOverBackColor = Color.Empty;
+                button.FlatAppearance.MouseDownBackColor = Color.Empty;
+                button.UseVisualStyleBackColor = visualStyle;
+            });
+            button.FlatStyle = FlatStyle.Flat;
+            button.BackColor = Input;
+            button.ForeColor = Text;
+            button.FlatAppearance.MouseOverBackColor = Hover;
+            button.FlatAppearance.MouseDownBackColor = Selection;
+            button.Paint += PaintButtonFrame;
+            return true;
+        }
+        private static void PaintButtonFrame(object sender, PaintEventArgs e)
+        {
+            Button button = (Button)sender;
+            // Windows paints a rounded focus ring even on flat buttons. Replace it without covering the label.
+            int width = button.Width;
+            int height = button.Height;
+            int radius = Math.Min(button.LogicalToDeviceUnits(6), Math.Min(width, height) / 2);
+            if (radius < 2) return;
+            using (Brush fill = new SolidBrush(button.BackColor))
+            {
+                int inset = Math.Min(button.LogicalToDeviceUnits(3), radius);
+                e.Graphics.FillRectangle(fill, 0, 0, width, inset);
+                e.Graphics.FillRectangle(fill, 0, height - inset, width, inset);
+                e.Graphics.FillRectangle(fill, 0, 0, inset, height);
+                e.Graphics.FillRectangle(fill, width - inset, 0, inset, height);
+                e.Graphics.FillRectangle(fill, 0, 0, radius, radius);
+                e.Graphics.FillRectangle(fill, width - radius, 0, radius, radius);
+                e.Graphics.FillRectangle(fill, 0, height - radius, radius, radius);
+                e.Graphics.FillRectangle(fill, width - radius, height - radius, radius, radius);
+            }
+            using (Pen border = new Pen(button.Focused ? Accent : Border))
+                e.Graphics.DrawRectangle(border, 0, 0, width - 1, height - 1);
         }
         private static void DrawToolbarItem(object sender, DrawItemEventArgs e)
         {
