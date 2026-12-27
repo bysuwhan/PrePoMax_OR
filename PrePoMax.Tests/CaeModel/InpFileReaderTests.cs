@@ -105,7 +105,7 @@ namespace PrePoMax.Tests
             Assert.Equal(250, steps[0].MaxIncrements);
             Assert.Equal(300, steps[1].MaxIncrements);
         }
-        [Fact(Skip = "InpFileReader.GetStep does not trim an option without a value: '*Step, NLGEOM' is read as linear")]
+        [Fact]
         public void Read_StepOptionsWithoutAValueAfterASpace()
         {
             List<Step> steps = ReadModel("Nonlinear.inp").StepCollection.StepsList;
@@ -120,11 +120,10 @@ namespace PrePoMax.Tests
             //
             Assert.Equal(new int[] { 1 }, model.Mesh.Elements.Keys);
             Assert.Empty(model.Materials["Bad"].Properties);
-            Assert.Single(model.StepCollection.StepsList);
-            Assert.Equal(3, InpFileReader.Errors.Count);
-            Assert.Contains("'UNKNOWN'", InpFileReader.Errors[0]);
-            Assert.Contains("elasticity", InpFileReader.Errors[1]);
-            Assert.Contains("distributed load", InpFileReader.Errors[2]);
+            Step step = Assert.Single(model.StepCollection.StepsList);
+            Assert.Equal(5, Assert.IsType<DLoad>(Assert.Single(step.Loads).Value).Magnitude.Value);
+            Assert.Contains("elasticity", Assert.Single(InpFileReader.Errors));
+            Assert.Contains("UNKNOWN", string.Join("|", InpFileReader.Warnings));
         }
         [Fact]
         public void ReadNam_ReturnsSortedNodeSets()
