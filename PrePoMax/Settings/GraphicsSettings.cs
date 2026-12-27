@@ -128,11 +128,15 @@ namespace PrePoMax
         public void CheckValues()
         {
         }
-        public void Reset()
+        internal void ResetBackground(bool darkMode)
         {
             _backgroundType = BackgroundType.Gradient;
-            _topColor = Color.Gainsboro;
-            _bottomColor = Color.WhiteSmoke;
+            _topColor = darkMode ? Color.FromArgb(34, 39, 48) : Color.Gainsboro;
+            _bottomColor = darkMode ? Color.FromArgb(65, 73, 84) : Color.WhiteSmoke;
+        }
+        public void Reset()
+        {
+            ResetBackground(false);
             _ambientComponent = 0.6;
             _diffuseComponent = 0.6;
             _ambientOcclusion = false;

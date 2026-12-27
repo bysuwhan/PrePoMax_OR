@@ -835,28 +835,29 @@ namespace PrePoMax.Forms
                 //
                 pattern = GetLayupRow(i, bars.Length, numOfRows);
                 //
-                using (SolidBrush brush = new SolidBrush(Color.FromArgb(245, 245, 245)))
+                Color fill = UserControls.DarkTheme.Enabled ? UserControls.DarkTheme.Border : Color.FromArgb(245, 245, 245);
+                using (SolidBrush brush = new SolidBrush(fill))
                     graphics.FillRectangle(brush, bars[i]);
                 hatchPhase = DrawLayerHatch(graphics, bars[i], pattern % 3 != 1 ? hatchPhase : double.NaN,
                                             pattern % 3 != 0 ? hatchPhase : double.NaN,
                                             _layupHatchSpacings[(pattern / 3) % _layupHatchSpacings.Length]);
-                using (Pen pen = new Pen(Color.Black)) graphics.DrawRectangle(pen, bars[i]);
+                using (Pen pen = new Pen(UserControls.DarkTheme.Ink)) graphics.DrawRectangle(pen, bars[i]);
             }
             int arrowX = stack.Left - _layupArrowWidth + 4;
             graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (Pen linePen = new Pen(Color.Black, 1.5f))
+            using (Pen linePen = new Pen(UserControls.DarkTheme.Ink, 1.5f))
             {
                 linePen.DashStyle = System.Drawing.Drawing2D.DashStyle.DashDot;
                 graphics.DrawLine(linePen, arrowX - 6, referenceY, stack.Right + 3, referenceY);
             }
             // Axis 3 of the material axes starts on the reference surface and points to the top
             int arrowTipY = referenceY - _layupArrowLength;
-            using (Pen arrowPen = new Pen(Color.Black, 1.5f))
+            using (Pen arrowPen = new Pen(UserControls.DarkTheme.Ink, 1.5f))
             {
                 arrowPen.CustomEndCap = new System.Drawing.Drawing2D.AdjustableArrowCap(4, 5);
                 graphics.DrawLine(arrowPen, arrowX, referenceY, arrowX, arrowTipY);
             }
-            TextRenderer.DrawText(graphics, "3", Font, new Point(arrowX + 4, arrowTipY - 2), Color.Black);
+            TextRenderer.DrawText(graphics, "3", Font, new Point(arrowX + 4, arrowTipY - 2), UserControls.DarkTheme.Ink);
             // The names of the layers, numbered as the solver numbers them, leaving out those that do not fit
             int labelX = stack.Right + _layupMarkerWidth;
             int labelHeight = TextRenderer.MeasureText("Layer", Font).Height;
@@ -867,7 +868,7 @@ namespace PrePoMax.Forms
                 //
                 int labelTop = bars[i].Top + bars[i].Height / 2 - labelHeight / 2;
                 if (labelTop + labelHeight > freeBottom) continue;
-                TextRenderer.DrawText(graphics, "Layer " + (i + 1), Font, new Point(labelX, labelTop), Color.Black);
+                TextRenderer.DrawText(graphics, "Layer " + (i + 1), Font, new Point(labelX, labelTop), UserControls.DarkTheme.Ink);
                 freeBottom = labelTop;
             }
             // The selected layer is marked in the margin, its mirror in a symmetric layup hollow, so the layers stay clean
@@ -994,7 +995,7 @@ namespace PrePoMax.Forms
             System.Drawing.Drawing2D.GraphicsState state = graphics.Save();
             graphics.SetClip(bar);
             graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (Pen pen = new Pen(Color.Black, 1))
+            using (Pen pen = new Pen(UserControls.DarkTheme.Ink, 1))
             {
                 if (rising)
                 {

@@ -274,6 +274,8 @@ namespace vtkn
 
     void ScaleBarWidget::SetTextStyle(const vtkn_text_style& style)
     {
+        ScaleBackgroundActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
+        ScaleBorderActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
         TextStyle = style;
         HasTextStyle = true;
         TextWidget::ApplyTextStyle(ScaleTextMappers[0]->GetTextProperty(), ScaleTextStyle(style));

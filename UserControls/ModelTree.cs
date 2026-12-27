@@ -5212,13 +5212,13 @@ namespace UserControls
                     else
                     {
                         bool hidden = !item.Visible && CanHide(item);
-                        cltv.SetNodeForeColor(node, hidden ? Color.Gray : Color.Black);
+                        cltv.SetNodeForeColor(node, hidden ? DarkTheme.HiddenText : DarkTheme.Ink);
                         SetNodeImage(node, GetItemImageName(node), hidden);
                     }
                 }
                 else
                 {
-                    cltv.SetNodeForeColor(node, Color.Gray);
+                    cltv.SetNodeForeColor(node, DarkTheme.HiddenText);
                     SetNodeImage(node, "Unactive.ico");
                 }
                 //
@@ -5291,7 +5291,7 @@ namespace UserControls
                                                   .FirstOrDefault(cellNode => cellNode.Tag is NamedClass cell &&
                                                                               cell.Visible);
             bool hidden = visibleCellNode == null;
-            cltv.SetNodeForeColor(subPartNode, hidden ? Color.Gray : Color.Black);
+            cltv.SetNodeForeColor(subPartNode, hidden ? DarkTheme.HiddenText : DarkTheme.Ink);
             if (subPartNode.Nodes.Count == 0) return;
             string imageName = hidden ? GetItemImageName(subPartNode.Nodes[0]) : visibleCellNode.ImageKey;
             if (HasSmallFeatures != null &&

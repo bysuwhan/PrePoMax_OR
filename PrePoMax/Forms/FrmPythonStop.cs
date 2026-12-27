@@ -49,6 +49,7 @@ namespace PrePoMax.Forms
         public FrmPythonStop(PythonStopWatchdog watchdog, Rectangle ownerBounds)
         {
             InitializeComponent();
+            UserControls.DarkTheme.Apply(this);
             UserControls.FormDpiScaler.Attach(this);
             //
             _watchdog = watchdog;

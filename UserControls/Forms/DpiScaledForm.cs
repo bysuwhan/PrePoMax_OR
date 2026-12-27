@@ -106,6 +106,11 @@ namespace UserControls
                 return form.ClientSize;
             return new Size(size.Width - (frame.Right - frame.Left), size.Height - (frame.Bottom - frame.Top));
         }
+        protected override void OnLoad(EventArgs e)
+        {
+            DarkTheme.Apply(this);
+            base.OnLoad(e);
+        }
         // The frame of a window created on a monitor of another DPI is taken off the client area, so the client area
         // is set again from the size it had before
         protected override void OnHandleCreated(EventArgs e)

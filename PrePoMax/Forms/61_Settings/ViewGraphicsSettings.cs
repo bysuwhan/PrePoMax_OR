@@ -178,6 +178,11 @@ namespace PrePoMax.Settings
             return _graphicsSettings;
         }
 
+        internal void SetThemeBackground(bool darkMode)
+        {
+            _graphicsSettings.ResetBackground(darkMode);
+            BackgroundType = _graphicsSettings.BackgroundType;
+        }
         public void Reset()
         {
             _graphicsSettings.Reset();

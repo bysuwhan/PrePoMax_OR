@@ -295,7 +295,7 @@ namespace UserControls
         {
             if (_curves.Count >= _maxCurveCount) return false;
             //
-            Color color = _curveColors[_curves.Count % _curveColors.Length];
+            Color color = DarkTheme.DefaultCurveColor(_curveColors[_curves.Count % _curveColors.Length]);
             //
             XYPlotCurveSettings settings = new XYPlotCurveSettings();
             settings.Name = curveName;

@@ -198,10 +198,11 @@ namespace PrePoMax.Forms
         }
         private void dgvCommands_RowPrePaint(object sender, DataGridViewRowPrePaintEventArgs e)
         {
-            Color blue = Color.FromArgb(225, 245, 255);
-            Color green = Color.FromArgb(235, 255, 235);
-            Color yellow = Color.FromArgb(255, 255, 205);
-            Color red = Color.FromArgb(255, 235, 215);
+            bool dark = UserControls.DarkTheme.Enabled;
+            Color blue = dark ? Color.FromArgb(35, 62, 82) : Color.FromArgb(225, 245, 255);
+            Color green = dark ? Color.FromArgb(35, 68, 51) : Color.FromArgb(235, 255, 235);
+            Color yellow = dark ? Color.FromArgb(75, 65, 34) : Color.FromArgb(255, 255, 205);
+            Color red = dark ? UserControls.DarkTheme.ErrorBackground : Color.FromArgb(255, 235, 215);
             //
             if (tsmiColorByType.Checked)
             {

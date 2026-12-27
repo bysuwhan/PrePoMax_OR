@@ -299,7 +299,7 @@ namespace UserControls
 
         private PlotCurve AddCurve(PlotView graph, string name, double[] x, double[] y, Color color, bool isY2Axis)
         {
-            PlotCurve curve = new PlotCurve(name, x, y, color);
+            PlotCurve curve = new PlotCurve(name, x, y, DarkTheme.DefaultCurveColor(color));
             curve.LineWidth = 1.5F;
             curve.SymbolSize = 5;
             curve.IsY2Axis = isY2Axis;

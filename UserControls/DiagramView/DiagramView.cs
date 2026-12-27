@@ -42,6 +42,7 @@ namespace UserControls
         public FrmDiagramView()
         {
             InitializeComponent();
+            UserControls.DarkTheme.Apply(this);
             UserControls.FormDpiScaler.Attach(this);
             plotView.SetFont("Arial", 14);
             plotView.PlotLegend.ShowBorder = true;
@@ -142,7 +143,8 @@ namespace UserControls
                 if (CurveNames != null && CurveNames.Length > i) name = CurveNames[i];
                 else name = i.ToString();
                 //
-                PlotCurve curve = new PlotCurve(name, _xAvg, _yAvg[i], colors[i % colors.Length]);
+                Color color = DarkTheme.DefaultCurveColor(colors[i % colors.Length]);
+                PlotCurve curve = new PlotCurve(name, _xAvg, _yAvg[i], color);
                 curve.SymbolSize = 8;
                 curve.SymbolFilled = false;
                 plotView.AddCurve(curve);

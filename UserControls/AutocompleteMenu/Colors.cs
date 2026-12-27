@@ -27,8 +27,8 @@ namespace AutocompleteMenuNS
 
         public Colors()
         {
-            ForeColor = Color.Black;
-            BackColor = Color.White;
+            ForeColor = UserControls.DarkTheme.Ink;
+            BackColor = UserControls.DarkTheme.Enabled ? UserControls.DarkTheme.Input : Color.White;
             SelectedForeColor = Color.White;
             SelectedBackColor = SystemColors.Highlight;
             SelectedBackColor2 = SystemColors.Highlight;

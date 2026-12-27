@@ -73,7 +73,7 @@ namespace UserControls
         public XYPlotCurveSettings()
         {
             _name = "";
-            _color = Color.Black;
+            _color = DarkTheme.Ink;
             _lineWidth = 2;
             _lineStyle = XYPlotLineStyleEnum.Solid;
             _visible = true;

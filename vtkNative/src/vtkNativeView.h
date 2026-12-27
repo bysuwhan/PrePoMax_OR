@@ -490,6 +490,8 @@ namespace vtkn
             vtkSmartPointer<vtkTextMapper> TextMapper;
         };
         vtkRenderer* GetCaptionRenderer(vtkn_layer layer);
+        bool DarkBackground = false;
+        void SetDarkBackground(bool dark);
         void AddCaptionEntry(CaptionEntry entry);
         void RemoveCaptions(vtkn_layer layer, const std::set<std::string>* names);
         void ApplyCaptionSelectionFormatting(CaptionEntry& entry);

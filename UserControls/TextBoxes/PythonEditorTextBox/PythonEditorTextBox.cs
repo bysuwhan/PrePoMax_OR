@@ -199,7 +199,8 @@ namespace UserControls
         public PythonEditorTextBox()
         {
             _syntaxHighlighter = new PythonTextBoxSyntaxHighlighter();
-            _errorLineStyle = new TextStyle(null, new SolidBrush(Color.FromArgb(255, 235, 235)), FontStyle.Regular);
+            Color error = DarkTheme.Enabled ? DarkTheme.ErrorBackground : Color.FromArgb(255, 235, 235);
+            _errorLineStyle = new TextStyle(null, new SolidBrush(error), FontStyle.Regular);
             _matchingBracketStyle = new MarkerStyle(new SolidBrush(Color.FromArgb(80, Color.SteelBlue)));
             //
             InitializeComponent();

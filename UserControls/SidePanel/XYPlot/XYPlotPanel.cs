@@ -19,8 +19,8 @@ namespace UserControls
     {
         // Variables                                                                                                                
         private const int _maxPlotCount = 4;
-        private static readonly Color _highlightColor = Color.FromArgb(214, 227, 245);
-        private static readonly Color _highlightHeaderColor = Color.LightSteelBlue;
+        private static readonly Color _highlightColor = DarkTheme.Enabled ? DarkTheme.Hover : Color.FromArgb(214, 227, 245);
+        private static readonly Color _highlightHeaderColor = DarkTheme.Enabled ? DarkTheme.Selection : Color.LightSteelBlue;
         private int _columnCount;
         private bool _sharedXValues;
         private bool _splitterDistanceInitialized;

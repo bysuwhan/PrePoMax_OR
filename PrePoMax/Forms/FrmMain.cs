@@ -69,6 +69,7 @@ namespace PrePoMax
         private ModelTree _modelTree;
         private Controller _controller;
         private CommandLineOptions _cmdOptions;
+        private SettingsContainer _startupSettings;
         private bool _hideWindow;
         private bool _openBehindAnotherApplication;
         private bool _maximizeWhenActivated;
@@ -280,8 +281,9 @@ namespace PrePoMax
 
 
         // Constructors                                                                                                             
-        public FrmMain(CommandLineOptions cmdOptions)
+        public FrmMain(CommandLineOptions cmdOptions, SettingsContainer startupSettings)
         {
+            _startupSettings = startupSettings;
             // The splash is shown before the form is built, so that it appears while the application that started
             // PrePoMax is still the one in the foreground
             if (cmdOptions.ShowGui == "Yes")
@@ -458,7 +460,8 @@ namespace PrePoMax
                 // Tree
                 _modelTree = new ModelTree();
                 // Controller
-                _controller = new Controller(this);
+                _controller = new Controller(this, _startupSettings);
+                _startupSettings = null;
                 //
                 _modelTree.Name = "modelTree";
                 splitContainer1.Panel1.Controls.Add(this._modelTree);

@@ -44,7 +44,8 @@ namespace UserControls
         }
         private void tbSearchBox_EnabledChanged(object sender, EventArgs e)
         {
-            if (tbSearchBox.Enabled) tbSearchBox.BackColor = Color.Empty;
+            if (DarkTheme.Enabled) tbSearchBox.BackColor = DarkTheme.Input;
+            else if (tbSearchBox.Enabled) tbSearchBox.BackColor = Color.Empty;
             else tbSearchBox.BackColor = textBoxBackColor;
         }
 

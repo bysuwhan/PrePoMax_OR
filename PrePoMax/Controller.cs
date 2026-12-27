@@ -690,7 +690,7 @@ namespace PrePoMax
         }
 
         // Constructors                                                                                                             
-        public Controller(FrmMain form)
+        public Controller(FrmMain form, SettingsContainer settings)
         {
             // Form
             _form = form;
@@ -740,8 +740,7 @@ namespace PrePoMax
             // Clear
             Clear();
             // Settings - must follow Clear to load the Opened file name
-            _settings = new SettingsContainer();
-            _settings.LoadFromFile();
+            _settings = settings;
             ApplySettings();
             //
             string workDirectory = _settings.GetWorkDirectory();

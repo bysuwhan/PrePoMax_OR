@@ -228,6 +228,12 @@ namespace vtkn
         OnSizeChanged();
     }
 
+    void ColorBarWidget::SetTextStyle(const vtkn_text_style& style)
+    {
+        TextWidget::SetTextStyle(style);
+        BarBorderActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
+    }
+
     void ColorBarWidget::SetRenderer(vtkRenderer* renderer)
     {
         TextWidget::SetRenderer(renderer);

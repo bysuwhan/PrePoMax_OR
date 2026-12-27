@@ -22,7 +22,8 @@ namespace UserControls
     public class OutputTextBox : FastColoredTextBox
     {
         // Variables
-        private readonly TextStyle _linkStyle = new TextStyle(Brushes.Blue, null, FontStyle.Underline);
+        private readonly TextStyle _linkStyle =
+            new TextStyle(DarkTheme.Enabled ? Brushes.LightSkyBlue : Brushes.Blue, null, FontStyle.Underline);
 
 
         // Properties

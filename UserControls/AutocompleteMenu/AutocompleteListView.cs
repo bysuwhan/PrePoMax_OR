@@ -60,7 +60,7 @@ namespace AutocompleteMenuNS
             base.Font = new Font(FontFamily.GenericSansSerif, 9);
             ItemHeight = Font.Height + 2;
             VerticalScroll.SmallChange = ItemHeight;
-            BackColor = Color.White;
+            BackColor = UserControls.DarkTheme.Enabled ? UserControls.DarkTheme.Input : Color.White;
             LeftPadding = LogicalToDeviceUnits(18);
             ToolTipDuration = 3000;
             Colors = new Colors();

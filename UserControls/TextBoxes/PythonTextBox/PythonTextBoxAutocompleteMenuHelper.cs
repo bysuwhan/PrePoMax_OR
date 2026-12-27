@@ -45,6 +45,11 @@ namespace UserControls
             menu.Font = textBox.Font;
             menu.MinimumSize = textBox.LogicalToDeviceUnits(new Size(220, 0));
             menu.MaximumSize = textBox.LogicalToDeviceUnits(new Size(500, 180));
+            if (DarkTheme.Enabled)
+            {
+                menu.Items.BackColor = DarkTheme.Input;
+                menu.Items.ForeColor = DarkTheme.Text;
+            }
             menu.SelectedColor = SelectionBackColor;
             menu.HoveredColor = SelectionBackColor;
             menu.Items.SelectedColor = SelectionBackColor;

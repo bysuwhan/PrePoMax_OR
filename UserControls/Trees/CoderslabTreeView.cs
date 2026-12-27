@@ -407,7 +407,7 @@ namespace UserControls
             //
             _dragOverNode = node;
             _dragOverNodeBackColor = node.BackColor;
-            node.BackColor = Color.LightSteelBlue;
+            node.BackColor = DarkTheme.Enabled ? DarkTheme.Hover : Color.LightSteelBlue;
         }
         private void ClearDragOverNode()
         {
@@ -457,7 +457,7 @@ namespace UserControls
             //
             using (Graphics graphics = CreateGraphics())
             using (Pen pen = new Pen(Color.SteelBlue, 2))
-            using (SolidBrush penBackground = new SolidBrush(Color.White))
+            using (SolidBrush penBackground = new SolidBrush(DarkTheme.Enabled ? BackColor : Color.White))
             {
                 graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 int y = _dropInsertionLineBounds.Top + _dropInsertionLineHalfHeight;
@@ -1626,7 +1626,7 @@ namespace UserControls
 			if (!IsNodeSelected(tn))
 			{
 				tn.BackColor = _selectionBackColor;
-				tn.ForeColor = this.BackColor;
+				tn.ForeColor = DarkTheme.Enabled ? Color.White : this.BackColor;
 				this.Invalidate();
 				this.Refresh();
 				Application.DoEvents();
@@ -2331,12 +2331,12 @@ namespace UserControls
 				if (node.ForeColor == _highlightForeErrorColor)
 				{
 					node.BackColor = _highlightForeErrorColor;
-					node.ForeColor = BackColor;
+                    node.ForeColor = BackColor;
 				}
 				else
 				{
 					node.BackColor = _selectionBackColor;
-					node.ForeColor = BackColor;
+					node.ForeColor = DarkTheme.Enabled ? Color.White : BackColor;
 				}
 			}
 			// Unfocused

@@ -222,6 +222,13 @@ namespace vtkn
         TextWidget::BringToFront();
     }
 
+    void ArrowWidget::SetTextStyle(const vtkn_text_style& style)
+    {
+        TextWidget::SetTextStyle(style);
+        LeaderActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
+        HeadActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
+    }
+
     void ArrowWidget::SetRenderer(vtkRenderer* renderer)
     {
         if (Visibility)

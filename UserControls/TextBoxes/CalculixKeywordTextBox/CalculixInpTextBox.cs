@@ -26,11 +26,14 @@ namespace UserControls
         private int _startDpi;
         private float _startFontSize;
         private readonly Style[] _allStyles;
-        private readonly Style _greenStyle = new TextStyle(Brushes.Green,
-                                                           new SolidBrush(Color.FromArgb(230, 255, 230)),
+        private readonly Style _greenStyle = new TextStyle(DarkTheme.Enabled ? Brushes.LightGreen : Brushes.Green,
+                                                           new SolidBrush(DarkTheme.Enabled ? Color.FromArgb(34, 64, 46) :
+                                                                          Color.FromArgb(230, 255, 230)),
                                                            FontStyle.Regular);
-        private readonly Style _blueStyle = new TextStyle(Brushes.Blue, null, FontStyle.Regular);
-        private readonly Style _grayStyle = new TextStyle(Brushes.Gray, null, FontStyle.Regular);
+        private readonly Style _blueStyle =
+            new TextStyle(DarkTheme.Enabled ? Brushes.LightSkyBlue : Brushes.Blue, null, FontStyle.Regular);
+        private readonly Style _grayStyle =
+            new TextStyle(DarkTheme.Enabled ? Brushes.Silver : Brushes.Gray, null, FontStyle.Regular);
 
 
         // Events                                                                                                                   

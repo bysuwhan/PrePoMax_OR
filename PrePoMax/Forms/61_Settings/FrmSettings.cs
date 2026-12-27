@@ -117,8 +117,16 @@ namespace PrePoMax.Forms
         }
         private void propertyGrid_PropertyValueChanged(object s, PropertyValueChangedEventArgs e)
         {
+            if (propertyGrid.SelectedObject is ViewGeneralSettings &&
+                e.ChangedItem.PropertyDescriptor?.Name == nameof(ViewGeneralSettings.DarkMode)) SetThemeBackground();
             propertyGrid.Refresh();
             _propertyItemChanged = true;
+        }
+        private void SetThemeBackground()
+        {
+            ViewGeneralSettings general = (ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName];
+            ViewGraphicsSettings graphics = (ViewGraphicsSettings)_viewSettings[Globals.GraphicsSettingsName];
+            graphics.SetThemeBackground(general.DarkMode);
         }
         private void cmsPropertyGrid_Opening(object sender, CancelEventArgs e)
         {
@@ -176,7 +184,9 @@ namespace PrePoMax.Forms
         {
             if (propertyGrid.SelectedObject is IReset resetObject)
             {
+                bool resetTheme = resetObject is ViewGeneralSettings general && general.DarkMode;
                 resetObject.Reset();
+                if (resetTheme || resetObject is ViewGraphicsSettings) SetThemeBackground();
                 propertyGrid.Refresh();
                 _propertyItemChanged = true;
             }

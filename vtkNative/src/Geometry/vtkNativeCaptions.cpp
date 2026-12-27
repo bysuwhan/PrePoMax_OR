@@ -55,6 +55,16 @@ namespace vtkn
         return Renderer;
     }
 
+    void View::SetDarkBackground(bool dark)
+    {
+        DarkBackground = dark;
+        for (const CaptionEntry& entry : Captions)
+        {
+            if (entry.Layer != VTKN_LAYER_SELECTION && entry.TextMapper != nullptr)
+                entry.TextMapper->GetTextProperty()->SetColor(dark ? 0.88 : 0, dark ? 0.91 : 0, dark ? 0.95 : 0);
+        }
+    }
+
     // AddActorCaption: a base or overlay caption replaces the one of its name, a selection caption is added to the
     // others and formatted with the highlight color. The offsets of the captions follow the camera at every render
     void View::AddCaptionEntry(CaptionEntry entry)
@@ -88,6 +98,7 @@ namespace vtkn
     {
         vtkNew<vtkTextMapper> textMapper;
         FormatText(textMapper->GetTextProperty(), fontSize, PixelScale);
+        if (DarkBackground) textMapper->GetTextProperty()->SetColor(0.88, 0.91, 0.95);
         textMapper->SetInput(caption.c_str());
         vtkNew<vtkCoordinate> anchor;
         anchor->SetCoordinateSystemToWorld();

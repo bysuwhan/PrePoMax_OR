@@ -76,6 +76,7 @@ namespace UserControls
         {
             _plotView = plotView;
             _labelStyle = new LabelStyle();
+            if (DarkTheme.Enabled) _labelStyle.ForeColor = ScottPlot.Color.FromColor(DarkTheme.Text);
             _curves = new List<PlotCurve>();
             _itemRects = new List<PixelRect>();
             //
@@ -209,8 +210,9 @@ namespace UserControls
             x = (float)Math.Round(x);
             y = (float)Math.Round(y);
             PixelRect rect = new PixelRect(new Pixel(x, y), _size);
-            Drawing.FillRectangle(rp.Canvas, rect, rp.Paint, new FillStyle() { Color = Colors.White });
-            if (ShowBorder) Drawing.DrawRectangle(rp.Canvas, rect, rp.Paint, new LineStyle(1, Colors.Black));
+            ScottPlot.Color fill = DarkTheme.Enabled ? ScottPlot.Color.FromColor(DarkTheme.Surface) : Colors.White;
+            Drawing.FillRectangle(rp.Canvas, rect, rp.Paint, new FillStyle() { Color = fill });
+            if (ShowBorder) Drawing.DrawRectangle(rp.Canvas, rect, rp.Paint, new LineStyle(1, _labelStyle.ForeColor));
             //
             _itemRects.Clear();
             float left = x + Padding;

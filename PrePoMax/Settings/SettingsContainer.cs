@@ -288,6 +288,7 @@ namespace PrePoMax
                     }
                 }
                 FromDictionary(items);
+                if (_general.DarkMode && !node.ContainsKey(Globals.GraphicsSettingsName)) _graphics.ResetBackground(true);
             }
             else
             {

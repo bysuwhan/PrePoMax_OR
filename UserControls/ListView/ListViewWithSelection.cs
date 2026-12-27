@@ -250,8 +250,8 @@ namespace UserControls
                         _prevSelectedItem = item;
                         _prevSelectedItemsColors = new Color[] { item.BackColor, item.ForeColor };
                         //
-                        item.BackColor = SystemColors.Highlight;
-                        item.ForeColor = SystemColors.HighlightText;
+                        item.BackColor = DarkTheme.Enabled ? DarkTheme.Selection : SystemColors.Highlight;
+                        item.ForeColor = DarkTheme.Enabled ? Color.White : SystemColors.HighlightText;
                         //
                         item.Selected = false;  // calls itself
                     }

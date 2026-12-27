@@ -92,6 +92,7 @@ namespace PrePoMax
         [PmxKey(7)] private RunPostProcessingEnum _runHistoryPostprocessing;
         // Property editor
         [PmxKey(8)] private bool _showAllProperties;
+        [PmxKey(20)] private bool _darkMode;
         //
         [PmxKey(9)] private LinkedList<string> _recentFiles;
         [PmxKey(10)] private List<string> _materialLibraryFiles;
@@ -103,6 +104,7 @@ namespace PrePoMax
 
 
         // Properties                                                                                                               
+        public bool DarkMode { get { return _darkMode; } set { _darkMode = value; } }
         public bool OpenLastFile { get { return _openLastFile; } set { _openLastFile = value; } }
         public string LastFileName { get { return _lastFileName; } set { _lastFileName = value; } }
         public bool SaveResultsInPmx { get { return _saveResultsInPmx; } set { _saveResultsInPmx = value; } }
@@ -160,6 +162,7 @@ namespace PrePoMax
         }
         public void Reset()
         {
+            _darkMode = false;
             _openLastFile = false;
             _lastFileName = null;
             _saveResultsInPmx = true;

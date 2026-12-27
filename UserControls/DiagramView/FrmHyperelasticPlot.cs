@@ -169,7 +169,7 @@ namespace UserControls
                             (double.IsNaN(tensionLimit) || stretch <= tensionLimit))
                             stable.Add(new double[] { stretch, stress });
                     }
-                    Color color = _colors[curveId++ % _colors.Length];
+                    Color color = DarkTheme.DefaultCurveColor(_colors[curveId++ % _colors.Length]);
                     AddCurve(GetCurveName(mode, rowId, compressionLimit, tensionLimit), stable, color, false);
                     AddCurve("", compressionUnstable, color, true);
                     AddCurve("", tensionUnstable, color, true);

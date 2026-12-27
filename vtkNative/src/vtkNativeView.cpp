@@ -219,6 +219,16 @@ namespace vtkn
         Renderer->SetBackground(bottom[0], bottom[1], bottom[2]);
         Renderer->SetBackground2(top[0], top[1], top[2]);
         Renderer->SetGradientBackground(gradient);
+        auto brightness = [](const double* rgb) { return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; };
+        double level = gradient ? (brightness(top) + brightness(bottom)) / 2 : brightness(bottom);
+        bool dark = level < 118.0 / 255;
+        if (dark != DarkBackground)
+        {
+            SetDarkBackground(dark);
+            CoorSysSymbols->SetDarkBackground(dark);
+            CoorSysSelectionSymbols->SetDarkBackground(dark);
+            MaterialAxesSelectionSymbols->SetDarkBackground(dark);
+        }
     }
 
     void View::SetAntiAliasing(bool antiAliasing)

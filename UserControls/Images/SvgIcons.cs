@@ -52,7 +52,7 @@ namespace UserControls
                 {
                     using (StreamReader reader = new StreamReader(assembly.GetManifestResourceStream(name)))
                     {
-                        drawing = SvgImage.Parse(reader.ReadToEnd());
+                        drawing = SvgImage.Parse(reader.ReadToEnd(), DarkTheme.Enabled ? resourceName : null);
                     }
                     _drawingsByName.Add(resourceName, drawing);
                 }

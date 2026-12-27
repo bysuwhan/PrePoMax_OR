@@ -176,6 +176,16 @@ namespace PrePoMax.Settings
             set { _generalSettings.RunHistoryPostprocessing = value; }
         }
         //
+        [Category("Appearance")]
+        [OrderedDisplayName(0, 10, "Dark mode")]
+        [Description("Change the 3D background on Apply. Restart PrePoMax for the new window and icon colors.")]
+        [Id(1, 6)]
+        public bool DarkMode
+        {
+            get { return _generalSettings.DarkMode; }
+            set { _generalSettings.DarkMode = value; }
+        }
+        //
         [Category("Property editor")]
         [OrderedDisplayName(0, 10, "Show all properties")]
         [Description("Select yes to always show the amplitude, coordinate system and distribution selection properties.")]
@@ -194,6 +204,7 @@ namespace PrePoMax.Settings
             //
             _dctd = ProviderInstaller.Install(this);
             // Now lets display Yes/No instead of True/False
+            _dctd.RenameBooleanPropertyToYesNo(nameof(DarkMode));
             _dctd.RenameBooleanPropertyToYesNo(nameof(OpenLastFile));
             _dctd.RenameBooleanPropertyToYesNo(nameof(SaveResultsInPmx));
             _dctd.RenameBooleanPropertyToYesNo(nameof(ShowAllProperties));

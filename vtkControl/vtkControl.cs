@@ -61,6 +61,9 @@ namespace vtkControl
         private double _ambientOcclusionRelativeRadius = 0.05;
         private int _ambientOcclusionKernelSize = 64;
         private int _textFontSize = VtkNativeViewFont.DefaultSize;
+        private bool _lightWidgetText;
+        private static readonly double[] _darkWidgetBackground = new double[] { 0.13, 0.15, 0.18 };
+        private static readonly double[] _lightWidgetForeground = new double[] { 0.88, 0.91, 0.95 };
         private double _pixelScale = 1;
         private Form _dpiForm;
         private bool _userPick;     // used to determine if the selection distance should be limited
@@ -1001,7 +1004,6 @@ namespace vtkControl
             _statusBlockWidget = new vtkMaxStatusBlockWidget();
             _statusBlockWidget.SetTextStyle(CreateTextStyle());
             _statusBlockWidget.SetPadding(5);
-            _statusBlockWidget.SetBackgroundColor(1, 1, 1);
             _statusBlockWidget.BackgroundVisibilityOff();
             _statusBlockWidget.VisibilityOff();
             // Probe widget
@@ -2275,7 +2277,6 @@ namespace vtkControl
         {
             if (_colorBarWidget.GetVisibility() == 1)
             {
-                _colorBarWidget.SetBackgroundColor(1, 1, 1);
                 if (drawBackground) _colorBarWidget.BackgroundVisibilityOn();
                 else _colorBarWidget.BackgroundVisibilityOff();
             }
@@ -2311,7 +2312,6 @@ namespace vtkControl
         }
         public void DrawStatusBlockBackground(bool drawBackground)
         {
-            _statusBlockWidget.SetBackgroundColor(1, 1, 1);
             if (drawBackground) _statusBlockWidget.BackgroundVisibilityOn();
             else _statusBlockWidget.BackgroundVisibilityOff();
         }
@@ -2345,8 +2345,21 @@ namespace vtkControl
             _gradientBackground = gradient;
             _backgroundTop = new double[] { topColor.R / 255.0, topColor.G / 255.0, topColor.B / 255.0 };
             _backgroundBottom = new double[] { bottomColor.R / 255.0, bottomColor.G / 255.0, bottomColor.B / 255.0 };
+            // Follow the actual background, including a custom solid color or a restored light gradient.
+            double brightness = GetBrightness(bottomColor);
+            if (gradient) brightness = (brightness + GetBrightness(topColor)) / 2;
+            if (_lightWidgetText != (brightness < 118))
+            {
+                _lightWidgetText = brightness < 118;
+                UpdateWidgetStyles();
+                MirrorScalarBarFrame();
+            }
             RunNative("SetBackground", SyncNativeMirror);
             if (redraw) RenderScene();
+        }
+        private static double GetBrightness(Color color)
+        {
+            return 0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B;
         }
         public void SetLighting(double ambient, double diffuse, bool redraw)
         {
@@ -3870,7 +3883,11 @@ namespace vtkControl
             fontSize = VtkNativeViewFont.ClampSize(fontSize);
             if (fontSize == _textFontSize && currentFamilyName == previousFamilyName) return;
             _textFontSize = fontSize;
-            //
+            UpdateWidgetStyles();
+            RenderScene();
+        }
+        private void UpdateWidgetStyles()
+        {
             _scaleWidget.SetTextStyle(CreateTextStyle());
             _colorBarWidget.SetTextStyle(CreateTextStyle());
             _statusBlockWidget.SetTextStyle(CreateTextStyle());
@@ -3879,12 +3896,17 @@ namespace vtkControl
             foreach (vtkMaxTextWithArrowWidget arrowWidget in _arrowWidgets.Values)
                 arrowWidget.SetTextStyle(CreateTextStyle());
             if (_nativeMirrorScalarBar != null) _nativeMirrorScalarBar.SetTextStyle(CreateTextStyle());
-            //
-            RenderScene();
         }
         private VtkNativeTextStyle CreateTextStyle()
         {
-            return VtkNativeTextStyle.CreateWidgetStyle(_textFontSize);
+            VtkNativeTextStyle style = VtkNativeTextStyle.CreateWidgetStyle(_textFontSize);
+            if (_lightWidgetText)
+            {
+                style.ColorR = _lightWidgetForeground[0];
+                style.ColorG = _lightWidgetForeground[1];
+                style.ColorB = _lightWidgetForeground[2];
+            }
+            return style;
         }
         // Pixels at 96 DPI in display pixels
         private int ScaledPixels(int pixels)
@@ -3964,7 +3986,6 @@ namespace vtkControl
                 arrowWidget.SetBorderColor(0, 0, 0);
                 arrowWidget.SetTextStyle(CreateTextStyle());
                 arrowWidget.SetPadding(ArrowWidgetPadding);
-                arrowWidget.SetBackgroundColor(1, 1, 1);
                 // Set number format before the widget contents are updated
                 arrowWidget.SetNumberFormat(numberFormat);
                 // Add
@@ -4585,8 +4606,9 @@ namespace vtkControl
         private void MirrorScalarBarFrame()
         {
             if (_nativeMirrorScalarBar == null) return;
-            _nativeMirrorScalarBar.SetFrame(_scalarBarBackgroundVisible, new double[] { 1, 1, 1 }, _scalarBarBorderVisible,
-                                            new double[] { 0, 0, 0 });
+            double[] background = _lightWidgetText ? _darkWidgetBackground : new double[] { 1, 1, 1 };
+            double[] border = _lightWidgetText ? _lightWidgetForeground : new double[] { 0, 0, 0 };
+            _nativeMirrorScalarBar.SetFrame(_scalarBarBackgroundVisible, background, _scalarBarBorderVisible, border);
         }
         //
         // A pick of the native view: a left click or a box selection at the given points. The events it raises are

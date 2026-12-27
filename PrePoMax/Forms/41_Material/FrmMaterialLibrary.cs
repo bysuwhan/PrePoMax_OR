@@ -644,7 +644,7 @@ namespace PrePoMax.Forms
         private void ApplyFormattingRecursive(TreeNode node)
         {
             if (node.Tag == null) node.ForeColor = SystemColors.Highlight;
-            else node.ForeColor = Color.Black;
+            else node.ForeColor = UserControls.DarkTheme.Ink;
             //
             foreach (TreeNode childNode in node.Nodes)
             {

@@ -22,6 +22,7 @@ namespace vtkn
         const double NegativeOpacity = 0.5;
         const double DimFactor = 0.35;
         const double DimColor[3] = { 0.35, 0.35, 0.35 };
+        const double LightAxisColors[3][3] = { { 1, 0.39, 0.35 }, { 0.36, 0.93, 0.49 }, { 0.35, 0.67, 1 } };
         const double AxisColors[3][3] = { { 1, 0, 0 }, { 0, 0.9, 0 }, { 0, 0, 1 } };
 
         double Dot(const double a[3], const double b[3])
@@ -201,7 +202,7 @@ namespace vtkn
     // Only the ends that point away from the viewer are dimmed, so that the axis colors stay vivid
     std::array<double, 3> CoorSysGeometry::GetEndColor(int endId) const
     {
-        const double* color = HasOverrideColor ? OverrideColor : AxisColors[endId / 2];
+        const double* color = HasOverrideColor ? OverrideColor : (DarkBackground ? LightAxisColors : AxisColors)[endId / 2];
         double depth = EndDepths[endId];
         double factor = depth < 0 ? -DimFactor * depth : 0;
         return { color[0] + (DimColor[0] - color[0]) * factor, color[1] + (DimColor[1] - color[1]) * factor,
@@ -210,6 +211,7 @@ namespace vtkn
 
     std::array<double, 3> CoorSysGeometry::GetOriginColor() const
     {
+        if (DarkBackground && !HasOverrideColor) return { 0.86, 0.88, 0.91 };
         const double* color = HasOverrideColor ? OverrideColor : DimColor;
         return { color[0], color[1], color[2] };
     }
