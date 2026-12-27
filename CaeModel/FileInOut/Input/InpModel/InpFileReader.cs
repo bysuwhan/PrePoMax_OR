@@ -798,8 +798,13 @@ namespace FileInOut.Input
         {
             if (line.IndexOf('"') < 0) return line;
             string[] parts = line.Split('"');
-            // The names of the model have no spaces
-            for (int i = 1; i < parts.Length; i += 2) parts[i] = parts[i].Trim().Replace(' ', '_');
+            for (int i = 1; i < parts.Length; i += 2)
+            {
+                string option = InpKeywordLine.Normalize(parts[i - 1]);
+                if (line[0] == '*' && (option.EndsWith(",INPUT=") || option.EndsWith(",FILE="))) parts[i] = '"' + parts[i] + '"';
+                // The names of the model have no spaces
+                else parts[i] = parts[i].Trim().Replace(' ', '_');
+            }
             return string.Concat(parts);
         }
         private static List<int> CountBlockRows(FileStream file)
