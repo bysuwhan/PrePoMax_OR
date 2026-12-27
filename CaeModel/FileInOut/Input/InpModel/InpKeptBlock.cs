@@ -22,6 +22,8 @@ namespace FileInOut.Input
         public string Keyword { get { return _keyword; } }
         public string Text { get { return _text; } }
         public bool IsNew { get; set; }
+        // The model has the data in the next steps, but its step type does not take them
+        public bool IsInOneStep { get; set; }
 
 
         // Constructors                                                                                                             

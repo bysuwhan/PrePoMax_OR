@@ -210,6 +210,8 @@ namespace FileInOut.Input
             foreach (var dataSet in stepDataSets)
             {
                 string keyword = InpKeywordLine.Normalize(dataSet[0].Split(',')[0]);
+                if (keyword == "*FREQUENCY" || keyword == "*COMPLEXFREQUENCY" || keyword == "*GREEN")
+                    _conditions.RemoveBoundaryValues();
                 if (InpConditionReader.IsConditionKeyword(keyword)) _conditions.Read(dataSet);
                 else SetOutputFrequency(dataSet[0]);
             }

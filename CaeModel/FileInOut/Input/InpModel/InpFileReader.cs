@@ -801,6 +801,14 @@ namespace FileInOut.Input
                     stackIndices.Push(count - 1);   // Last one in *End step
                     return stackIndices.ToArray().Reverse().ToArray();
                 }
+                else if (userKeyword.Parent is InpBeforeBoundaries before && keyword is CalStepHeader header &&
+                         header.GetBase == before.Step)
+                {
+                    userKeyword.Parent = null;
+                    stackIndices.Push(keyword.Keywords.FindIndex(item => item is CalTitle title &&
+                                                                         title.Title == "Boundary conditions"));
+                    return stackIndices.ToArray().Reverse().ToArray();
+                }
                 else if (userKeyword.Parent is InpAfterStep afterStep && keyword is CalTitle && keyword.Keywords.Count > 0 &&
                          keyword.Keywords[0] is CalStepHeader previousStep && previousStep.GetBase == afterStep.Step)
                 {
