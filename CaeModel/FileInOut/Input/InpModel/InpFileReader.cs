@@ -366,7 +366,18 @@ namespace FileInOut.Input
                 mesh.DetectFaceTypes();
                 mesh.DetectEdgeTypes();
                 //
+                InpModelUserKeywords modelUserKeywords = new InpModelUserKeywords(model);
+                InpUniqueNames uniqueNames = new InpUniqueNames();
+                bool isAdded = model.Mesh != null && model.Mesh.Nodes.Count > 0 && userKeywords.Count > 0;
+                int[] nodeIds = isAdded ? mesh.Nodes.Keys.ToArray() : null;
+                int[] elementIds = isAdded ? mesh.Elements.Keys.ToArray() : null;
+                if (model.Mesh != null) uniqueNames.RenameMeshItems(model, mesh, referencePoints);
+                uniqueNames.RenameModelItems(model, materials, sections, constraints, surfaceInteractions, contactPairs, amplitudes,
+                                             steps);
+                //
                 model.ImportMesh(mesh, model.GetReservedPartNames(), false, false);
+                if (isAdded) uniqueNames.RenameInUserKeywords(userKeywords, GetNewIds(nodeIds, mesh.Nodes.Keys),
+                                                              GetNewIds(elementIds, mesh.Elements.Keys));
                 // Add model items
                 foreach (var entry in referencePoints) model.Mesh.ReferencePoints.Add(entry.Key, entry.Value);
                 foreach (var entry in materials) model.Materials.Add(entry.Key, entry.Value);
@@ -410,7 +421,7 @@ namespace FileInOut.Input
                 Stack<int> indexStack = new Stack<int>();
                 List<CalculixKeyword> keywords =
                     Output.CalculixFileWriter.GetModelKeywords(model, ConvertPyramidsToEnum.Wedges, null, true);
-                indexedUserKeywords = new CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword>("User Calculix keywords");
+                indexedUserKeywords = modelUserKeywords.AddTo(keywords);
                 //
                 foreach (CalculixUserKeyword userKeyword in userKeywords)
                 {
@@ -733,6 +744,12 @@ namespace FileInOut.Input
             }
             if (!rows.ReadLine().IsEmpty) throw new InvalidDataException("The INP file changed while reading.");
             return dataSets;
+        }
+        private static Dictionary<int, int> GetNewIds(int[] ids, IEnumerable<int> newIds)
+        {
+            // The renumbering keeps the order
+            if (ids.SequenceEqual(newIds)) return null;
+            return ids.Zip(newIds, (id, newId) => (id, newId)).ToDictionary(pair => pair.id, pair => pair.newId);
         }
         private static bool ReadMeshBlock(string header, InpLineReader rows, bool readModel, Dictionary<int, FeNode> nodes,
                                           Dictionary<int, FeElement> elements, Dictionary<string, FeNodeSet> nodeSets,
