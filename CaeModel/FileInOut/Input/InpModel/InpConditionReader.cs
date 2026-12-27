@@ -79,6 +79,7 @@ namespace FileInOut.Input
         private readonly List<string> _oneStepLines;
         private readonly List<Step> _bodyFluxEndSteps;
         private Step _step;
+        private bool _isKeptStep;
         private double _totalTime;
         private bool _temperaturesGiven;
         private bool _temperaturesCleared;
@@ -121,6 +122,7 @@ namespace FileInOut.Input
         public void BeginStep(Step step, bool perturbation)
         {
             _step = step;
+            _isKeptStep = step == null;
             _endedBoundaries.Clear();
             _endedLoads.Clear();
             // The solver starts a perturbation step without the concentrated loads and the temperatures of the step before,
@@ -171,7 +173,7 @@ namespace FileInOut.Input
             if (isFirst && isNew) Clear(keyword);
             if (keyword == "*TEMPERATURE") _temperaturesGiven = true;
             // The writer does not know about the boundary conditions of a step kept as a user keyword
-            if (keyword == "*BOUNDARY" && _step == null) _areBoundariesRenewed = true;
+            if (keyword == "*BOUNDARY" && _isKeptStep) _areBoundariesRenewed = true;
             //
             string[] dataLines = lines.Skip(1).ToArray();
             bool fromFile = keyword == "*TEMPERATURE" && keywordLine.Has("FILE");
@@ -193,20 +195,22 @@ namespace FileInOut.Input
                     foreach (string option in keywordLine.GetOptionTextsExcept(_readOptions[keyword]))
                         InpFileReader.AddWarning("The option '" + option + "' was not imported: " + lines[0]);
                     //
-                    string[] unreadableLines = dataLines.Where(line => !IsReadable(keyword, line)).ToArray();
-                    if (unreadableLines.Length > 0)
+                    try
                     {
+                        ReadDataLines(keywordLine, dataLines, keptLines);
+                    }
+                    catch (Exception) when (dataLines.Any(line => IsReadable(keyword, line)))
+                    {
+                        // Nothing was taken over yet, so the other lines are read again
+                        string[] unreadableLines = dataLines.Where(line => !IsReadable(keyword, line)).ToArray();
+                        if (unreadableLines.Length == 0) throw;
+                        keptLines.Clear();
                         keptLines.AddRange(unreadableLines);
                         dataLines = dataLines.Except(unreadableLines).ToArray();
                         InpFileReader.AddWarning("The line '" + unreadableLines[0] + "' could not be read and was kept as a " +
                                                  "user keyword (such lines: " + unreadableLines.Length + "): " + lines[0]);
+                        ReadDataLines(keywordLine, dataLines, keptLines);
                     }
-                    if (keyword == "*BOUNDARY") ReadBoundary(keywordLine, dataLines, keptLines);
-                    else if (keyword == "*CLOAD") ReadCLoad(keywordLine, dataLines, keptLines);
-                    else if (keyword == "*DLOAD") ReadDLoad(keywordLine, dataLines, keptLines);
-                    else if (keyword == "*CFLUX") ReadCFlux(keywordLine, dataLines, keptLines);
-                    else if (keyword == "*TEMPERATURE") ReadTemperature(keywordLine, dataLines, keptLines);
-                    else ReadSurfaceFlux(keywordLine, dataLines, keptLines);
                     //
                     if (_oneStepLines.Count > 0)
                     {
@@ -230,6 +234,16 @@ namespace FileInOut.Input
                 InpFileReader.AddWarning("The data kept as a user keyword might replace the data of a previous step: " + lines[0]);
             keptLines.Insert(0, keywordLine.GetLineWithout("OP"));
             _keptBlocks.Add(new InpKeptBlock(keyword, string.Join(Environment.NewLine, keptLines)));
+        }
+        private void ReadDataLines(InpKeywordLine keywordLine, string[] lines, List<string> keptLines)
+        {
+            string keyword = keywordLine.Keyword;
+            if (keyword == "*BOUNDARY") ReadBoundary(keywordLine, lines, keptLines);
+            else if (keyword == "*CLOAD") ReadCLoad(keywordLine, lines, keptLines);
+            else if (keyword == "*DLOAD") ReadDLoad(keywordLine, lines, keptLines);
+            else if (keyword == "*CFLUX") ReadCFlux(keywordLine, lines, keptLines);
+            else if (keyword == "*TEMPERATURE") ReadTemperature(keywordLine, lines, keptLines);
+            else ReadSurfaceFlux(keywordLine, lines, keptLines);
         }
         private static bool IsReadable(string keyword, string line)
         {
@@ -257,8 +271,8 @@ namespace FileInOut.Input
                 if (boundary.Type == typeof(SubmodelBC) && !boundary.IsNew && !(step is ModalDynamicsStep) &&
                     !step.IsBoundaryConditionSupported(boundaryCondition))
                     InpFileReader.AddWarning("The solver keeps the submodel boundary condition '" + boundary.Name + "' also in " +
-                                             "the step '" + step.Name + "', but the model cannot have it in this type of step. The " +
-                                             "results of the step will differ.");
+                                             "the step '" + step.Name + "', but the model cannot have it in this type of step. " +
+                                             "The results of the step will differ.");
                 step.AddBoundaryCondition(boundaryCondition);
             }
             foreach (var load in _loads)
