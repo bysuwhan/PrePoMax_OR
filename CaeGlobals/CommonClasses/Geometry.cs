@@ -520,7 +520,7 @@ namespace CaeGlobals
             VcrossV(ref Sn, Sv[0], Sv[1]);  // compute normal to S triangle
             Sn2 = VdotV(Sn, Sn);            // compute square of length of normal
             // If cross product is long enough
-            if (Sn2 > 1e-15)
+            if (Sn2 > 1e-15 * VdotV(Sv[0], Sv[0]) * VdotV(Sv[1], Sv[1]))
             {
                 // Get projection lengths of T points
                 double[] Tp = new double[3];
@@ -581,7 +581,7 @@ namespace CaeGlobals
             VcrossV(ref Tn, Tv[0], Tv[1]);  // compute normal to T triangle
             Tn2 = VdotV(Tn, Tn);            // compute square of length of normal
             // If cross product is long enough
-            if (Tn2 > 1e-15)
+            if (Tn2 > 1e-15 * VdotV(Tv[0], Tv[0]) * VdotV(Tv[1], Tv[1]))
             {
                 // Get projection lengths of S points
                 double[] Sp = new double[3];

@@ -1012,8 +1012,8 @@ namespace CaeMesh
         public bool AreNodeCoordinatesEqual(FeMesh mesh, IEnumerable<int> nodeIds)
         {
             BoundingBox boundingBox = _boundingBox != null ? _boundingBox : mesh.BoundingBox;
-            double epsilon = boundingBox != null ? boundingBox.GetDiagonal() / 1E4 : 1E-4;
-            if (epsilon < 1E-4) epsilon = 1E-4;
+            double epsilon = boundingBox != null ? boundingBox.GetDiagonal() / 1E4 : 0;
+            if (epsilon == 0) epsilon = 1E-4;
             //
             FeNode node1;
             FeNode node2;

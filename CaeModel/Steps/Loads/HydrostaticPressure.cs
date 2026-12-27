@@ -208,7 +208,7 @@ namespace CaeModel
                 double d1 = -Vec3D.DotProduct(n, p1);   // d1: distance of the plane through p1 from origin
                 double d2 = -Vec3D.DotProduct(n, p2);   // d2: distance of the plane through p2 from origin
                 //
-                if (Math.Abs(d1 - d2) < 1E-6)
+                if (Math.Abs(d1 - d2) <= 1E-9 * (p2 - p1).Len)
                 {
                     error = "The first and the second point must not be on a plane perpendicular to the pressure direction.";
                     return false;

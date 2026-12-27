@@ -154,7 +154,7 @@ namespace CaeMesh
                 else if (explodedDirection == 5) direction.Y = 0;
                 else if (explodedDirection == 6) direction.X = 0;
                 // Fix the 0 length direction
-                if (direction.Len2 < 1E-6 * globalBox.GetDiagonal()) direction.Coor = new double[] { 1, 1, 1 };
+                if (direction.Len < 1E-5 * globalBox.GetDiagonal()) direction.Coor = new double[] { 1, 1, 1 };
                 // Set the offset direction
                 if (explodedDirection == 1) direction.Y = direction.Z = 0;
                 else if (explodedDirection == 2) direction.X = direction.Z = 0;

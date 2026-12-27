@@ -4642,22 +4642,29 @@ namespace CaeResults
             for (int row = 0; row < rows.Length; row++)
             {
                 if (offsets[row] == offsets[row + 1]) continue;
-                FeNode node = smooth ? _undeformedNodes[labels[row]] : default;
-                for (int i = offsets[row]; i < offsets[row + 1]; i++)
+                if (smooth)
                 {
-                    int next = neighbours[i];
-                    if (smooth)
+                    FeNode node = _undeformedNodes[labels[row]];
+                    double[] distancesSquared = new double[offsets[row + 1] - offsets[row]];
+                    double meanDistanceSquared = 0;
+                    for (int i = 0; i < distancesSquared.Length; i++)
                     {
-                        FeNode other = _undeformedNodes[labels[next]];
+                        FeNode other = _undeformedNodes[labels[neighbours[offsets[row] + i]]];
                         double x = node.X - other.X;
                         double y = node.Y - other.Y;
                         double z = node.Z - other.Z;
-                        float distanceSquared = (float)(x * x + y * y + z * z);
-                        weights[i] = (float)(1.0 / (Math.Pow(distanceSquared, 2.0) + 1e-12f));
-                        sums[row] += weights[i];
+                        distancesSquared[i] = x * x + y * y + z * z;
+                        meanDistanceSquared += distancesSquared[i] / distancesSquared.Length;
                     }
-                    neighbours[i] = rows[next];
+                    // The distances are relative to their mean, so the weights do not depend on the unit of length
+                    for (int i = 0; i < distancesSquared.Length; i++)
+                    {
+                        double relative = meanDistanceSquared > 0 ? distancesSquared[i] / meanDistanceSquared : 1;
+                        weights[offsets[row] + i] = (float)(1.0 / (relative * relative + 1E-12));
+                        sums[row] += weights[offsets[row] + i];
+                    }
                 }
+                for (int i = offsets[row]; i < offsets[row + 1]; i++) neighbours[i] = rows[neighbours[i]];
             }
         }
         public static HashSet<int> ExpandCandidates(Dictionary<int, HashSet<int>> nodeNeighbours, IEnumerable<int> nodeIds,

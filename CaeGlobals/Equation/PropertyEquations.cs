@@ -156,8 +156,11 @@ namespace CaeGlobals
         }
         private static bool AreEqual(double value1, double value2)
         {
-            // A property that calculates its value, as 180 - angle, returns it with a round-off error
-            return value1.Equals(value2) || Math.Abs(value1 - value2) <= 1E-12 * Math.Max(Math.Abs(value2), 1);
+            // A property that calculates its value, as 180 - angle, returns it with a round-off error; a physical constant
+            // can be as small as that error
+            double magnitude = Math.Abs(value2);
+            if (magnitude > 1E-6) magnitude = Math.Max(magnitude, 1);
+            return value1.Equals(value2) || Math.Abs(value1 - value2) <= 1E-12 * magnitude;
         }
         private static double[] GetArray(object value, int[] indices)
         {
