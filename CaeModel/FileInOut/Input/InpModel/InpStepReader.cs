@@ -400,8 +400,8 @@ namespace FileInOut.Input
             step.Nlgeom = stepLine.IsOn("NLGEOM");
             string nlgeom = stepLine.GetUpper("NLGEOM");
             if (step.Nlgeom && nlgeom != null && nlgeom != "YES")
-                InpFileReader.AddWarning("The solver turns the nonlinear geometry off only with 'Nlgeom=No', so it was imported " +
-                                         "as turned on: " + stepLine.Line);
+                InpFileReader.AddWarning("The solver turns the nonlinear geometry off only with 'Nlgeom=No', so it was " +
+                                         "imported as turned on: " + stepLine.Line);
             if (step.Nlgeom) _isNlgeom = true;
             else if (stepLine.Has("NLGEOM"))
             {
