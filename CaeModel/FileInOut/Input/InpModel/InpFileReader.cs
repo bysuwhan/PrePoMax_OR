@@ -166,6 +166,14 @@ namespace FileInOut.Input
                                                                                            "*SURFACEBEHAVIOR"
         };
 
+        private static readonly HashSet<string> _keywordsAfterMaterials = new HashSet<string>
+        {
+            "*BEAMGENERALSECTION", "*BEAMSECTION", "*BOUNDARY", "*CLEARANCE", "*CONSTRAINT", "*DASHPOT", "*DISTRIBUTINGCOUPLING",
+            "*DISTRIBUTION", "*EQUATION", "*FLUIDSECTION", "*FRICTION", "*GAP", "*GAPCONDUCTANCE", "*GAPHEATGENERATION",
+            "*INITIALCONDITIONS", "*MASS", "*MPC", "*NCOPY", "*NETWORKMPC", "*NODALTHICKNESS", "*NORMAL", "*ORIENTATION",
+            "*PHYSICALCONSTANTS", "*PRE-TENSIONSECTION", "*RESTART", "*RIGIDBODY", "*SPRING", "*STEP", "*SUBMODEL",
+            "*SURFACEBEHAVIOR", "*TIMEPOINTS", "*TRANSFORM", "*USERELEMENT", "*USERSECTION", "*VALUESATINFINITY"
+        };
         // The options the reader takes over, by keyword; any other option of these keywords is reported as not imported
         private static readonly Dictionary<string, string[]> _readOptions = new Dictionary<string, string[]>
         {
@@ -277,6 +285,7 @@ namespace FileInOut.Input
                                                              steps, userKeywords, Path.GetDirectoryName(Path.GetFullPath(fileName)));
                 // The step reader checks the options of the keywords in the steps
                 bool isInStep = false;
+                bool isInMaterial = false;
                 bool areMassesRead = false;
                 List<string[]> lateConditions = new List<string[]>();
                 foreach (string[] keywordDataSet in dataSets)
@@ -293,7 +302,14 @@ namespace FileInOut.Input
                     dataSet = dataSets[i];
                     keyword = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
                     //
-                    if (onlyMaterials && keyword != "*MATERIAL") continue;
+                    if (onlyMaterials && keyword != "*MATERIAL")
+                    {
+                        string materialKeyword = InpKeywordLine.Normalize(keyword);
+                        if (_keywordsAfterMaterials.Contains(materialKeyword) || _knownKeywords.Contains(keyword) ||
+                            _readOptions.ContainsKey(keyword)) isInMaterial = isInMaterial && IsMaterialKeyword(materialKeyword);
+                        if (isInMaterial) AddWarning("The keyword of a material was not imported: " + dataSet[0]);
+                        continue;
+                    }
                     WriteDataToOutputStatic?.Invoke("Reading keyword line: " + dataSet[0]);
                     //
                     if (keyword == "*PART")
@@ -340,6 +356,7 @@ namespace FileInOut.Input
                     {
                         Material material = GetMaterial(dataSets, ref i, userKeywords);
                         if (material != null) materials.Add(material.Name, material);
+                        isInMaterial = true;
                     }
                     else if (keyword == "*AMPLITUDE")
                     {
