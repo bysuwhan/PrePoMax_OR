@@ -95,7 +95,8 @@ namespace FileInOut.Input
 
         // Constructors                                                                                                             
         public InpConditionReader(FeMesh mesh, ModelSpaceEnum modelSpace, IDictionary<string, FeReferencePoint> referencePoints,
-                                  IDictionary<string, Constraint> constraints, IDictionary<string, Amplitude> amplitudes, string folder)
+                                  IDictionary<string, Constraint> constraints, IDictionary<string, Amplitude> amplitudes,
+                                  string folder)
         {
             _mesh = mesh;
             _twoD = modelSpace.IsTwoD();
@@ -1323,10 +1324,19 @@ namespace FileInOut.Input
                 AddImaginaryLoad(load);
                 return;
             }
+            bool isReplacing = _keptValues.Any(keptValues => keptValues.Keyword == load.Keyword) ||
+                               _loads.Any(item => !item.IsNew && item.Type == load.Type && item.Ids.Intersect(load.Ids).Any());
             string name = ReplacePreviousLoads(load);
             // A value of zero only ends the load of a step before
             if ((load.Type == typeof(CLoad) || load.Type == typeof(MomentLoad) || load.Type == typeof(GravityLoad)) &&
-                load.Values.All(value => value == 0)) return;
+                load.Values.All(value => value == 0))
+            {
+                if (load.AmplitudeName != null && isReplacing)
+                    InpFileReader.AddWarning("The solver ends the load of a previous step at once for a value of 0 with an " +
+                                             "amplitude. The imported load ends during the step '" + _step?.Name + "': " +
+                                             load.Lines.FirstOrDefault());
+                return;
+            }
             AddNamedLoad(load, name);
         }
         private void AddNamedLoad(InpLoadData load, string name)
