@@ -644,6 +644,7 @@ def build_plane():
 
 # Written by hand the way an Abaqus deck is: mixed case, spaces, sets in capitals, a boundary condition before the
 # steps, and conditions that the second step keeps, changes and adds to without Op=New. The third step starts anew.
+# The second step reads a file whose path has a space.
 # The options Time reset and Follower have no counterpart in the application, so the import must name them.
 FOREIGN_MODEL = """*MATERIAL ,  name = steel
 *Density
@@ -683,6 +684,7 @@ Blk , GRAV , 9810. , 0. , 0. , -1.
 N_BLK_Z1 , 3 , 3 , 0.02
 *Cload , follower
 N_Blk_Z1 , 2 , 1.5
+*Temperature , file = "C:/Old results/first run.frd" , step = 1
 *end step
 *step , NLGEOM
 *Static
@@ -698,7 +700,9 @@ N_Blk_Z1 , 3 , 4.
 def foreign_deck():
     mesh = Mesh()
     mesh.add("Blk", [0, 0, 0], [10, 10, 40], [2, 2, 4])
-    return mesh.text() + FOREIGN_MODEL + FOREIGN_STEPS
+    # The element set gets the name of the part, so the section and the gravity are on a part
+    return (mesh.text() + FOREIGN_MODEL + FOREIGN_STEPS).replace("Elset=Blk", "Elset=Solid_part-1") \
+        .replace("ELSET = BLK", "ELSET = SOLID_PART-1").replace("Blk , GRAV", "solid_part-1 , GRAV")
 
 
 BUILDERS = {"statics": build_statics, "dynamics": build_dynamics, "assembly": build_assembly,
