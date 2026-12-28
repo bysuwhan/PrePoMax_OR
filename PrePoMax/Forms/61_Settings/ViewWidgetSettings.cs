@@ -59,7 +59,8 @@ namespace PrePoMax.Settings
         [CategoryAttribute("Common")]
         [OrderedDisplayName(3, 10, "Text shadow")]
         [DescriptionAttribute("Draw the viewport text with a thin shadow in the contrasting color, so it stays readable " +
-                              "over a model of its own color: widgets, annotations, legends and captions.")]
+                              "over a model of its own color: widgets, annotations, legends and captions. It is on by " +
+                              "default in dark mode, where the text is light.")]
         [Id(4, 1)]
         public bool TextShadow
         {
@@ -183,6 +184,10 @@ namespace PrePoMax.Settings
         public ISettings GetBase()
         {
             return _widgetSettings;
+        }
+        internal void SetThemeTextShadow(bool darkMode)
+        {
+            _widgetSettings.ResetTextShadow(darkMode);
         }
         public void Reset()
         {

@@ -129,7 +129,7 @@ namespace PrePoMax
             _widgetHighlightEnabled = true;
             _textFontFamily = vtkControl.Native.VtkNativeViewFont.PreferredFamilyName;
             _textFontSize = vtkControl.Native.VtkNativeViewFont.DefaultSize;
-            _textShadow = true;
+            ResetTextShadow(false);
             //
             _statusBlockVisibility = true;
             _statusBlockBackgroundType = AnnotationBackgroundType.None;
@@ -139,6 +139,11 @@ namespace PrePoMax
             //
             _colorBarBackgroundType = AnnotationBackgroundType.None;
             _colorBarDrawBorder = true;
+        }
+        // The light text of a dark view is the one that a part of the usual light colors hides
+        internal void ResetTextShadow(bool darkMode)
+        {
+            _textShadow = darkMode;
         }
         public void ResetLegend()
         {

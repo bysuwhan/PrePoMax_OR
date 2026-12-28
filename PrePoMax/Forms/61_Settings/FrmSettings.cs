@@ -119,7 +119,11 @@ namespace PrePoMax.Forms
         private void propertyGrid_PropertyValueChanged(object s, PropertyValueChangedEventArgs e)
         {
             if (propertyGrid.SelectedObject is ViewGeneralSettings &&
-                e.ChangedItem.PropertyDescriptor?.Name == nameof(ViewGeneralSettings.DarkMode)) SetThemeBackground();
+                e.ChangedItem.PropertyDescriptor?.Name == nameof(ViewGeneralSettings.DarkMode))
+            {
+                SetThemeBackground();
+                SetThemeTextShadow();
+            }
             propertyGrid.Refresh();
             _propertyItemChanged = true;
         }
@@ -129,6 +133,12 @@ namespace PrePoMax.Forms
             ViewGraphicsSettings graphics = (ViewGraphicsSettings)_viewSettings[Globals.GraphicsSettingsName];
             graphics.SetThemeBackground(general.DarkMode);
             _draftDarkMode = general.DarkMode;
+        }
+        private void SetThemeTextShadow()
+        {
+            ViewGeneralSettings general = (ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName];
+            ViewWidgetSettings widgets = (ViewWidgetSettings)_viewSettings[Globals.WidgetSettingsName];
+            widgets.SetThemeTextShadow(general.DarkMode);
         }
         private void cmsPropertyGrid_Opening(object sender, CancelEventArgs e)
         {
@@ -189,6 +199,7 @@ namespace PrePoMax.Forms
                 bool resetTheme = resetObject is ViewGeneralSettings general && general.DarkMode;
                 resetObject.Reset();
                 if (resetTheme || resetObject is ViewGraphicsSettings) SetThemeBackground();
+                if (resetTheme || resetObject is ViewWidgetSettings) SetThemeTextShadow();
                 propertyGrid.Refresh();
                 _propertyItemChanged = true;
             }
@@ -287,6 +298,7 @@ namespace PrePoMax.Forms
             if (((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).DarkMode != _draftDarkMode)
             {
                 SetThemeBackground();
+                SetThemeTextShadow();
                 _propertyItemChanged = true;
             }
             Dictionary<string, ISettings> settings = Settings;
