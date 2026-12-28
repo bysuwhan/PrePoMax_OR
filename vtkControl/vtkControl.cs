@@ -62,7 +62,7 @@ namespace vtkControl
         private int _ambientOcclusionKernelSize = 64;
         private int _textFontSize = VtkNativeViewFont.DefaultSize;
         private bool _lightWidgetText;
-        private static readonly double[] _darkWidgetBackground = new double[] { 0.13, 0.15, 0.18 };
+        private static readonly double[] _darkWidgetBackground = new double[] { 0.15, 0.15, 0.15 };
         private static readonly double[] _lightWidgetForeground = new double[] { 0.77, 0.80, 0.84 };
         private double _pixelScale = 1;
         private Form _dpiForm;
