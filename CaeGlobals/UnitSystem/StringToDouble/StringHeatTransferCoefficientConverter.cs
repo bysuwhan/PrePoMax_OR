@@ -149,7 +149,7 @@ namespace CaeGlobals
                 {
                     if (value is double valueDouble)
                     {
-                        string valueString = valueDouble.ToString("G15");
+                        string valueString = valueDouble.ToEngineeringString();
                         string unit = GetUnitAbbreviation(_powerUnit, _areaUnit, _temperatureDeltaUnit, _heatTransferCoefficientUnit);
                         if (unit.Length > 0) valueString += " " + unit;
                         return valueString;

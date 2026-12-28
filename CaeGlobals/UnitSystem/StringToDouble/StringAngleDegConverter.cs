@@ -61,7 +61,7 @@ namespace CaeGlobals
                     if (value is double || value is float || value is int)
                     {
                         double valueDouble = Convert.ToDouble(value);
-                        return valueDouble.ToString("G15") + " " + GetUnitAbbreviation();
+                        return valueDouble.ToEngineeringString() + " " + GetUnitAbbreviation();
                     }
                 }
                 return base.ConvertTo(context, culture, value, destinationType);

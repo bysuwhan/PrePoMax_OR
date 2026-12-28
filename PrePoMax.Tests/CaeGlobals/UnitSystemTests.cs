@@ -9,6 +9,8 @@
 
 using System;
 using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
 using CaeGlobals;
 using Xunit;
 
@@ -60,6 +62,80 @@ namespace PrePoMax.Tests
             UnitSystem unitSystem = new UnitSystem(type);
             double value = 5.670374419E-8 * factor;
             Assert.Equal(value, unitSystem.StefanBoltzmann, 1E-5 * value);
+        }
+        [Theory]
+        [InlineData(0, "0")]
+        [InlineData(7850, "7850")]
+        [InlineData(210000, "210000")]
+        [InlineData(999999.5, "999999.5")]
+        [InlineData(1000000, "1E6")]
+        [InlineData(50000000, "50E6")]
+        [InlineData(-50000000, "-50E6")]
+        [InlineData(1500000, "1.5E6")]
+        [InlineData(1234567, "1234567")]
+        [InlineData(1234567.89, "1234567.89")]
+        [InlineData(210000000000, "210E9")]
+        [InlineData(1.23456E17, "123.456E15")]
+        [InlineData(1E100, "10E99")]
+        [InlineData(0.00001, "1E-05")]
+        [InlineData(double.PositiveInfinity, "Infinity")]
+        public void EngineeringString_ShortensLargeNumbers(double value, string text)
+        {
+            CultureInfo culture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+                Assert.Equal(text, value.ToEngineeringString());
+                Assert.Equal(value, double.Parse(value.ToEngineeringString()));
+            }
+            finally { CultureInfo.CurrentCulture = culture; }
+        }
+        [Fact]
+        public void Converters_ReadTheLargeNumbersTheyWrite()
+        {
+            int count = 0;
+            // These do not write a single double value
+            Type[] otherTypes = new Type[] { typeof(StringDoubleArrayConverter), typeof(StringLengthPixelConverter),
+                                             typeof(StringStringDefaultConverter) };
+            Type[] types = typeof(StringPressureConverter).Assembly.GetTypes();
+            foreach (UnitSystemType unitSystemType in new UnitSystemType[] { UnitSystemType.M_KG_S_C, UnitSystemType.MM_TON_S_C,
+                                                                             UnitSystemType.M_TON_S_C, UnitSystemType.IN_LB_S_F,
+                                                                             UnitSystemType.UNIT_LESS })
+            {
+                new UnitSystem(unitSystemType);
+                foreach (Type type in types)
+                {
+                    if (!type.Name.StartsWith("String") || type.Name.StartsWith("StringInteger") ||
+                        otherTypes.Contains(type) || type.IsAbstract || type.IsGenericType ||
+                        !typeof(TypeConverter).IsAssignableFrom(type) ||
+                        type.GetConstructor(Type.EmptyTypes) == null) continue;
+                    //
+                    TypeConverter converter = (TypeConverter)Activator.CreateInstance(type);
+                    string plain = converter.ConvertTo(2500.0, typeof(string)) as string;
+                    if (plain == null || !plain.StartsWith("2500")) continue;
+                    //
+                    string text = (string)converter.ConvertTo(250000000.0, typeof(string));
+                    Assert.True(text == "250E6" + plain.Substring(4), type.Name + ": " + text);
+                    Assert.True(Math.Abs((double)converter.ConvertFrom(text) - 250000000) < 1E-3, type.Name + ": " + text);
+                    count++;
+                }
+            }
+            Assert.True(count > 200, count.ToString());
+        }
+        [Fact]
+        public void EquationContainer_KeepsEquationsAndShortensValues()
+        {
+            new UnitSystem(UnitSystemType.MM_TON_S_C);
+            EquationContainer container = new EquationContainer(typeof(StringPressureConverter), 50000000);
+            Assert.Equal("50E6 MPa", container.Equation.Equation);
+            Assert.Equal(50000000, container.Value);
+            //
+            container.SetEquation("=50000000*2");
+            Assert.Equal("=50000000*2", container.Equation.Equation);
+            Assert.Equal(100000000, container.Value);
+            //
+            container.SetEquation("=50E6*2");
+            Assert.Equal(100000000, container.Value);
         }
         [Fact]
         public void Converters_FollowTheUnitSystemSetLast()

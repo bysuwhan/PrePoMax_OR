@@ -64,7 +64,7 @@ namespace CaeGlobals
                 {
                     if (value is double valueDouble)
                     {
-                        string valueString = valueDouble.ToString("G15");
+                        string valueString = valueDouble.ToEngineeringString();
                         if ((int)_timeUnit != MyUnit.NoUnit) valueString += " " + Duration.GetAbbreviation(_timeUnit);
                         return valueString;
                     }

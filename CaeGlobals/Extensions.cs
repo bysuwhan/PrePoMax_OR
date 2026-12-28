@@ -8,6 +8,7 @@
 // Contributors:
 
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -470,6 +471,27 @@ namespace CaeGlobals
             // The longest number CalculiX reads
             string result = value.ToString("R");
             return result.Length > 20 ? value.ToString("E12") : result;
+        }
+        public static string ToEngineeringString(this double value)
+        {
+            // The exponent is a multiple of 3 and is used only for large numbers which it makes shorter: 50E6, but 1234567
+            string result = value.ToString("G15");
+            if (!double.IsFinite(value)) return result;
+            //
+            string[] parts = Math.Abs(value).ToString("E14", CultureInfo.InvariantCulture).Split('E');
+            int exponent = int.Parse(parts[1], CultureInfo.InvariantCulture);
+            if (exponent < 6) return result;
+            //
+            int numOfIntegerDigits = exponent % 3 + 1;
+            string digits = parts[0].Replace(".", "");
+            string decimals = digits.Substring(numOfIntegerDigits).TrimEnd('0');
+            //
+            string engineering = value < 0 ? "-" : "";
+            engineering += digits.Substring(0, numOfIntegerDigits);
+            if (decimals.Length > 0) engineering += CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator + decimals;
+            engineering += "E" + (exponent - exponent % 3);
+            //
+            return engineering.Length < result.Length ? engineering : result;
         }
         // String[]
         public static string ToRows(this string[] names, int maxRows = 30)
