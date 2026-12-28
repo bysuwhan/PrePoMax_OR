@@ -201,7 +201,11 @@ namespace UserControls
                     if (Enabled) child.Paint += PaintSpinner;
                 }
             }
-            if (control is ListViewWithSelection list) list.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);
+            if (control is ListViewWithSelection list)
+            {
+                list.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);
+                list.UpdateDisabledAppearance();
+            }
             if (control is CodersLabTreeView modelTree)
             {
                 modelTree.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);

@@ -278,6 +278,41 @@ namespace UserControls
                 _prevSelectedItem.Selected = true;
             }
             base.OnEnabledChanged(e);
+            UpdateDisabledAppearance();
+        }
+        internal void UpdateDisabledAppearance()
+        {
+            // The native disabled list uses the light system background even with a dark BackColor.
+            bool paint = DarkTheme.Enabled && !Enabled && View == View.Details &&
+                         HeaderStyle == ColumnHeaderStyle.None && Columns.Count == 1;
+            if (paint == GetStyle(ControlStyles.UserPaint)) return;
+            SetStyle(ControlStyles.UserPaint, paint);
+            Invalidate();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (!GetStyle(ControlStyles.UserPaint))
+            {
+                base.OnPaint(e);
+                return;
+            }
+            Graphics graphics = e.Graphics;
+            graphics.Clear(DarkTheme.Input);
+            int padding = LogicalToDeviceUnits(4);
+            using (Brush highlight = new SolidBrush(DarkTheme.Hover))
+            {
+                foreach (ListViewItem item in Items)
+                {
+                    Rectangle row = item.Bounds;
+                    if (row.Top >= e.ClipRectangle.Bottom) break;
+                    if (!row.IntersectsWith(e.ClipRectangle)) continue;
+                    if (item.Selected) graphics.FillRectangle(highlight, row);
+                    row.Inflate(-padding, 0);
+                    TextRenderer.DrawText(graphics, item.Text, item.Font, row, item.Selected ? DarkTheme.Text : DarkTheme.Muted,
+                                          TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                                          TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                }
+            }
         }
         //
         public ListViewItem SelectedItem
