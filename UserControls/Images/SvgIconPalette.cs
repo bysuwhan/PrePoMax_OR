@@ -48,7 +48,7 @@ namespace UserControls
                 case "#dcdcdc": return "#515151";
                 case "#ececec": return "#494949";
                 case "#fff":
-                case "#ffffff": return "#30363E";
+                case "#ffffff": return "#343434";
                 default: return value;
             }
         }

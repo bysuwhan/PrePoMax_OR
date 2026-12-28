@@ -20,12 +20,12 @@ namespace UserControls
     public static class DarkTheme
     {
         // Variables                                                                                                                
-        public static readonly Color Surface = Color.FromArgb(41, 45, 51);
-        public static readonly Color Input = Color.FromArgb(31, 35, 40);
+        public static readonly Color Surface = Color.FromArgb(43, 43, 43);
+        public static readonly Color Input = Color.FromArgb(32, 32, 32);
         public static readonly Color Text = Color.FromArgb(197, 204, 214);
         public static readonly Color Muted = Color.FromArgb(155, 164, 176);
-        public static readonly Color Border = Color.FromArgb(63, 69, 77);
-        public static readonly Color GridLine = Color.FromArgb(53, 59, 66);
+        public static readonly Color Border = Color.FromArgb(69, 69, 69);
+        public static readonly Color GridLine = Color.FromArgb(56, 56, 56);
         public static readonly Color DeleteColor = Color.FromArgb(255, 107, 102);
         private static readonly ConditionalWeakTable<TextStyle, Action> _editorStyles =
             new ConditionalWeakTable<TextStyle, Action>();
@@ -165,7 +165,7 @@ namespace UserControls
                 properties.ViewBackColor = Themed(properties, "ViewBackColor", properties.ViewBackColor, Input);
                 properties.ViewForeColor = Themed(properties, "ViewForeColor", properties.ViewForeColor, Text);
                 properties.ViewBorderColor = Themed(properties, "ViewBorderColor", properties.ViewBorderColor, Border);
-                properties.LineColor = Themed(properties, "LineColor", properties.LineColor, Color.FromArgb(37, 41, 46));
+                properties.LineColor = Themed(properties, "LineColor", properties.LineColor, Color.FromArgb(38, 38, 38));
                 properties.CategoryForeColor = Themed(properties, "CategoryForeColor", properties.CategoryForeColor, Text);
                 properties.CategorySplitterColor =
                     Themed(properties, "CategorySplitterColor", properties.CategorySplitterColor, Border);
