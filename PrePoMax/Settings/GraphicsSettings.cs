@@ -58,17 +58,7 @@ namespace PrePoMax
             }
             set
             {
-                if (value != _backgroundType)
-                {
-                    _backgroundType = value;
-                    if (_backgroundType == BackgroundType.White) _bottomColor = Color.White;
-                    else if (_backgroundType == BackgroundType.Solid) _bottomColor = Color.WhiteSmoke;
-                    else if (_backgroundType == BackgroundType.Gradient)
-                    {
-                        _topColor = Color.Gainsboro;
-                        _bottomColor = Color.WhiteSmoke;
-                    }
-                }
+                SetBackgroundType(value, false);
             }
         }
         public Color TopColor { get { return _topColor; } set { _topColor = value; } }
@@ -128,11 +118,30 @@ namespace PrePoMax
         public void CheckValues()
         {
         }
+        internal void SetBackgroundType(BackgroundType backgroundType, bool darkMode)
+        {
+            if (backgroundType == _backgroundType) return;
+            //
+            _backgroundType = backgroundType;
+            ResetBackgroundColors(darkMode);
+        }
         internal void ResetBackground(bool darkMode)
         {
             _backgroundType = BackgroundType.Gradient;
-            _topColor = darkMode ? Color.FromArgb(39, 39, 39) : Color.Gainsboro;
-            _bottomColor = darkMode ? Color.FromArgb(72, 72, 72) : Color.WhiteSmoke;
+            ResetBackgroundColors(darkMode);
+        }
+        private void ResetBackgroundColors(bool darkMode)
+        {
+            if (_backgroundType == BackgroundType.White) _bottomColor = Color.White;
+            else if (_backgroundType == BackgroundType.Solid)
+            {
+                _bottomColor = darkMode ? Color.FromArgb(56, 56, 56) : Color.WhiteSmoke;
+            }
+            else
+            {
+                _topColor = darkMode ? Color.FromArgb(39, 39, 39) : Color.Gainsboro;
+                _bottomColor = darkMode ? Color.FromArgb(72, 72, 72) : Color.WhiteSmoke;
+            }
         }
         public void Reset()
         {

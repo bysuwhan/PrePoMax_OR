@@ -25,6 +25,7 @@ namespace PrePoMax.Settings
         // Variables                                                                                                                
         [PmxKey(0)] private GraphicsSettings _graphicsSettings;
         [PmxKey(1)] private DynamicCustomTypeDescriptor _dctd = null;
+        [NonSerialized] private bool _darkMode;
 
         // Background                                                                               
         [CategoryAttribute("Background")]
@@ -35,7 +36,7 @@ namespace PrePoMax.Settings
             get { return _graphicsSettings.BackgroundType; }
             set
             {
-                _graphicsSettings.BackgroundType = value;
+                _graphicsSettings.SetBackgroundType(value, _darkMode);
                 //
                 if (value == BackgroundType.White)
                 {
@@ -178,8 +179,14 @@ namespace PrePoMax.Settings
             return _graphicsSettings;
         }
 
+        // The dark mode of the settings being edited, which differs from the mode of the application until they are applied
+        internal void SetDarkMode(bool darkMode)
+        {
+            _darkMode = darkMode;
+        }
         internal void SetThemeBackground(bool darkMode)
         {
+            _darkMode = darkMode;
             _graphicsSettings.ResetBackground(darkMode);
             BackgroundType = _graphicsSettings.BackgroundType;
         }

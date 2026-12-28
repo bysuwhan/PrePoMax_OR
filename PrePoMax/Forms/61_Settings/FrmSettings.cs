@@ -245,6 +245,7 @@ namespace PrePoMax.Forms
             {
                 Settings = controller.Settings.ToDictionary();
                 _draftDarkMode = ((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).DarkMode;
+                ((ViewGraphicsSettings)_viewSettings[Globals.GraphicsSettingsName]).SetDarkMode(_draftDarkMode);
                 //
                 ListViewItem lvi;
                 foreach (var entry in _viewSettings)
