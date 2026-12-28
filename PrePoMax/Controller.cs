@@ -2453,8 +2453,9 @@ namespace PrePoMax
             }
             string[] unscaledSectionMessages;
             bool axisymmetric = IsAxisymmetricResult(results);
-            FeMesh axisymmetricModelMesh = axisymmetric && IsModelResult(results) ? _model.Mesh : null;
-            HistoryResults historyResults = DatFileReader.Read(fileName, modelNames, axisymmetric, axisymmetricModelMesh,
+            bool plane = IsPlaneResult(results);
+            FeMesh twoDModelMesh = (axisymmetric || plane) && IsModelResult(results) ? _model.Mesh : null;
+            HistoryResults historyResults = DatFileReader.Read(fileName, modelNames, axisymmetric, plane, twoDModelMesh,
                                                                out errors, out unscaledSectionMessages);
             if (unscaledSectionMessages != null)
             {
@@ -2483,6 +2484,15 @@ namespace PrePoMax
             // A results file written before its heading named the model space is told apart by the model it was
             // computed from
             return IsModelResult(results) && _model.Properties.ModelSpace == ModelSpaceEnum.Axisymmetric;
+        }
+        private bool IsPlaneResult(FeResults results)
+        {
+            if (results.ModelSpace != null)
+                return results.ModelSpace == ModelSpaceEnum.PlaneStress.ToString() ||
+                       results.ModelSpace == ModelSpaceEnum.PlaneStrain.ToString();
+            //
+            return IsModelResult(results) && (_model.Properties.ModelSpace == ModelSpaceEnum.PlaneStress ||
+                                              _model.Properties.ModelSpace == ModelSpaceEnum.PlaneStrain);
         }
         // A line or volume integral of an axisymmetric result is given for the full revolution, as its other values are,
         // unless the result is the 3D segment of the revolution

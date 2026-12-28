@@ -68,6 +68,7 @@ namespace CaeResults
         public const string ContactStress = "CONTACT_STRESS";                                           //_
         public const string ContactPrintEnergy = "CONTACT_PRINT_ENERGY";                                //_
         public const string ContactSpringEnergy = "CONTACT_SPRING_ENERGY";                              //_
+        public const string TotalContactSpringEnergy = "TOTAL_CONTACT_SPRING_ENERGY";                   //_
         public const string TotalNumberOfContactElements = "TOTAL_NUMBER_OF_CONTACT_ELEMENTS";          //_
         // Set
         public const string StatisticsForSlaveSet = "STATISTICS_FOR_SLAVE_SET";                         //_

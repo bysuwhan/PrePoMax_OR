@@ -2298,8 +2298,9 @@ namespace CaeResults
                         unitAbbreviation = "/";
                         break;
                     case HOFieldNames.Rotation:
-                        unitConverter = new StringLengthConverter();
-                        unitAbbreviation = _unitSystem.LengthUnitAbbreviation;
+                    case HOFieldNames.MeanSurfaceNormal:
+                        unitConverter = new DoubleConverter();
+                        unitAbbreviation = "/";
                         break;
                     case HOFieldNames.Buckling:
                         unitConverter = new DoubleConverter();
@@ -2308,7 +2309,6 @@ namespace CaeResults
                     case HOFieldNames.Displacements:
                     case HOFieldNames.RelativeContactDisplacement:
                     case HOFieldNames.CenterOfGravityCG:
-                    case HOFieldNames.MeanSurfaceNormal:
                         if (componentName.ToUpper().StartsWith("UR"))
                         {
                             unitConverter = new StringAngleConverter();
@@ -2375,6 +2375,7 @@ namespace CaeResults
                     case HOFieldNames.TotalKineticEnergy:
                     case HOFieldNames.ContactPrintEnergy:
                     case HOFieldNames.ContactSpringEnergy:
+                    case HOFieldNames.TotalContactSpringEnergy:
                         unitConverter = new StringEnergyConverter();
                         unitAbbreviation = _unitSystem.EnergyUnitAbbreviation;
                         break;

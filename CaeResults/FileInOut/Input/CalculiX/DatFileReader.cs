@@ -62,6 +62,7 @@ namespace CaeResults
             HOFieldNames.TotalForce,
             HOFieldNames.ContactPrintEnergy,
             HOFieldNames.ContactSpringEnergy,
+            HOFieldNames.TotalContactSpringEnergy,
             HOFieldNames.Volume,
             HOFieldNames.TotalVolume,
             HOFieldNames.InternalEnergy,
@@ -82,6 +83,34 @@ namespace CaeResults
             { FeElementTypeLinearQuad.CAX4R.ToString(), 180 },
             { FeElementTypeParabolicQuad.CAX8.ToString(), 180 },
             { FeElementTypeParabolicQuad.CAX8R.ToString(), 360 }
+        };
+        // CalculiX computes a plane model with solid elements through its thickness, and the statistics of a section print
+        // of these element types take only one of their two integration points in that direction. They hold a half of the
+        // force, the area and the moment in the plane, and a center of gravity and moments out of the plane, which cancel
+        // over the whole thickness
+        private static readonly Dictionary<string, double> _planeSectionPrintFactors = new Dictionary<string, double>()
+        {
+            { FeElementTypeLinearTria.CPS3.ToString(), 1 },
+            { FeElementTypeLinearTria.CPE3.ToString(), 1 },
+            { FeElementTypeParabolicTria.CPS6.ToString(), 1 },
+            { FeElementTypeParabolicTria.CPE6.ToString(), 1 },
+            { FeElementTypeLinearQuad.CPS4.ToString(), 2 },
+            { FeElementTypeLinearQuad.CPE4.ToString(), 2 },
+            { FeElementTypeLinearQuad.CPS4R.ToString(), 1 },
+            { FeElementTypeLinearQuad.CPE4R.ToString(), 1 },
+            { FeElementTypeParabolicQuad.CPS8.ToString(), 1 },
+            { FeElementTypeParabolicQuad.CPE8.ToString(), 1 },
+            { FeElementTypeParabolicQuad.CPS8R.ToString(), 2 },
+            { FeElementTypeParabolicQuad.CPE8R.ToString(), 2 }
+        };
+        private static readonly HashSet<string> _planeSectionPrintFieldNames = new HashSet<string>()
+        {
+            HOFieldNames.TotalSurfaceForce,
+            HOFieldNames.MomentAboutOrigin,
+            HOFieldNames.CenterOfGravityCG,
+            HOFieldNames.MomentAboutCG,
+            HOFieldNames.SurfaceArea,
+            HOFieldNames.SurfaceLoads
         };
         private static readonly HashSet<string> _axisymmetricSegmentStatisticsFieldNames = new HashSet<string>()
         {
@@ -117,7 +146,8 @@ namespace CaeResults
             HOFieldNames.KineticEnergy,
             HOFieldNames.TotalKineticEnergy,
             HOFieldNames.ContactPrintEnergy,
-            HOFieldNames.ContactSpringEnergy
+            HOFieldNames.ContactSpringEnergy,
+            HOFieldNames.TotalContactSpringEnergy
         };
         // CalculiX prints a value for every contact element of a slave face. The energies of the face are their sum,
         // while its displacements and stresses are their average
@@ -181,6 +211,7 @@ namespace CaeResults
             { HOFieldNames.ContactStress, HOFieldNames.ContactStress.Replace('_', ' ')},
             { HOFieldNames.ContactPrintEnergy, HOFieldNames.ContactPrintEnergy.Replace('_', ' ')},
             { HOFieldNames.ContactSpringEnergy, HOFieldNames.ContactSpringEnergy.Replace('_', ' ')},
+            { HOFieldNames.TotalContactSpringEnergy, HOFieldNames.TotalContactSpringEnergy.Replace('_', ' ')},
             { HOFieldNames.TotalNumberOfContactElements, HOFieldNames.TotalNumberOfContactElements.Replace('_', ' ')},
             // Set                                                                  
             { HOFieldNames.StatisticsForSlaveSet, HOFieldNames.StatisticsForSlaveSet.Replace('_', ' ')},
@@ -207,8 +238,8 @@ namespace CaeResults
         };
 
         // Methods                                                                                                                  
-        static public HistoryResults Read(string fileName, IEnumerable<string> fullNames, bool axisymmetric,
-                                          FeMesh axisymmetricModelMesh, out string[] errors,
+        static public HistoryResults Read(string fileName, IEnumerable<string> fullNames, bool axisymmetric, bool plane,
+                                          FeMesh twoDModelMesh, out string[] errors,
                                           out string[] unscaledSectionMessages)
         {
             errors = null;
@@ -384,7 +415,7 @@ namespace CaeResults
                 //
                 List<string> unscaledSectionMessagesList = new List<string>();
                 HistoryResults historyOutput = GetHistoryOutput(dataSets, hashSuffixFullNames, axisymmetric,
-                                                                axisymmetricModelMesh, unscaledSectionMessagesList);
+                                                                plane, twoDModelMesh, unscaledSectionMessagesList);
                 unscaledSectionMessages = unscaledSectionMessagesList.ToArray();
                 AddComplexFields(historyOutput);
                 AddStressComponents(historyOutput);
@@ -797,6 +828,12 @@ namespace CaeResults
                 header = header.Replace("(slave element+face,energy) for", "(Id,Int.Pnt.,ENERGY) for");
                 header = header.Replace("(slave element+face,energy)for", "(Id,Int.Pnt.,ENERGY) for");
                 header = header.Replace("for all contact elements", "for set ALL_CONTACT_ELEMENTS");
+            }
+            else if (fieldName == HOFieldNames.TotalContactSpringEnergy)
+            {
+                // total contact spring energy for time  0.1000000E+01
+                //        2.000000E-01
+                header = header.Replace("energy for time", "energy (ENERGY) for set ALL_CONTACT_ELEMENTS and time");
             }
             else if (fieldName == HOFieldNames.TotalNumberOfContactElements)
             {
@@ -1475,7 +1512,8 @@ namespace CaeResults
         }
         static private HistoryResults GetHistoryOutput(List<DatDataSet> dataSets,
                                                        Dictionary<string, string> hashSuffixFullNames, bool axisymmetric,
-                                                       FeMesh axisymmetricModelMesh, List<string> unscaledSectionMessages)
+                                                       bool plane, FeMesh twoDModelMesh,
+                                                       List<string> unscaledSectionMessages)
         {
             // Estimate the sample count from blocks with the same shape. Only reserve storage for the first
             // block of a field so that changing contact faces cannot multiply the reservation at every increment.
@@ -1508,9 +1546,12 @@ namespace CaeResults
                 //
                 factor = 1;
                 if (axisymmetric)
-                    factor = GetAxisymmetricSegmentsPerRevolution(repairedDataSet, axisymmetricModelMesh,
+                    factor = GetAxisymmetricSegmentsPerRevolution(repairedDataSet, twoDModelMesh,
                                                                   sectionPrintFactors, unscaledSectionMessages) *
                              GetAxisymmetricModeFactor(repairedDataSet);
+                else if (plane)
+                    factor = GetPlaneSectionPrintFactor(repairedDataSet, twoDModelMesh, sectionPrintFactors,
+                                                        unscaledSectionMessages);
                 time = repairedDataSet.Time;
                 // Get or create a set
                 if (!historyOutput.Sets.TryGetValue(repairedDataSet.SetName, out set))
@@ -1586,6 +1627,11 @@ namespace CaeResults
                             }
                             double scale = surfaceLoads && _axisymmetricMomentComponentNames.Contains(column.Name) ?
                                            GetAxisymmetricModeFactor(repairedDataSet) : factor;
+                            if (plane && factor != 1)
+                            {
+                                if (IsOutOfPlaneSectionPrintComponent(field.Name, column.Name)) scale = 0;
+                                else if (HOFieldNames.GetNoSuffixName(field.Name) == HOFieldNames.CenterOfGravityCG) scale = 1;
+                            }
                             columns[initialized++] = (column, scale);
                         }
                         (HistoryResultComponent component, double componentFactor) = columns[j];
@@ -1642,19 +1688,43 @@ namespace CaeResults
             // The contact statistics are named by both of their surfaces
             if (dataSet.BaseSetName.Contains(_atSplitter[0])) return _axisymmetricSegmentsPerRevolution;
             //
+            return GetSectionPrintFactor(dataSet, axisymmetricModelMesh, false, sectionPrintFactors, unscaledSectionMessages);
+        }
+        static private double GetPlaneSectionPrintFactor(DatDataSet dataSet, FeMesh planeModelMesh,
+                                                         Dictionary<string, double> sectionPrintFactors,
+                                                         List<string> unscaledSectionMessages)
+        {
+            if (dataSet.BaseSetName == null || !_planeSectionPrintFieldNames.Contains(HOFieldNames.GetNoSuffixName(dataSet.FieldName)))
+                return 1;
+            // The contact statistics are named by both of their surfaces and are written for the whole thickness
+            if (dataSet.BaseSetName.Contains(_atSplitter[0])) return 1;
+            //
+            return GetSectionPrintFactor(dataSet, planeModelMesh, true, sectionPrintFactors, unscaledSectionMessages);
+        }
+        static private bool IsOutOfPlaneSectionPrintComponent(string fieldName, string componentName)
+        {
+            fieldName = HOFieldNames.GetNoSuffixName(fieldName);
+            if (fieldName == HOFieldNames.MomentAboutOrigin || fieldName == HOFieldNames.MomentAboutCG)
+                return componentName == "MX" || componentName == "MY";
+            if (fieldName == HOFieldNames.CenterOfGravityCG) return componentName == HOComponentNames.Z;
+            return fieldName == HOFieldNames.SurfaceLoads && componentName == HOComponentNames.TORQUE;
+        }
+        static private double GetSectionPrintFactor(DatDataSet dataSet, FeMesh mesh, bool plane,
+                                                    Dictionary<string, double> sectionPrintFactors,
+                                                    List<string> unscaledSectionMessages)
+        {
             double factor;
             if (!sectionPrintFactors.TryGetValue(dataSet.BaseSetName, out factor))
             {
                 string message;
-                factor = GetAxisymmetricSectionPrintSegmentsPerRevolution(axisymmetricModelMesh, dataSet.BaseSetName,
-                                                                          dataSet.SetName, out message);
+                factor = GetSectionPrintFactor(mesh, plane, dataSet.BaseSetName, dataSet.SetName, out message);
                 if (message != null) unscaledSectionMessages.Add(message);
                 sectionPrintFactors.Add(dataSet.BaseSetName, factor);
             }
             return factor;
         }
-        static private double GetAxisymmetricSectionPrintSegmentsPerRevolution(FeMesh mesh, string surfaceName,
-                                                                               string historySetName, out string message)
+        static private double GetSectionPrintFactor(FeMesh mesh, bool plane, string surfaceName, string historySetName,
+                                                    out string message)
         {
             message = null;
             FeSurface surface = null;
@@ -1671,12 +1741,14 @@ namespace CaeResults
             }
             if (surface != null && !surface.Name.StartsWith(Globals.InternalName)) surfaceName = surface.Name;
             else surfaceName = historySetName;
-            string messageStart = "The section print history " + surfaceName + " of the axisymmetric model is left for " +
-                                  "the part of the revolution CalculiX writes it for, since ";
+            string messageStart = "The section print history " + surfaceName;
+            if (plane) messageStart += " of the plane model is left as CalculiX writes it, which is for a half of the " +
+                                       "thickness for some element types, since ";
+            else messageStart += " of the axisymmetric model is left for the part of the revolution CalculiX writes it for, since ";
             if (mesh == null)
             {
-                message = messageStart + "the angle depends on the element types of the model the result was computed " +
-                          "from, which is not open.";
+                message = messageStart + (plane ? "this" : "the angle") + " depends on the element types of the model the " +
+                          "result was computed from, which is not open.";
                 return 1;
             }
             if (surface == null || surface.ElementFaces == null)
@@ -1695,7 +1767,7 @@ namespace CaeResults
                 foreach (var elementId in elementSet.Labels)
                 {
                     if (!mesh.Elements.TryGetValue(elementId, out element)) continue;
-                    typeName = GetAxisymmetricElementTypeName(mesh.GetPartFromId(element.PartId) as MeshPart, element);
+                    typeName = GetTwoDElementTypeName(mesh.GetPartFromId(element.PartId) as MeshPart, element);
                     if (typeName != null) typeNames.Add(typeName);
                     else typeNames.Add(element.GetType().Name);
                 }
@@ -1706,7 +1778,12 @@ namespace CaeResults
             List<string> typeDescriptions = new List<string>();
             foreach (var name in typeNames.OrderBy(n => n))
             {
-                if (_axisymmetricSectionPrintSegmentsPerRevolution.TryGetValue(name, out factor))
+                if (plane && _planeSectionPrintFactors.TryGetValue(name, out factor))
+                {
+                    factors.Add(factor);
+                    typeDescriptions.Add(name + (factor == 1 ? " for the whole thickness" : " for a half of the thickness"));
+                }
+                else if (!plane && _axisymmetricSectionPrintSegmentsPerRevolution.TryGetValue(name, out factor))
                 {
                     factors.Add(factor);
                     typeDescriptions.Add(name + " for " + (360 / factor) + (factor == 360 ? " degree" : " degrees"));
@@ -1714,17 +1791,18 @@ namespace CaeResults
                 else
                 {
                     factors.Add(double.NaN);
-                    typeDescriptions.Add(name + " for an unknown angle");
+                    typeDescriptions.Add(name + (plane ? " for an unknown part" : " for an unknown angle"));
                 }
             }
             if (factors.Count == 1 && !double.IsNaN(factors.First())) return factors.First();
             //
             if (typeNames.Count == 0) message = messageStart + "the surface has no elements.";
-            else message = messageStart + "CalculiX writes its element types for different or unknown angles: " +
+            else message = messageStart + "CalculiX writes its element types for different or unknown " +
+                           (plane ? "parts of the thickness: " : "angles: ") +
                            string.Join(", ", typeDescriptions) + ".";
             return 1;
         }
-        static private string GetAxisymmetricElementTypeName(MeshPart part, FeElement element)
+        static private string GetTwoDElementTypeName(MeshPart part, FeElement element)
         {
             if (part == null) return null;
             if (element is LinearTriangleElement) return part.LinearTriaType.ToString();
