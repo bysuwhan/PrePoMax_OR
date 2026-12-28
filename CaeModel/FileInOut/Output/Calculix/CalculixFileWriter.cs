@@ -3631,7 +3631,7 @@ namespace FileInOut.Output
                                                                         !(step is BoundaryDisplacementStep)).ToArray();
             Step energyStep = steps.FirstOrDefault(NeedsEnergy);
             if (energyStep == null || energyStep == steps[0] || energyStep is FrequencyStep ||
-                energyStep is ComplexFrequencyStep) return null;
+                energyStep is ComplexFrequencyStep || energyStep is BuckleStep) return null;
             return steps[0];
         }
         static private bool NeedsEnergy(Step step)

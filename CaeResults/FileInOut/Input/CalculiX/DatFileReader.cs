@@ -1705,22 +1705,35 @@ namespace CaeResults
         {
             // The elements of a plane model lie on both sides of Z = 0, so a center of gravity away from it belongs to a print
             // that left out a part of the thickness
+            Dictionary<string, double> areas = GetMaxAbsoluteValues(dataSets, HOFieldNames.SurfaceArea, "A");
+            Dictionary<string, double> distances = GetMaxAbsoluteValues(dataSets, HOFieldNames.CenterOfGravityCG,
+                                                                        HOComponentNames.Z);
             HashSet<string> surfaceNames = new HashSet<string>();
+            foreach (var entry in distances)
+            {
+                areas.TryGetValue(entry.Key, out double area);
+                if (entry.Value > 1E-5 * Math.Sqrt(area)) surfaceNames.Add(entry.Key);
+            }
+            return surfaceNames;
+        }
+        static private Dictionary<string, double> GetMaxAbsoluteValues(List<DatDataSet> dataSets, string fieldName,
+                                                                       string componentName)
+        {
+            Dictionary<string, double> maxValues = new Dictionary<string, double>();
             foreach (var dataSet in dataSets)
             {
-                if (dataSet.BaseSetName == null ||
-                    HOFieldNames.GetNoSuffixName(dataSet.FieldName) != HOFieldNames.CenterOfGravityCG) continue;
-                int zId = Array.IndexOf(dataSet.ComponentNames, HOComponentNames.Z);
+                if (dataSet.BaseSetName == null || HOFieldNames.GetNoSuffixName(dataSet.FieldName) != fieldName) continue;
+                int componentId = Array.IndexOf(dataSet.ComponentNames, componentName);
+                if (componentId < 0) continue;
                 for (int i = 0; i < dataSet.Locals.Length; i++)
                 {
                     ReadOnlySpan<double> values = dataSet.GetRow(i);
-                    if (zId < 0 || zId >= values.Length) continue;
-                    double size = 0;
-                    foreach (double value in values) size = Math.Max(size, Math.Abs(value));
-                    if (Math.Abs(values[zId]) > 1E-9 * size) surfaceNames.Add(dataSet.BaseSetName);
+                    if (componentId >= values.Length) continue;
+                    maxValues.TryGetValue(dataSet.BaseSetName, out double maxValue);
+                    maxValues[dataSet.BaseSetName] = Math.Max(maxValue, Math.Abs(values[componentId]));
                 }
             }
-            return surfaceNames;
+            return maxValues;
         }
         static private double GetPlaneSectionPrintFactor(DatDataSet dataSet, FeMesh planeModelMesh,
                                                          HashSet<string> halfThicknessSurfaceNames,

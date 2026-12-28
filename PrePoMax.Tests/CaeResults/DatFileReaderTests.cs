@@ -64,7 +64,7 @@ namespace PrePoMax.Tests
             Assert.Equal(factor * -6250, getValue("MOMENT_ABOUT_ORIGIN", "MZ"), 9);
             Assert.Equal(factor == 1 ? 7 : 0, getValue("MOMENT_ABOUT_ORIGIN", "MX"), 9);
             Assert.Equal(factor * 5, getValue("SURFACE_LOADS", "BENDING_MOMENT"), 9);
-            Assert.Equal(5, getValue("CENTER_OF_GRAVITY_CG", "Y"), 9);
+            Assert.Equal(factor == 1 ? 0 : 5, getValue("CENTER_OF_GRAVITY_CG", "Y"), 9);
             Assert.Equal(0, getValue("CENTER_OF_GRAVITY_CG", "Z"), 9);
         }
         [Theory]
@@ -107,8 +107,8 @@ namespace PrePoMax.Tests
                 "   total surface force (fx,fy,fz) and moment about the origin(mx,my,mz)", "",
                 "    1.250000E+03  1.000000E+01  0.000000E+00  7.000000E+00 -9.020737E+02 -6.250000E+03", "",
                 "   center of gravity and mean normal", "",
-                "    1.000000E+01  5.000000E+00 " + (halfThickness ? "-7.216878E-01" : " 1.734723E-17") +
-                "  1.000000E+00  0.000000E+00  0.000000E+00", "",
+                (halfThickness ? "    1.000000E+01  5.000000E+00 -7.216878E-01" :
+                                 "    1.110223E-16 -1.387779E-17  1.734723E-17") + "  1.000000E+00  0.000000E+00  0.000000E+00", "",
                 "   moment about the center of gravity(mx,my,mz)", "",
                 "    3.000000E+00  0.000000E+00  5.000000E+00", "",
                 "   area, normal force (+ = tension), shear force (size), torque and bending moment (size)", "",
