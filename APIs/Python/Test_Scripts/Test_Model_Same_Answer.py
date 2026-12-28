@@ -84,6 +84,7 @@ class Variant(object):
         self.later = name == "later"
         self.element = name if re.match("C[A-Z0-9]+$", name) else None
         self.checks = []
+        check(name in UNITS or name in ("place", "later") or self.element, "the variant %s is not known" % name)
 
     def q(self, value, kind):
         """A value of the case in the units of the variant."""
@@ -438,6 +439,9 @@ def joined_blocks(v):
     springs = sum(-300.0 * displacement(v, a)[2] for a in mesh.node_sets["N_Upp_z1"])
     v.check("force of the support and the springs", carried + springs, 800, 1e-4)
     v.check("the joint carries the load", carried > 400, 1, 0)
+    centres = [a for a in mesh.node_sets["N_Low_z1"] + mesh.node_sets["N_Upp_z0"] if mesh.points[a] == [10, 10, 20]]
+    low, upper = [displacement(v, a) for a in centres]
+    v.check("the centres stay together", math.dist(low, upper), 0, 1, 1e-3)
 
 
 def pulled_plate(v):
