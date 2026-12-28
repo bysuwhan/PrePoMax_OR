@@ -204,8 +204,19 @@ namespace CaeMesh
                     }
                     double step = DescentStepFactor * length / neighbours[node].Length;
                     stencil.Load(node, quads, cornerQuads, cornerIndices, cornerStart[node], cornerStart[node + 1]);
-                    Vector256<double> energies = stencil.MeasureEnergy(Vector256.Create(point[0]), Vector256.Create(point[1]));
+                    Vector256<double> x = Vector256.Create(point[0]);
+                    Vector256<double> y = Vector256.Create(point[1]);
+                    Vector256<double> energies = stencil.MeasureEnergy(x, y);
                     double current = -energies[0];
+                    // Along each direction the corner energy is a squared norm over a positive affine area, hence
+                    // convex until the corner folds. If the smallest step raises the energy in every direction,
+                    // no larger step can help. Leave near ties and folded starts to the full search.
+                    double minStep = step / (1 << (NumOfDescentStepTrials - 1));
+                    Vector256<double> limit = Vector256.Create(-current + DescentMinImprovement * Math.Max(1, -current));
+                    if (Vector256.GreaterThanAll(stencil.MeasureEnergy(x + SearchX[0] * minStep, y + SearchY[0] * minStep), limit) &&
+                        Vector256.GreaterThanAll(stencil.MeasureEnergy(x + SearchX[1] * minStep, y + SearchY[1] * minStep), limit))
+                        continue;
+                    //
                     bool nodeMoved = false;
                     for (int trial = 0; trial < NumOfDescentStepTrials; trial++)
                     {
