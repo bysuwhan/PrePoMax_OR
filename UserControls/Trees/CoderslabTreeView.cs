@@ -206,11 +206,16 @@ namespace UserControls
                     // Scroll events
                     if (m.Msg == 277 || m.Msg == 276) OnBeforeScroll();
                     //
-                    base.WndProc(ref m);
+                    bool repaint = m.Msg == WM_PAINT || m.Msg == WM_PRINTCLIENT;
+                    if (repaint) _repainting = true;
+                    try { base.WndProc(ref m); }
+                    finally { if (repaint) _repainting = false; }
                     //
                     // The dotted lines are painted into the buffer of the tree at the end of its own repaint and the
-                    // drop indicator over the tree after every repaint.
-                    if (m.Msg == WM_REFLECT_NOTIFY && ShowLines && ShowRootLines) DrawDottedLinesOnCustomDraw(ref m);
+                    // drop indicator over the tree after every repaint. EndUpdate also sends the custom draw messages, but
+                    // with the screen instead of the buffer, where drawing the lines again would flicker.
+                    if (m.Msg == WM_REFLECT_NOTIFY && _repainting && ShowLines && ShowRootLines)
+                        DrawDottedLinesOnCustomDraw(ref m);
                     if (m.Msg == WM_PAINT && _dropInsertionLineNode != null) DrawDropInsertionLine();
                     if (m.Msg == 277 || m.Msg == 276) OnAfterScroll();
                     if (m.Msg == WM_REFLECT_NOTIFY || TreeViewLabelEditHooks.Pending) TreeViewLabelEditHooks.Update(this);
@@ -236,6 +241,7 @@ namespace UserControls
         // Dotted lines
         private string _dottedLineImageKey;
         private string _dottedLineToChildrenImageKey;
+        private bool _repainting;
         /// <summary>
         /// Sets the image keys of the nodes without an icon. The tree continues its dotted line over the empty image
         /// of such a node and, for the second key, down to the children of an expanded node.
@@ -332,6 +338,7 @@ namespace UserControls
         }
         // Drag and drop indicator
         private const int WM_PAINT = 0x000F;
+        private const int WM_PRINTCLIENT = 0x0318;
         private const int WM_REFLECT_NOTIFY = 0x204E;
         private const int NM_CUSTOMDRAW = -12;
         private const int CDDS_PREPAINT = 0x1;
