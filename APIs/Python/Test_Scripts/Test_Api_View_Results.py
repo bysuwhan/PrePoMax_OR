@@ -265,6 +265,17 @@ def set_viewport_background(gradient, top, bottom):
     form.Invoke(Action(lambda: view.SetBackground(gradient, top, bottom, True)))
 
 
+# A light picture puts the background of the settings back afterwards, so a background the pictures are checked
+# against is written to the settings too
+def set_background(graphics, top, bottom):
+    from System import Enum
+    from vtkControl import vtkBackgroundGradient
+    graphics.BackgroundType = Enum.Parse(graphics.BackgroundType.GetType(), "Gradient")
+    graphics.TopColor = top
+    graphics.BottomColor = bottom
+    set_viewport_background(vtkBackgroundGradient.Vertical, top, bottom)
+
+
 def read_corner_brightness(path):
     from System.Drawing import Bitmap
     bitmap = Bitmap(path)
@@ -278,19 +289,18 @@ def read_corner_brightness(path):
 def test_the_light_picture():
     from System.Drawing import Color
     from System.Reflection import BindingFlags
-    from vtkControl import vtkBackgroundGradient
     camera = pmx.view.get_parameters()
     pmx.view.set_orientation("Isometric")
     pmx.view.zoom_to_fit()
     form, view = get_view_control()
     flags = BindingFlags.NonPublic | BindingFlags.Instance
     controller = form.GetType().GetField("_controller", flags).GetValue(form)
-    graphics = controller.Settings.Graphics
-    own = (graphics.BackgroundGradient, graphics.TopColor, graphics.BottomColor)
+    graphics = controller.GetType().GetField("_settings", flags).GetValue(controller).Graphics
+    own = (graphics.BackgroundType, graphics.TopColor, graphics.BottomColor, graphics.BackgroundGradient)
     refused = os.path.join(TEMPORARY_FOLDER, "PyTest_View_Light_Refused.png")
     try:
         # A picture of a dark viewport is light unless it is asked for as the viewport shows it
-        set_viewport_background(vtkBackgroundGradient.Vertical, Color.FromArgb(39, 39, 39), Color.FromArgb(72, 72, 72))
+        set_background(graphics, Color.FromArgb(39, 39, 39), Color.FromArgb(72, 72, 72))
         light = pmx.view.save_image()
         check(read_corner_brightness(light) > 200, "a picture of a dark viewport must be light by default: " +
               str(read_corner_brightness(light)))
@@ -318,14 +328,17 @@ def test_the_light_picture():
         check_raises(lambda: pmx.view.save_image(refused, False, 1, "maybe"), "a light picture must be a boolean")
         check(not os.path.exists(refused), "a refused picture must write nothing: " + refused)
         # A light viewport is pictured as it is either way
-        set_viewport_background(vtkBackgroundGradient.Vertical, Color.Gainsboro, Color.WhiteSmoke)
+        set_background(graphics, Color.Gainsboro, Color.WhiteSmoke)
         for light_picture in [True, False]:
             path = pmx.view.save_image(None, False, 1, light_picture)
             check(read_corner_brightness(path) > 200, "a light viewport must give a light picture: " +
                   str(read_corner_brightness(path)))
             os.remove(path)
     finally:
-        set_viewport_background(own[0], own[1], own[2])
+        graphics.BackgroundType = own[0]
+        graphics.TopColor = own[1]
+        graphics.BottomColor = own[2]
+        set_viewport_background(own[3], own[1], own[2])
     pmx.view.set_parameters(camera)
 
 
