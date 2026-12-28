@@ -38,14 +38,14 @@ namespace UserControls
         // Methods                                                                                                                  
         public static SvgImage Parse(string text)
         {
-            return Parse(text, null);
+            return Parse(text, false);
         }
-        internal static SvgImage Parse(string text, string darkIconName)
+        internal static SvgImage Parse(string text, bool dark)
         {
             XElement root = XDocument.Parse(text).Root;
             if (root.Name.LocalName != "svg") throw new FormatException("The SVG image has no svg element.");
             //
-            if (darkIconName != null) SvgIconPalette.ApplyDark(root, darkIconName);
+            if (dark) SvgIconPalette.ApplyDark(root);
             XAttribute viewBox = root.Attribute("viewBox");
             if (viewBox == null) throw new FormatException("The SVG image has no view box.");
             string[] values = viewBox.Value.Split(new char[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries);

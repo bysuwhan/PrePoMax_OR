@@ -54,8 +54,8 @@ namespace UserControls
                     using (StreamReader reader = new StreamReader(assembly.GetManifestResourceStream(name)))
                     {
                         string source = reader.ReadToEnd();
-                        drawing = SvgImage.Parse(source, null);
-                        _darkDrawings.Add(drawing, SvgImage.Parse(source, resourceName));
+                        drawing = SvgImage.Parse(source, false);
+                        _darkDrawings.Add(drawing, SvgImage.Parse(source, true));
                     }
                     _drawingsByName.Add(resourceName, drawing);
                 }

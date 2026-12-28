@@ -14,38 +14,41 @@ namespace UserControls
     internal static class SvgIconPalette
     {
         // Static methods                                                                                                           
-        internal static void ApplyDark(XElement root, string name)
+        internal static void ApplyDark(XElement root)
         {
             foreach (XElement element in root.DescendantsAndSelf())
             {
-                XAttribute fill = element.Attribute("fill");
-                XAttribute stroke = element.Attribute("stroke");
-                if (fill != null) fill.Value = (string)element.Attribute("data-dark-fill") ?? ConvertColor(fill.Value, name);
-                if (stroke != null) stroke.Value = ConvertColor(stroke.Value, name);
+                ConvertAttribute(element, "fill");
+                ConvertAttribute(element, "stroke");
             }
         }
-        private static string ConvertColor(string value, string name)
+        // A drawing overrules the table with a data-dark-fill or a data-dark-stroke attribute next to the color.
+        private static void ConvertAttribute(XElement element, string name)
+        {
+            XAttribute color = element.Attribute(name);
+            if (color == null) return;
+            //
+            color.Value = (string)element.Attribute("data-dark-" + name) ?? ConvertColor(color.Value);
+        }
+        private static string ConvertColor(string value)
         {
             switch (value.ToLowerInvariant())
             {
-                case "#4c4c4c": return "#D7DEE8";
-                case "#1e78e6": return "#68AFFF";
-                case "#9a9a9a": return "#747474";
-                case "#787878": return name == "NoEdges" ? "#808080" : "#929292";
-                case "#a8a8a8": return name == "NoEdges" ? "#ACACAC" : value;
-                case "#e41a1a": return name == "Delete" ? System.Drawing.ColorTranslator.ToHtml(DarkTheme.DeleteColor) : value;
                 case "#000":
-                case "#000000": return "#D7DEE8";
-                case "#ffffff":
+                case "#000000":
+                case "#4c4c4c":
+                case "#5a5a5a": return "#C5CCD6";
+                case "#1e78e6": return "#4C9DFF";
+                // The grays keep their order against the outline, so the lightest fill becomes the darkest.
+                // #dddddd is the middle band of the color scales and stays as drawn.
+                case "#787878": return "#929292";
+                case "#9a9a9a": return "#747474";
+                case "#b4b4b4": return "#666666";
+                case "#c8c8c8": return "#5C5C5C";
+                case "#dcdcdc": return "#515151";
+                case "#ececec": return "#494949";
                 case "#fff":
-                    if (name == "NoEdges") return "#DEDEDE";
-                    if (name == "NoResult" || name == "OK" || name == "Close_White" || name == "Warning" ||
-                        name.EndsWith("_small_features", System.StringComparison.Ordinal)) return value;
-                    return "#30363E";
-                case "#ececec":
-                    if (name == "Geometry" || name == "GeomPart" || name == "BasePart" || name == "Part" || name == "Mesh" ||
-                        name == "Element_set" || name == "Surface" || name == "Bc" || name == "Load") return "#494949";
-                    return value;
+                case "#ffffff": return "#30363E";
                 default: return value;
             }
         }
