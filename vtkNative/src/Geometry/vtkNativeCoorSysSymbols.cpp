@@ -107,7 +107,7 @@ namespace vtkn
     {
         if (DarkBackground == dark) return;
         DarkBackground = dark;
-        if (LabelTextProperty != nullptr) LabelTextProperty->SetColor(dark ? 0.88 : 0, dark ? 0.91 : 0, dark ? 0.95 : 0);
+        if (LabelTextProperty != nullptr) LabelTextProperty->SetColor(dark ? 0.77 : 0, dark ? 0.80 : 0, dark ? 0.84 : 0);
         for (const auto& symbol : Symbols) symbol->Geometry.SetDarkBackground(dark);
         GeometryGenerated = false;
     }
@@ -132,7 +132,7 @@ namespace vtkn
         LabelSizes.clear();
         // CreateNewTextProperty of vtkControl at the label size
         LabelTextProperty = vtkSmartPointer<vtkTextProperty>::New();
-        LabelTextProperty->SetColor(DarkBackground ? 0.88 : 0, DarkBackground ? 0.91 : 0, DarkBackground ? 0.95 : 0);
+        LabelTextProperty->SetColor(DarkBackground ? 0.77 : 0, DarkBackground ? 0.80 : 0, DarkBackground ? 0.84 : 0);
         Fonts::Apply(LabelTextProperty, false, false);
         LabelTextProperty->SetLineSpacing(1.5);
         LabelTextProperty->SetFontSize(LabelFontSize);

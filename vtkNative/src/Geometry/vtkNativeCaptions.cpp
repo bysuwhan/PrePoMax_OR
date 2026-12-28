@@ -61,7 +61,7 @@ namespace vtkn
         for (const CaptionEntry& entry : Captions)
         {
             if (entry.Layer != VTKN_LAYER_SELECTION && entry.TextMapper != nullptr)
-                entry.TextMapper->GetTextProperty()->SetColor(dark ? 0.88 : 0, dark ? 0.91 : 0, dark ? 0.95 : 0);
+                entry.TextMapper->GetTextProperty()->SetColor(dark ? 0.77 : 0, dark ? 0.80 : 0, dark ? 0.84 : 0);
         }
     }
 
@@ -98,7 +98,7 @@ namespace vtkn
     {
         vtkNew<vtkTextMapper> textMapper;
         FormatText(textMapper->GetTextProperty(), fontSize, PixelScale);
-        if (DarkBackground) textMapper->GetTextProperty()->SetColor(0.88, 0.91, 0.95);
+        if (DarkBackground) textMapper->GetTextProperty()->SetColor(0.77, 0.80, 0.84);
         textMapper->SetInput(caption.c_str());
         vtkNew<vtkCoordinate> anchor;
         anchor->SetCoordinateSystemToWorld();
