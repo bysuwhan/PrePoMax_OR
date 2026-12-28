@@ -109,7 +109,7 @@ namespace CaeGlobals
                 return base.ConvertTo(context, culture, value, destinationType);
             }
         }
-        private static double ConvertToCurrentUnits(string valueWithUnitString)
+        public static double ConvertToCurrentUnits(string valueWithUnitString)
         {
             try
             {

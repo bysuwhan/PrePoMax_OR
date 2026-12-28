@@ -458,6 +458,12 @@ namespace CaeGlobals
             }
             return result;
         }
+        public static string ToCalculiX20String(this double value)
+        {
+            // The longest number CalculiX reads
+            string result = value.ToString("R");
+            return result.Length > 20 ? value.ToString("E12") : result;
+        }
         // String[]
         public static string ToRows(this string[] names, int maxRows = 30)
         {

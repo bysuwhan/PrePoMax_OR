@@ -20,8 +20,8 @@ namespace CaeModel
     public partial class GapSectionData : SectionData
     {
         // Static Variables                                                                                                         
-        public static readonly double InitialSpringStiffness = 1E12;
-        public static readonly double InitialTensileForceAtNegativeInfinity = 1E-3;
+        public static readonly string InitialSpringStiffness = "1E12 N/mm";
+        public static readonly string InitialTensileForceAtNegativeInfinity = "0.001 N";
 
 
         // Variables                                                                                                                

@@ -8,6 +8,7 @@
 // Contributors:
 
 using System;
+using System.Linq;
 using System.Runtime.Serialization;
 using CaeGlobals;
 
@@ -172,6 +173,12 @@ namespace CaeModel
         public double[] GetAxisDirection()
         {
             return new double[] { _n1.Value, _n2.Value, _n3.Value };
+        }
+        public bool IsAxisAlongGlobalAxis()
+        {
+            double[] direction = GetAxisDirection();
+            double length = Math.Sqrt(direction.Sum(component => component * component));
+            return direction.Any(component => Math.Abs(component) >= (1 - 1E-14) * length);
         }
         public double[] GetSecondAxisPoint()
         {

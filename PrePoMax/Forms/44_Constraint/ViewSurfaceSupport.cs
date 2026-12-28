@@ -270,8 +270,8 @@ namespace PrePoMax
         }
         private void SetGapInitialValues()
         {
-            StringForcePerLengthDefaultConverter.SetInitialValue = GapSectionData.InitialSpringStiffness.ToString();
-            StringForceDefaultConverter.SetInitialValue = GapSectionData.InitialTensileForceAtNegativeInfinity.ToString();
+            StringForcePerLengthDefaultConverter.SetInitialValue = GapSectionData.InitialSpringStiffness;
+            StringForceDefaultConverter.SetInitialValue = GapSectionData.InitialTensileForceAtNegativeInfinity;
         }
         private void UpdateSurfaceSupportVisibility()
         {
