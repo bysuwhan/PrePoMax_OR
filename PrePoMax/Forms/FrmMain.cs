@@ -12147,9 +12147,11 @@ namespace PrePoMax
                 List<Form> cloakedForms = CloakHiddenForms((Form)form);
                 try
                 {
+                    Size size = ((Form)form).Size;
                     prepared = form.PrepareForm(stepName, itemToEditName);
                     if (prepared)
                     {
+                        if (((Form)form).Size != size) SetFormLocation((Form)form);
                         ((Form)form).Show(this);
                         PaintVisibleForms(cloakedForms);
                     }
