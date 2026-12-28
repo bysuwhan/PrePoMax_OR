@@ -4965,6 +4965,7 @@ F 10557.8 #10532 _legendBackgroundType
 F 10557.9 System.Boolean _legendDrawBorder
 F 10557.10 #10532 _colorBarBackgroundType
 F 10557.11 System.Boolean _colorBarDrawBorder
+F 10557.12 System.Boolean _textShadow
 T 10558 class PrePoMax.Settings.ViewWidgetSettings
 F 10558.0 #10557 _widgetSettings
 F 10558.1 DynamicTypeDescriptor.DynamicCustomTypeDescriptor _dctd

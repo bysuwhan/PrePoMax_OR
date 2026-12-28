@@ -13844,9 +13844,9 @@ namespace PrePoMax
         {
             InvokeIfRequired(_vtk.SetWidgetHighlightEnabled, enabled);
         }
-        public void SetTextFont(string familyName, int fontSize)
+        public void SetTextFont(string familyName, int fontSize, bool shadow)
         {
-            InvokeIfRequired(_vtk.SetTextFont, familyName, fontSize);
+            InvokeIfRequired(_vtk.SetTextFont, familyName, fontSize, shadow);
             // The rich text editor takes 0.15 s to change its font the first time, so a font set while it is not shown is
             // given to it when an edit shows it
             _viewportTextEditorFontPending = true;

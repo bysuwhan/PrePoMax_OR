@@ -41,7 +41,7 @@ extern "C" {
 #endif
 
 /* Raised whenever the C API changes incompatibly; the managed side refuses a library with another value */
-#define VTKN_API_VERSION 9
+#define VTKN_API_VERSION 10
 
 typedef enum vtkn_status
 {
@@ -116,6 +116,10 @@ VTKN_API vtkn_status VTKN_CALL vtkn_set_log_callback(vtkn_log_callback callback,
    embeds. Text drawn before the call keeps its font until it is styled again */
 VTKN_API vtkn_status VTKN_CALL vtkn_set_font_files(const char* regular, const char* bold, const char* italic,
                                                     const char* bold_italic);
+/* Whether the text of every view is drawn with a thin shadow in the contrasting color, black under a light text and
+   white under a dark one, which keeps it readable over a model of its own color. Text drawn before the call keeps
+   its look until it is styled again */
+VTKN_API vtkn_status VTKN_CALL vtkn_set_font_shadow(int32_t shadow);
 /* Whether the graphics driver creates the OpenGL 3.2 core context the views need, checked once in a hidden test
    window, and a description: the OpenGL version, vendor and renderer, or why there is no such context. A crash of
    the driver during the check is caught and reported as no support. Call it before the first view is embedded */

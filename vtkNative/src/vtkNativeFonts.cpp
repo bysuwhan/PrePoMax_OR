@@ -15,6 +15,7 @@ namespace vtkn
     namespace
     {
         std::string Files[4];
+        bool Shadow = false;
         unsigned int Generation = 0;
 
         std::wstring ToWide(const std::string& text)
@@ -66,6 +67,13 @@ namespace vtkn
         Generation++;
     }
 
+    void Fonts::SetShadow(bool shadow)
+    {
+        if (shadow == Shadow) return;
+        Shadow = shadow;
+        Generation++;
+    }
+
     unsigned int Fonts::GetGeneration()
     {
         return Generation;
@@ -83,5 +91,6 @@ namespace vtkn
         }
         property->SetBold(bold);
         property->SetItalic(italic);
+        property->SetShadow(Shadow);
     }
 }

@@ -35,6 +35,7 @@ namespace PrePoMax
         [PmxKey(9)] private bool _legendDrawBorder;
         [PmxKey(10)] private AnnotationBackgroundType _colorBarBackgroundType;
         [PmxKey(11)] private bool _colorBarDrawBorder;
+        [PmxKey(12)] private bool _textShadow;
 
 
         // Properties
@@ -60,6 +61,7 @@ namespace PrePoMax
             get { return _textFontSize; }
             set { _textFontSize = vtkControl.Native.VtkNativeViewFont.ClampSize(value); }
         }
+        public bool TextShadow { get { return _textShadow; } set { _textShadow = value; } }
         // Status block
         public bool StatusBlockVisibility
         {
@@ -127,6 +129,7 @@ namespace PrePoMax
             _widgetHighlightEnabled = true;
             _textFontFamily = vtkControl.Native.VtkNativeViewFont.PreferredFamilyName;
             _textFontSize = vtkControl.Native.VtkNativeViewFont.DefaultSize;
+            _textShadow = true;
             //
             _statusBlockVisibility = true;
             _statusBlockBackgroundType = AnnotationBackgroundType.None;

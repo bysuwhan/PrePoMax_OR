@@ -3884,12 +3884,13 @@ namespace vtkControl
             return Math.Max(1, ScaledPixels(_textFontSize));
         }
         // The font of every text of the view: a family the view finds no files of falls back to VtkNativeViewFont
-        public void SetTextFont(string familyName, int fontSize)
+        public void SetTextFont(string familyName, int fontSize, bool shadow)
         {
             string previousFamilyName = VtkNativeViewFont.FamilyName;
             string currentFamilyName = VtkNativeViewFont.SetFamily(familyName);
+            bool shadowChanged = VtkNativeViewFont.SetShadow(shadow);
             fontSize = VtkNativeViewFont.ClampSize(fontSize);
-            if (fontSize == _textFontSize && currentFamilyName == previousFamilyName) return;
+            if (fontSize == _textFontSize && currentFamilyName == previousFamilyName && !shadowChanged) return;
             _textFontSize = fontSize;
             UpdateWidgetStyles();
             RenderScene();

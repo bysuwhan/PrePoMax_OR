@@ -23620,7 +23620,7 @@ namespace PrePoMax
             _form.SetCoorSysVisibility(ws.CoorSysVisibility);
             _form.SetScaleWidgetVisibility(ws.ScaleWidgetVisibility);
             _form.SetWidgetHighlightEnabled(ws.WidgetHighlightEnabled);
-            _form.SetTextFont(ws.TextFontFamily, ws.TextFontSize);
+            _form.SetTextFont(ws.TextFontFamily, ws.TextFontSize, ws.TextShadow);
             _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.White);
             _form.DrawColorBarBorder(ws.ColorBarDrawBorder);
             // Navigation settings
