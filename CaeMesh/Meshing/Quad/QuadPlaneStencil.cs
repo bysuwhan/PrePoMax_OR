@@ -127,7 +127,7 @@ namespace CaeMesh
             min = worst;
             energy = sum;
         }
-        /// <summary>The worst scaled Jacobian alone, of quads only.</summary>
+        /// <summary>The worst scaled Jacobian alone, for the untangling passes.</summary>
         public Vector256<double> MeasureCorners(Vector256<double> x, Vector256<double> y)
         {
             Vector256<double> min = Vector256.Create(double.MaxValue);
@@ -136,8 +136,9 @@ namespace CaeMesh
                 Vector256<double> ax, ay, bx, by;
                 GetSides(i, x, y, out ax, out ay, out bx, out by);
                 Vector256<double> lengths = Vector256.Sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
-                TakeWorst(_orientation * (ax * by - ay * bx) / lengths,
-                          Vector256.GreaterThan(lengths, Vector256<double>.Zero), ref min);
+                Vector256<double> cross = _orientation * (ax * by - ay * bx);
+                if (_isTriangle[i]) cross *= TriangleScale;
+                TakeWorst(cross / lengths, Vector256.GreaterThan(lengths, Vector256<double>.Zero), ref min);
             }
             return min;
         }

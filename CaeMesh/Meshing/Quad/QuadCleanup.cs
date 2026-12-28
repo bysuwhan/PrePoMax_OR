@@ -273,26 +273,28 @@ namespace CaeMesh
             Stopwatch watch = Stopwatch.StartNew();
             QuadCleanup cleanup = new QuadCleanup(points, normals, orientation, surface, elements, fixedNodes, false,
                                                   false, quadsOnly, cleansRegions, mirrorLines);
-            QuadCleanupResult result = cleanup.Run(watch);
-            int numOfTriangles = result != null ? result.NumberOfTriangles : cleanup._numOfTrianglesLeft;
-            // Triangles that could not be paired are tried again from the start with the pairs of triangles on the
-            // boundary and the other choices of the splits, which are kept only when they leave fewer
-            if (numOfTriangles > 1)
+            int numOfTrianglesBefore = cleanup.CountTriangles();
+            double minScaledJacobianBefore = cleanup.GetMinScaledJacobian(elements);
+            int numOfIrregularBefore = cleanup.CountIrregularNodes();
+            cleanup.PairTriangles();
+            // The topology and smoothing passes leave the triangle count unchanged. Finish the better pairing
+            // first, keeping the original pairing available if the extended one folds an element.
+            if (cleanup._numOfTrianglesLeft > 1)
             {
-                QuadCleanupResult extended = new QuadCleanup(points, normals, orientation, surface, elements, fixedNodes,
-                                                             true, lastPasses, quadsOnly, cleansRegions,
-                                                             mirrorLines).Run(watch);
-                if (extended != null && extended.NumberOfTriangles < numOfTriangles &&
-                    extended.NumberOfFoldedElements == 0) result = extended;
+                QuadCleanup extended = new QuadCleanup(points, normals, orientation, surface, elements, fixedNodes,
+                                                       true, lastPasses, quadsOnly, cleansRegions, mirrorLines);
+                extended.PairTriangles();
+                if (extended._numOfTrianglesLeft < cleanup._numOfTrianglesLeft)
+                {
+                    QuadCleanupResult result = extended.FinishCleanup(watch, numOfTrianglesBefore, minScaledJacobianBefore,
+                                                                      numOfIrregularBefore);
+                    if (result != null && result.NumberOfFoldedElements == 0) return result;
+                }
             }
-            return result;
+            return cleanup.FinishCleanup(watch, numOfTrianglesBefore, minScaledJacobianBefore, numOfIrregularBefore);
         }
-        private QuadCleanupResult Run(Stopwatch watch)
+        private void PairTriangles()
         {
-            int numOfTrianglesBefore = CountTriangles();
-            double minScaledJacobianBefore = GetMinScaledJacobian(GetElements());
-            int numOfIrregularBefore = CountIrregularNodes();
-            //
             SplitFlatBoundaryQuads();
             if (CountTriangles() > 1)
             {
@@ -311,6 +313,10 @@ namespace CaeMesh
             }
             // Improving and smoothing join no triangle
             _numOfTrianglesLeft = CountTriangles();
+        }
+        private QuadCleanupResult FinishCleanup(Stopwatch watch, int numOfTrianglesBefore, double minScaledJacobianBefore,
+                                                int numOfIrregularBefore)
+        {
             if (_quadsOnly && _numOfTrianglesLeft > 0) return null;
             // A mesh of quads only keeps its worst corner
             _acceptance = numOfTrianglesBefore == 0 ? Math.Max(GoodQuality, minScaledJacobianBefore) : GoodQuality;
@@ -775,12 +781,14 @@ namespace CaeMesh
         private List<int> GetNodesElements(List<int> nodes)
         {
             List<int> ids = new List<int>();
-            HashSet<int> added = new HashSet<int>();
+            int stamp = NextStamp(_elements.Count);
             foreach (var node in nodes)
             {
                 foreach (var id in _nodeElements[node])
                 {
-                    if (added.Add(id)) ids.Add(id);
+                    if (_visitStamps[id] == stamp) continue;
+                    _visitStamps[id] = stamp;
+                    ids.Add(id);
                 }
             }
             ids.Sort();
@@ -826,10 +834,10 @@ namespace CaeMesh
         /// </summary>
         private bool HasStuckCorner(List<int> regionNodes, List<int> regionElementIds, double threshold)
         {
-            HashSet<int> freeNodes = new HashSet<int>();
+            int stamp = NextStamp(_points.Length);
             foreach (var node in regionNodes)
             {
-                if (!_fixed[node] && _nodeElements[node].Count > 0) freeNodes.Add(node);
+                if (!_fixed[node] && _nodeElements[node].Count > 0) _visitStamps[node] = stamp;
             }
             foreach (var id in regionElementIds)
             {
@@ -837,8 +845,8 @@ namespace CaeMesh
                 int n = nodes.Length;
                 for (int c = 0; c < n; c++)
                 {
-                    if (freeNodes.Contains(nodes[c]) || freeNodes.Contains(nodes[(c + 1) % n]) ||
-                        freeNodes.Contains(nodes[(c + n - 1) % n])) continue;
+                    if (_visitStamps[nodes[c]] == stamp || _visitStamps[nodes[(c + 1) % n]] == stamp ||
+                        _visitStamps[nodes[(c + n - 1) % n]] == stamp) continue;
                     double quality = GetCornerQuality(nodes, c);
                     if (!(quality > 0 && quality >= threshold)) return true;
                 }

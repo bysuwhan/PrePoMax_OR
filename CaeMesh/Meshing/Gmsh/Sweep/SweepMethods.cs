@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using CaeGlobals;
 using CaeMesh.Sweep;
 
@@ -38,6 +39,8 @@ namespace CaeMesh
     public static class SweepMethods
     {
         // Variables
+        // Avoid scheduling a second worker on small source faces.
+        private const int MinNodesForParallelFits = 512;
         private const int _maxSolverIterations = 500;
         private const double _solverTolerance = 1E-8;
         private const double _relaxation = 0.5;
@@ -102,17 +105,30 @@ namespace CaeMesh
             double minimum = 0;
             double maximum = 0;
             int numInverted = 0;
-            foreach (bool localFits in new bool[] { false, true })
+            // Only the two independent interior fits run together. Read Gmsh once, then project and judge
+            // the candidates on the calling thread in their original order.
+            SweepMeshData global = SweepMeshData.Create(block, surfaceIdEdgeIds);
+            SweepMeshData local = global.CreateMorphTrial();
+            SweepLaplacian laplacian = SweepLaplacian.Create(global);
+            if (global.NumNodes >= MinNodesForParallelFits && Environment.ProcessorCount > 1)
             {
-                SweepMeshData trial = SweepMeshData.Create(block, surfaceIdEdgeIds);
+                Parallel.Invoke(() => MorphLayers(global, laplacian, false), () => MorphLayers(local, laplacian, true));
+            }
+            else
+            {
+                MorphLayers(global, laplacian, false);
+                MorphLayers(local, laplacian, true);
+            }
+            foreach (var trial in new SweepMeshData[] { global, local })
+            {
                 TargetProjection trialProjection;
                 double trialDistance;
                 bool trialFlip;
                 double trialMinimum;
                 double trialMaximum;
                 int trialInverted;
-                LayNodes(trial, block, localFits, numGlobalSmoothSteps, capNodeOrigins, out trialProjection,
-                         out trialDistance, out trialFlip, out trialMinimum, out trialMaximum, out trialInverted);
+                ProjectAndEvaluate(trial, block, numGlobalSmoothSteps, capNodeOrigins, out trialProjection,
+                                   out trialDistance, out trialFlip, out trialMinimum, out trialMaximum, out trialInverted);
                 if (data == null || trialInverted < numInverted ||
                     (trialInverted == numInverted &&
                      (trialMinimum > minimum + _qualityTolerance ||
@@ -150,16 +166,17 @@ namespace CaeMesh
             //
             if (!block.ClosesRing) KeepCapNodeOrigins(data, capNodeOrigins);
         }
-        private static void LayNodes(SweepMeshData data, SweepBlock block, bool localFits, int numGlobalSmoothSteps,
-                                     Dictionary<IntPtr, IntPtr> capNodeOrigins, out TargetProjection projection,
-                                     out double maxDistance, out bool flip, out double minimum, out double maximum,
-                                     out int numInverted)
+        private static void MorphLayers(SweepMeshData data, SweepLaplacian laplacian, bool localFits)
         {
-            // Interior of every layer
-            SweepLaplacian laplacian = SweepLaplacian.Create(data);
             SweepLayerMorph.MorphLayers(data, laplacian, _maxSolverIterations, _solverTolerance, localFits);
             if (data.BlendPinnedLines())
                 SweepLayerMorph.MorphLayers(data, laplacian, _maxSolverIterations, _solverTolerance, localFits);
+        }
+        private static void ProjectAndEvaluate(SweepMeshData data, SweepBlock block, int numGlobalSmoothSteps,
+                                               Dictionary<IntPtr, IntPtr> capNodeOrigins, out TargetProjection projection,
+                                               out double maxDistance, out bool flip, out double minimum, out double maximum,
+                                               out int numInverted)
+        {
             // Target layer onto the geometry, correction spread back along the sweep lines. A block closing a ring
             // ends on the meshed source the ring started from, node for node, and leaves no cap of its own
             projection = null;

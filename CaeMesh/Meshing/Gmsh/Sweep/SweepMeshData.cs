@@ -142,6 +142,18 @@ namespace CaeMesh.Sweep
             return data;
         }
         /// <summary>
+        /// The other fit uses the same source topology and prescribed lines. Give it its own positions, tags
+        /// and boundary flags. Blending pinned lines replaces the interior list without modifying the original.
+        /// </summary>
+        internal SweepMeshData CreateMorphTrial()
+        {
+            SweepMeshData trial = (SweepMeshData)MemberwiseClone();
+            trial._coords = (double[])_coords.Clone();
+            trial._nodeTags = (IntPtr[])_nodeTags.Clone();
+            trial._isBoundaryNode = (bool[])_isBoundaryNode.Clone();
+            return trial;
+        }
+        /// <summary>
         /// Pins the sweep lines between the edges splitting the source inside and the edges of the target above
         /// them: every node of such a source edge is paired with the node of the target edge it stands below, and
         /// the target node of the line is the target edge's node itself, so that a neighbour standing on the

@@ -350,9 +350,9 @@ namespace CaeMesh
             int[][] neighbours;
             GetRegionCorners(elements, freeNodes, out nodeIndex, out cornerStart, out cornerElements, out cornerIndices,
                              out neighbours);
-            int index;
             Vector256<double> minCorners, energies;
             QuadPlaneStencil stencil = new QuadPlaneStencil(points, orientation);
+            bool[] changed = new bool[numOfFree];
             // Untangling, and the worst corners raised
             double floor = GetMinScaledJacobian(points, elements, orientation);
             if (floor <= 0 || floor < target)
@@ -365,9 +365,12 @@ namespace CaeMesh
                     double maxRaise = 0;
                     for (int i = 0; i < numOfFree; i++)
                     {
+                        // Only a move in an incident element can change the next search at this node.
+                        if (sweep > 0 && !changed[i]) continue;
+                        changed[i] = false;
                         double[] point = points[freeNodes[i]];
                         stencil.Load(freeNodes[i], elements, cornerElements, cornerIndices, cornerStart[i], cornerStart[i + 1]);
-                        stencil.Measure(Vector256.Create(point[0]), Vector256.Create(point[1]), out minCorners, out energies);
+                        minCorners = stencil.MeasureCorners(Vector256.Create(point[0]), Vector256.Create(point[1]));
                         double current = minCorners[0];
                         if ((current > 0 && current >= target) || neighbours[i].Length == 0) continue;
                         folded = true;
@@ -382,8 +385,8 @@ namespace CaeMesh
                             for (int d = 0; d < SearchDirections.Length; d++)
                             {
                                 if (d % 4 == 0)
-                                    stencil.Measure(Vector256.Create(x0) + SearchX[d / 4] * step,
-                                                    Vector256.Create(y0) + SearchY[d / 4] * step, out minCorners, out energies);
+                                    minCorners = stencil.MeasureCorners(Vector256.Create(x0) + SearchX[d / 4] * step,
+                                                                        Vector256.Create(y0) + SearchY[d / 4] * step);
                                 double q = minCorners[d % 4];
                                 if (q > best)
                                 {
@@ -405,6 +408,8 @@ namespace CaeMesh
                                 step *= 0.5;
                             }
                         }
+                        if (current > start)
+                            MarkChangedNodes(i, elements, cornerStart, cornerElements, nodeIndex, changed);
                         maxRaise = Math.Max(maxRaise, current - start);
                     }
                     if (!folded || !moved || maxRaise < RegionMinRaise) break;
@@ -412,7 +417,6 @@ namespace CaeMesh
                 floor = GetMinScaledJacobian(points, elements, orientation);
             }
             // The condition energy descent, guarded by the worst corner
-            bool[] changed = new bool[numOfFree];
             for (int i = 0; i < numOfFree; i++) changed[i] = true;
             for (int sweep = 0; sweep < maxNumOfSweeps; sweep++)
             {
@@ -494,17 +498,23 @@ namespace CaeMesh
                     double dy = point[1] - startY;
                     if (!(Math.Sqrt(dx * dx + dy * dy) > RegionMoveTolerance * meanLength)) continue;
                     moved = true;
-                    for (int k = cornerStart[i]; k < cornerStart[i + 1]; k++)
-                    {
-                        foreach (var elementNode in elements[cornerElements[k]])
-                        {
-                            if (nodeIndex.TryGetValue(elementNode, out index)) changed[index] = true;
-                        }
-                    }
+                    MarkChangedNodes(i, elements, cornerStart, cornerElements, nodeIndex, changed);
                 }
                 if (!moved) break;
             }
             return GetMinScaledJacobian(points, elements, orientation);
+        }
+        private static void MarkChangedNodes(int i, int[][] elements, int[] cornerStart, int[] cornerElements,
+                                             Dictionary<int, int> nodeIndex, bool[] changed)
+        {
+            for (int k = cornerStart[i]; k < cornerStart[i + 1]; k++)
+            {
+                if (k > cornerStart[i] && cornerElements[k] == cornerElements[k - 1]) continue;
+                foreach (var node in elements[cornerElements[k]])
+                {
+                    if (nodeIndex.TryGetValue(node, out int index)) changed[index] = true;
+                }
+            }
         }
         /// <summary>
         /// The corners every free node of a region changes, as element index and corner index, and its neighbours along
@@ -515,7 +525,7 @@ namespace CaeMesh
                                              out int[][] neighbours)
         {
             int numOfFree = freeNodes.Length;
-            nodeIndex = new Dictionary<int, int>();
+            nodeIndex = new Dictionary<int, int>(numOfFree);
             for (int i = 0; i < numOfFree; i++) nodeIndex[freeNodes[i]] = i;
             // The corners every free node changes, and its neighbours along the element edges
             cornerStart = new int[numOfFree + 1];
@@ -542,13 +552,12 @@ namespace CaeMesh
                 {
                     if (!nodeIndex.TryGetValue(element[p], out index)) continue;
                     // A quad corner is changed by its node and the two next to it, a triangle corner by all three
-                    int[] corners = new int[] { p, (p + n - 1) % n, (p + 1) % n };
-                    foreach (var c in corners)
-                    {
-                        cornerElements[fill[index]] = e;
-                        cornerIndices[fill[index]] = c;
-                        fill[index]++;
-                    }
+                    int first = fill[index];
+                    cornerElements[first] = cornerElements[first + 1] = cornerElements[first + 2] = e;
+                    cornerIndices[first] = p;
+                    cornerIndices[first + 1] = (p + n - 1) % n;
+                    cornerIndices[first + 2] = (p + 1) % n;
+                    fill[index] += 3;
                     AddUnique(neighbourLists[index], element[(p + 1) % n]);
                     AddUnique(neighbourLists[index], element[(p + n - 1) % n]);
                 }
