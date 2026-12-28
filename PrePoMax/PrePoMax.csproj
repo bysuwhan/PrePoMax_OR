@@ -41,7 +41,10 @@
   <!-- crossgen2 is used only by Build\ReadyToRun.targets, which compiles the assemblies of a Release build ahead of time;
        a restore of Debug does not need it -->
   <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(PrePoMaxReadyToRun)' != 'false'">
-    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.win-x64" Version="[$(BundledNETCoreAppPackageVersion)]" />
+    <!-- GmshCaller starts once per part. A newer SDK's native images may be ignored by the target runtime. -->
+    <_PrePoMaxCrossgen2 Include="@(KnownCrossgen2Pack->WithMetadataValue('TargetFramework', '$(TargetFramework.Split('-')[0])'))" />
+    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.win-x64"
+                     Version="[@(_PrePoMaxCrossgen2->'%(Crossgen2PackVersion)')]" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\APIs\APIs.csproj" />
