@@ -1265,6 +1265,15 @@ namespace FileInOut.Output
             double offset;
             double nodeStiffnessPerArea;
             double nodeForcePerArea;
+            double initialSpringStiffness;
+            double initialTensileForce;
+            using (model.UnitSystem.PutInForce())
+            {
+                initialSpringStiffness =
+                    StringForcePerLengthDefaultConverter.ConvertToCurrentUnits(GapSectionData.InitialSpringStiffness);
+                initialTensileForce =
+                    StringForceDefaultConverter.ConvertToCurrentUnits(GapSectionData.InitialTensileForceAtNegativeInfinity);
+            }
             Dictionary<int, double> nodeIdNodeWeight;
             HashSet<string> reservedElementSetNames = model.Mesh.GetReservedElementSetNames();
             // Get all nodes and their normals
@@ -1284,11 +1293,11 @@ namespace FileInOut.Output
                             model.GetDistributedNodalValuesFromSurface(surface.Name, out nodeIdNodeWeight, out area);
                         //
                         nodeStiffnessPerArea = co.SpringStiffness.Value;
-                        if (double.IsNaN(nodeStiffnessPerArea)) nodeStiffnessPerArea = GapSectionData.InitialSpringStiffness;
+                        if (double.IsNaN(nodeStiffnessPerArea)) nodeStiffnessPerArea = initialSpringStiffness;
                         nodeStiffnessPerArea = nodeStiffnessPerArea * segmentFactor / area;
                         //
                         nodeForcePerArea = co.TensileForceAtNegativeInfinity.Value;
-                        if (double.IsNaN(nodeForcePerArea)) nodeForcePerArea = GapSectionData.InitialTensileForceAtNegativeInfinity;
+                        if (double.IsNaN(nodeForcePerArea)) nodeForcePerArea = initialTensileForce;
                         nodeForcePerArea = nodeForcePerArea * segmentFactor / area;
                         //
                         offset = co.Offset.Value;
@@ -2532,14 +2541,26 @@ namespace FileInOut.Output
             int[] slaveFrame = AddJointFrame(center, offsets, ref maxNodeId, ref additionalNodes);
             //
             List<FeElement> springs = new List<FeElement>();
-            AddJointSpringSet(model, joint.Name + "_Master_Springs", masterNodeIds, masterFrame, stiffness, ref maxElementId,
-                              ref additionalElementSetNames, ref additionalSectionData, reservedElementSetNames, springs);
-            AddJointSpringSet(model, joint.Name + "_Slave_Springs", slaveNodeIds, slaveFrame, stiffness, ref maxElementId,
-                              ref additionalElementSetNames, ref additionalSectionData, reservedElementSetNames, springs);
+            Dictionary<int, double[]> frameCoor = new Dictionary<int, double[]>();
+            foreach (var frameNode in additionalNodes) frameCoor[frameNode.Id] = frameNode.Coor;
+            List<FeElement> centerSprings = new List<FeElement>();
+            AddJointSpringSet(model, joint.Name + "_Master_Springs", masterNodeIds, masterFrame, frameCoor, stiffness,
+                              ref maxElementId, ref additionalElementSetNames, ref additionalSectionData,
+                              reservedElementSetNames, springs, centerSprings);
+            AddJointSpringSet(model, joint.Name + "_Slave_Springs", slaveNodeIds, slaveFrame, frameCoor, stiffness,
+                              ref maxElementId, ref additionalElementSetNames, ref additionalSectionData,
+                              reservedElementSetNames, springs, centerSprings);
             string name = joint.Name + "_Springs";
             if (reservedElementSetNames.Contains(name)) name = reservedElementSetNames.GetNextNumberedKey(name);
             reservedElementSetNames.Add(name);
             additionalElementKeywords.Add(new CalElement(FeElementTypeSpring.SPRINGA.ToString(), name, springs));
+            if (centerSprings.Count > 0)
+            {
+                name = joint.Name + "_Center_Springs";
+                if (reservedElementSetNames.Contains(name)) name = reservedElementSetNames.GetNextNumberedKey(name);
+                reservedElementSetNames.Add(name);
+                additionalElementKeywords.Add(new CalElement(FeElementTypeSpring.SPRING2.ToString(), name, centerSprings));
+            }
             //
             AddJointFrameEquations(joint.JointType, axis, masterFrame, slaveFrame, equationParameters);
         }
@@ -2582,11 +2603,18 @@ namespace FileInOut.Output
             }
             return frame;
         }
-        static private void AddJointSpringSet(FeModel model, string name, int[] nodeIds, int[] frame, double stiffness,
-                                              ref int maxElementId, ref HashSet<string> additionalElementSetNames,
+        static private void AddJointSpringSet(FeModel model, string name, int[] nodeIds, int[] frame,
+                                              Dictionary<int, double[]> frameCoor, double stiffness, ref int maxElementId,
+                                              ref HashSet<string> additionalElementSetNames,
                                               ref List<SectionData> additionalSectionData,
-                                              HashSet<string> reservedElementSetNames, List<FeElement> springs)
+                                              HashSet<string> reservedElementSetNames, List<FeElement> springs,
+                                              List<FeElement> centerSprings)
         {
+            // An axial spring has no direction between a region node and a frame node at the same place, so these are
+            // connected by a spring in each of the three directions
+            double size = nodeIds.Max(nodeId => frame.Max(frameNodeId => GetDistance(model.Mesh.Nodes[nodeId].Coor,
+                                                                                     frameCoor[frameNodeId])));
+            List<int>[] centerElementIds = new List<int>[] { new List<int>(), new List<int>(), new List<int>() };
             if (reservedElementSetNames.Contains(name)) name = reservedElementSetNames.GetNextNumberedKey(name);
             reservedElementSetNames.Add(name);
             //
@@ -2595,6 +2623,15 @@ namespace FileInOut.Output
             {
                 foreach (int frameNodeId in frame)
                 {
+                    if (GetDistance(model.Mesh.Nodes[nodeId].Coor, frameCoor[frameNodeId]) <= 1E-6 * size)
+                    {
+                        for (int i = 0; i < centerElementIds.Length; i++)
+                        {
+                            centerSprings.Add(new LinearSpringElement(++maxElementId, new int[] { nodeId, frameNodeId }));
+                            centerElementIds[i].Add(maxElementId);
+                        }
+                        continue;
+                    }
                     springs.Add(new LinearSpringElement(++maxElementId, new int[] { nodeId, frameNodeId }));
                     elementIds.Add(maxElementId);
                 }
@@ -2604,6 +2641,25 @@ namespace FileInOut.Output
             additionalElementSetNames.Add(elementSet.Name);
             // A spring section without a direction is an axial spring
             additionalSectionData.Add(new LinearSpringSectionData("LinearSpringSection", name, 0, stiffness));
+            //
+            for (int i = 0; i < centerElementIds.Length; i++)
+            {
+                if (centerElementIds[i].Count == 0) continue;
+                string centerName = name + "_Center_" + (i + 1);
+                if (reservedElementSetNames.Contains(centerName))
+                    centerName = reservedElementSetNames.GetNextNumberedKey(centerName);
+                reservedElementSetNames.Add(centerName);
+                elementSet = new FeElementSet(centerName, centerElementIds[i].ToArray());
+                model.Mesh.ElementSets.Add(elementSet.Name, elementSet);
+                additionalElementSetNames.Add(elementSet.Name);
+                additionalSectionData.Add(new LinearSpringSectionData("LinearSpringSection", centerName, i + 1, i + 1,
+                                                                      stiffness));
+            }
+        }
+        static private double GetDistance(double[] coorA, double[] coorB)
+        {
+            return Math.Sqrt(Math.Pow(coorA[0] - coorB[0], 2) + Math.Pow(coorA[1] - coorB[1], 2) +
+                             Math.Pow(coorA[2] - coorB[2], 2));
         }
         static private void AddJointFrameEquations(JointTypeEnum jointType, double[] axis, int[] masterFrame, int[] slaveFrame,
                                                    List<double[]> equationParameters)
@@ -2978,6 +3034,7 @@ namespace FileInOut.Output
             if (loadTypes.Contains(typeof(BodyFlux))) loadTypes.Add(typeof(DFlux));     // both are written as *Dflux
             bool cyclicSymmetry = model.Constraints.Any(entry => entry.Value.Active &&
                                                                  entry.Value is CyclicSymmetry);
+            Step energyStep = GetFirstStepWithoutNeededEnergy(model);
             //
             if (model.StepCollection.GetNumberOfActiveSteps() == 0 && model.StepCollection.OnlyCheckModel)
             {
@@ -3226,12 +3283,25 @@ namespace FileInOut.Output
                 title = new CalTitle("Field outputs", "");
                 calStepHeader.AddKeyword(title);
                 //
+                bool addEnergy = step == energyStep;
                 foreach (var fieldOutputEntry in step.FieldOutputs)
                 {
                     if (step.Active && fieldOutputEntry.Value.Active)
-                        AppendFieldOutput(model, step, fieldOutputEntry.Value, title);
+                    {
+                        FieldOutput fieldOutput = fieldOutputEntry.Value;
+                        if (addEnergy && fieldOutput is ElementFieldOutput elementFieldOutput)
+                        {
+                            elementFieldOutput = elementFieldOutput.DeepClone();
+                            elementFieldOutput.Variables |= ElementFieldVariable.ENER;
+                            fieldOutput = elementFieldOutput;
+                            addEnergy = false;
+                        }
+                        AppendFieldOutput(model, step, fieldOutput, title);
+                    }
                     else title.AddKeyword(new CalDeactivated(fieldOutputEntry.Value.Name));
                 }
+                if (addEnergy)
+                    AppendFieldOutput(model, step, new ElementFieldOutput("Energy", ElementFieldVariable.ENER), title);
                 //
                 title = new CalTitle("End step", "");
                 calStepHeader.AddKeyword(title);
@@ -3553,6 +3623,36 @@ namespace FileInOut.Output
                 parent.AddKeyword(sectionPrint);
             }
             else throw new NotImplementedException();
+        }
+        static private Step GetFirstStepWithoutNeededEnergy(FeModel model)
+        {
+            // CalculiX stops when the energy is needed for the first time in a later nonlinear step
+            Step[] steps = model.StepCollection.StepsList.Where(step => step.Active && !(step is InitialStep) &&
+                                                                        !(step is BoundaryDisplacementStep)).ToArray();
+            Step energyStep = steps.FirstOrDefault(NeedsEnergy);
+            if (energyStep == null || energyStep == steps[0] || energyStep is FrequencyStep ||
+                energyStep is ComplexFrequencyStep || energyStep is BuckleStep) return null;
+            return steps[0];
+        }
+        static private bool NeedsEnergy(Step step)
+        {
+            if (step is DynamicStep) return true;
+            if (step is UncoupledTempDispStep uncoupledTempDispStep && !uncoupledTempDispStep.SteadyState) return true;
+            foreach (var fieldOutput in step.FieldOutputs.Values)
+            {
+                if (!fieldOutput.Active) continue;
+                if (fieldOutput is ElementFieldOutput efo && efo.Variables.HasFlag(ElementFieldVariable.ENER)) return true;
+                if (fieldOutput is ContactFieldOutput cfo && cfo.Variables.HasFlag(ContactFieldVariable.CELS)) return true;
+            }
+            foreach (var historyOutput in step.HistoryOutputs.Values)
+            {
+                if (!historyOutput.Active) continue;
+                if (historyOutput is ElementHistoryOutput eho &&
+                    (eho.Variables & (ElementHistoryVariable.ENER | ElementHistoryVariable.ELSE |
+                                      ElementHistoryVariable.ELKE)) != 0) return true;
+                if (historyOutput is ContactHistoryOutput cho && cho.Variables.HasFlag(ContactHistoryVariable.CELS)) return true;
+            }
+            return false;
         }
         static private void AppendFieldOutput(FeModel model, Step step, FieldOutput fieldOutput, CalculixKeyword parent)
         {

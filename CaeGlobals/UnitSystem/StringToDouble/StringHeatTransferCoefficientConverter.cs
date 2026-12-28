@@ -252,7 +252,7 @@ namespace CaeGlobals
                 {
                     GetConversionFromSI(out conversionFromSI);
                     //
-                    if (Math.Abs(conversionToSI - 1 / conversionFromSI) > 1E-6)
+                    if (Math.Abs(conversionToSI * conversionFromSI - 1) > 1E-6)
                         valueDouble *= conversionToSI * conversionFromSI;
                 }
                 //

@@ -216,7 +216,7 @@ namespace CaeGlobals
                     // 1 inch = 0.0254 meters
                     // 1 s = 1 s
                     // 1 ∆F = 0.555555556 ∆K
-                    conversionToSI = 315.2283038;
+                    conversionToSI = 1838.411466;
                 }
                 else throw new ArgumentException(error);
             }
@@ -267,7 +267,7 @@ namespace CaeGlobals
                 // 1 inch = 0.0254 meters
                 // 1 s = 1 s
                 // 1 ∆F = 0.555555556 ∆K
-                conversionFromSI = 1 / 315.2283038;
+                conversionFromSI = 1 / 1838.411466;
             }
             // To no unit
             else if (HasNoUnit)
@@ -300,7 +300,7 @@ namespace CaeGlobals
                 {
                     GetConversionFromSI(out conversionFromSI);
                     //
-                    if (Math.Abs(conversionToSI - 1 / conversionFromSI) > 1E-6)
+                    if (Math.Abs(conversionToSI * conversionFromSI - 1) > 1E-6)
                         valueDouble *= conversionToSI * conversionFromSI;
                 }
                 //

@@ -1994,7 +1994,12 @@ namespace CaeModel
                         double area = 0;
                         nodalValues = null;
                         // The distribution needs the section thicknesses of the shell edge faces
-                        try { GetDistributedNodalValuesFromSurface(surface.Name, out nodalValues, out area); }
+                        try
+                        {
+                            if (_properties.ModelSpace == ModelSpaceEnum.Axisymmetric)
+                                GetRevolvedDistributedNodalValuesFromSurface(surface.Name, out nodalValues, out area);
+                            else GetDistributedNodalValuesFromSurface(surface.Name, out nodalValues, out area);
+                        }
                         catch { area = 0; }
                         //
                         if (nodalValues != null && area > 0)
@@ -2020,7 +2025,8 @@ namespace CaeModel
         private void AddPointMass(double pointMass, double[] coor, ref double mass, double[] firstMoment)
         {
             mass += pointMass;
-            firstMoment[0] += pointMass * coor[0];
+            // The mass of an axisymmetric model lies on a ring around the axis of revolution
+            if (_properties.ModelSpace != ModelSpaceEnum.Axisymmetric) firstMoment[0] += pointMass * coor[0];
             firstMoment[1] += pointMass * coor[1];
             firstMoment[2] += pointMass * coor[2];
         }
@@ -8513,6 +8519,11 @@ namespace CaeModel
             //
             FeSurface surface = _mesh.Surfaces[load.SurfaceName];
             if (surface.ElementFaces == null) return 0;
+            if (_properties.ModelSpace == ModelSpaceEnum.Axisymmetric)
+            {
+                GetRevolvedDistributedNodalValuesFromSurface(surface.Name, out _, out area);
+                return area;
+            }
             //
             foreach (var entry in surface.ElementFaces)
             {
@@ -8549,7 +8560,10 @@ namespace CaeModel
             {
                 double area;
                 Dictionary<int, double> nodalForces;
-                GetDistributedNodalValuesFromSurface(load.SurfaceName, out nodalForces, out area);
+                if (_properties.ModelSpace == ModelSpaceEnum.Axisymmetric)
+                    GetRevolvedDistributedNodalValuesFromSurface(load.SurfaceName, out nodalForces, out area);
+                else
+                    GetDistributedNodalValuesFromSurface(load.SurfaceName, out nodalForces, out area);
                 //
                 double f1ByArea = load.F1.Value / area;
                 double f2ByArea = load.F2.Value / area;
@@ -8602,6 +8616,7 @@ namespace CaeModel
             double[] force;
             double[] nodalForce;
             double[] faceNormal;
+            bool axisymmetric = _properties.ModelSpace == ModelSpaceEnum.Axisymmetric;
             double[][] magnitudeByComponent;
             double[][] nodalForceMagnitudes;
             FeElement element;
@@ -8669,8 +8684,10 @@ namespace CaeModel
                     nodalForceMagnitudes = new double[distribution.NumOfComponents][];
                     for (int i = 0; i < nodalForceMagnitudes.Length; i++)
                     {
-                        nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, magnitudeByComponent[i]);
+                        if (axisymmetric) nodalForceMagnitudes[i] = GetRevolvedEdgeNodalAreas(nodeIds, magnitudeByComponent[i]);
+                        else nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, magnitudeByComponent[i]);
                     }
+                    if (axisymmetric) A = 1;
                     // Force vectors
                     for (int i = 0; i < nodeIds.Length; i++)
                     {
@@ -9208,7 +9225,8 @@ namespace CaeModel
                 }
             }
         }
-        private double[] GetRevolvedEdgeNodalAreas(int[] nodeIds)
+        // With nodal values the shares are multiplied by the value, interpolated along the edge
+        private double[] GetRevolvedEdgeNodalAreas(int[] nodeIds, double[] nodalValues = null)
         {
             if (nodeIds.Length != 2 && nodeIds.Length != 3)
                 throw new CaeException("A surface of an axisymmetric model must consist of element edges.");
@@ -9223,6 +9241,7 @@ namespace CaeModel
             double r;
             double dx;
             double dy;
+            double value;
             double[] n;
             double[] dn;
             double[] nodalAreas = new double[nodeIds.Length];
@@ -9243,14 +9262,16 @@ namespace CaeModel
                 r = 0;
                 dx = 0;
                 dy = 0;
+                value = nodalValues == null ? 1 : 0;
                 for (int i = 0; i < nodeIds.Length; i++)
                 {
+                    if (nodalValues != null) value += n[i] * nodalValues[i];
                     r += n[i] * coor[i][0];
                     dx += dn[i] * coor[i][0];
                     dy += dn[i] * coor[i][1];
                 }
                 for (int i = 0; i < nodeIds.Length; i++)
-                    nodalAreas[i] += gaussWeights[g] * n[i] * 2 * Math.PI * r * Math.Sqrt(dx * dx + dy * dy);
+                    nodalAreas[i] += gaussWeights[g] * n[i] * value * 2 * Math.PI * r * Math.Sqrt(dx * dx + dy * dy);
             }
             return nodalAreas;
         }
@@ -9281,6 +9302,7 @@ namespace CaeModel
             double[] force;
             double[] nodalForce;
             double[] faceNormal;
+            bool axisymmetric = _properties.ModelSpace == ModelSpaceEnum.Axisymmetric;
             double[][] forcePerAreaByValueId;
             double[][] nodalForceMagnitudes;
             FeElement element;
@@ -9328,8 +9350,10 @@ namespace CaeModel
                     nodalForceMagnitudes = new double[load.Interpolator.NumOfValues][];
                     for (int i = 0; i < nodalForceMagnitudes.Length; i++)
                     {
-                        nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, forcePerAreaByValueId[i]);
+                        if (axisymmetric) nodalForceMagnitudes[i] = GetRevolvedEdgeNodalAreas(nodeIds, forcePerAreaByValueId[i]);
+                        else nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, forcePerAreaByValueId[i]);
                     }
+                    if (axisymmetric) A = 1;
                     // Force vectors
                     for (int i = 0; i < nodeIds.Length; i++)
                     {
@@ -9671,7 +9695,8 @@ namespace CaeModel
             if (surface.ElementFaces == null) return null;
             //
             double[][] faceCenters;
-            ConcurrentBag<DLoad> loads = new ConcurrentBag<DLoad>();
+            DLoad[] faceLoads;
+            List<DLoad> loads = new List<DLoad>();
             //
             foreach (var entry in surface.ElementFaces) // this are faces S1, S2, ...
             {
@@ -9686,6 +9711,7 @@ namespace CaeModel
                 );
                 // Pressure
                 double[] pressure = load.GetPressuresForPoints(this, faceCenters);
+                faceLoads = new DLoad[pressure.Length];
                 // Parallel
                 Parallel.For(0, _mesh.ElementSets[entry.Value].Labels.Length, i =>
                 //for (int i = 0; i < _mesh.ElementSets[entry.Value].Labels.Length; i++)
@@ -9697,10 +9723,11 @@ namespace CaeModel
                         DLoad dLoad = new DLoad("ElementID_" + elementId.ToString(), elementId, entry.Key, pressure[i], load.TwoD,
                                                 load.Complex, load.PhaseDeg.Value, true);
                         dLoad.AmplitudeName = load.AmplitudeName;
-                        loads.Add(dLoad);
+                        faceLoads[i] = dLoad;
                     }
                 }
                 );
+                loads.AddRange(faceLoads.Where(faceLoad => faceLoad != null));
             }
             //
             return loads.ToArray();
@@ -9726,30 +9753,20 @@ namespace CaeModel
             Dictionary<int, double[]> nodeIdVelocity;
             initialAngularVelocity.GetTranslationalVelocities(nodeIdCoor, out nodeIdVelocity);
             //
+            // A rigid body turns with the rotation node of its reference point, wherever the reference point is
+            double[] angularVelocity = initialAngularVelocity.GetAngularVelocityVector();
+            foreach (var entry in referencePoints)
+            {
+                if (entry.Value.HasRotationNode && nodeIdVelocity.ContainsKey(entry.Value.ReferenceNodeId))
+                    nodeIdVelocity[entry.Value.RotationNodeId.Value] = angularVelocity;
+            }
+            //
             int count = 0;
-            int nodeId;
             InitialTranslationalVelocity[] translationalVelocities = new InitialTranslationalVelocity[nodeIdVelocity.Count];
             foreach (var entry in nodeIdVelocity)
             {
-                nodeId = entry.Key;
-                // Is the node is on the axis
-                if (nodeId < 0)
-                {
-                    // If the node is a translational node of the reference point, get a rotational node instead
-                    foreach (var rpEntry in referencePoints)
-                    {
-                        if (rpEntry.Value.ReferenceNodeId == -nodeId)
-                        {
-                            nodeId = rpEntry.Value.HasRotationNode
-                                   ? rpEntry.Value.RotationNodeId.Value
-                                   : rpEntry.Value.ReferenceNodeId;
-                            break;
-                        }
-                    }
-                }
-                //
                 translationalVelocities[count++] =
-                    new InitialTranslationalVelocity("_iniTransVel_" + nodeId.ToString(), nodeId,
+                    new InitialTranslationalVelocity("_iniTransVel_" + entry.Key.ToString(), entry.Key,
                                                      entry.Value[0], entry.Value[1], entry.Value[2],
                                                      initialAngularVelocity.TwoD, true);
             }
