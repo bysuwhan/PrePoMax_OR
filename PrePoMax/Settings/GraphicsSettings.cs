@@ -131,8 +131,8 @@ namespace PrePoMax
         internal void ResetBackground(bool darkMode)
         {
             _backgroundType = BackgroundType.Gradient;
-            _topColor = darkMode ? Color.FromArgb(34, 39, 48) : Color.Gainsboro;
-            _bottomColor = darkMode ? Color.FromArgb(65, 73, 84) : Color.WhiteSmoke;
+            _topColor = darkMode ? Color.FromArgb(39, 39, 39) : Color.Gainsboro;
+            _bottomColor = darkMode ? Color.FromArgb(72, 72, 72) : Color.WhiteSmoke;
         }
         public void Reset()
         {

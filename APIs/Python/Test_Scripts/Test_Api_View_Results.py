@@ -289,7 +289,7 @@ def test_the_light_picture():
     refused = os.path.join(TEMPORARY_FOLDER, "PyTest_View_Light_Refused.png")
     try:
         # A picture of a dark viewport is light unless it is asked for as the viewport shows it
-        set_viewport_background(True, Color.FromArgb(34, 39, 48), Color.FromArgb(65, 73, 84))
+        set_viewport_background(True, Color.FromArgb(39, 39, 39), Color.FromArgb(72, 72, 72))
         light = pmx.view.save_image()
         check(read_corner_brightness(light) > 200, "a picture of a dark viewport must be light by default: " +
               str(read_corner_brightness(light)))
