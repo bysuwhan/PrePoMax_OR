@@ -32,6 +32,9 @@ namespace UserControls
         protected int _minTopLvHeight;
         protected int _initialFormHeight;
         private int _addedTopGbHeight;
+        private int _addedFormHeight;
+        private int _shownFormHeight;
+        private bool _formHeightSetByUser;
         protected int _initialTopGbHeight;
         protected int _initialTopLvHeight;
         protected int _initialBetweenHeight;
@@ -81,9 +84,11 @@ namespace UserControls
             if (Visible)
             {
                 SetInitialHeights();
+                AddFormHeight();
                 //
                 OnListViewTypeSelectedIndexChanged();
             }
+            else RemoveAddedFormHeight();
         }
         protected override void OnDpiScaling()
         {
@@ -99,10 +104,14 @@ namespace UserControls
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
             _dpiChanged = true;
+            // The form is scaled with its own height
+            bool shown = _shownFormHeight != 0;
+            RemoveAddedFormHeight();
             //
             base.OnDpiChanged(e);
             //
             if (Visible) SetInitialHeights();
+            if (shown) AddFormHeight();
         }
         private void SetInitialHeights()
         {
@@ -133,6 +142,42 @@ namespace UserControls
             _initialBottomGbHeight = gbProperties.Height;
             //
             _numItems = lvTypes.Items.Count;
+        }
+        // The form grows downwards to show all items of the list, as far as the screen allows
+        private void AddFormHeight()
+        {
+            if (!_formHeightSetByUser)
+            {
+                int missingHeight = _maxTopLvHeight - lvTypes.Height;
+                int availableHeight = Screen.FromControl(this).WorkingArea.Bottom - Bottom;
+                int addedHeight = Math.Min(missingHeight, availableHeight);
+                if (addedHeight > 0)
+                {
+                    // The change of the height can change the DPI, which sets the added height again
+                    _addedFormHeight = addedHeight;
+                    _shownFormHeight = Height + addedHeight;
+                    Height = _shownFormHeight;
+                }
+            }
+            _shownFormHeight = Height;
+        }
+        // The hidden form has its own height again, since its next location depends on it
+        private void RemoveAddedFormHeight()
+        {
+            if (_shownFormHeight != 0 && Height != _shownFormHeight)
+            {
+                _formHeightSetByUser = true;
+                _addedFormHeight = 0;
+            }
+            _shownFormHeight = 0;
+            //
+            if (_addedFormHeight != 0)
+            {
+                int addedHeight = _addedFormHeight;
+                _addedFormHeight = 0;
+                _numItems = lvTypes.Items.Count;
+                Height -= addedHeight;
+            }
         }
         private void lvTypes_SelectedIndexChanged(object sender, EventArgs e)
         {
