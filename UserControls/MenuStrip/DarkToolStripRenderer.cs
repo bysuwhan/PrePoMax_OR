@@ -16,6 +16,16 @@ namespace UserControls
     internal sealed class DarkToolStripRenderer : ToolStripProfessionalRenderer
     {
         // Overrides                                                                                                                
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (e.Item.Enabled && e.TextColor.IsSystemColor) e.TextColor = DarkTheme.Text;
+            base.OnRenderItemText(e);
+        }
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            if (e.Item != null && e.Item.Enabled) e.ArrowColor = DarkTheme.Text;
+            base.OnRenderArrow(e);
+        }
         protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
         {
             // WinForms darkens disabled images almost to black. Fade the original drawing so its details stay visible.

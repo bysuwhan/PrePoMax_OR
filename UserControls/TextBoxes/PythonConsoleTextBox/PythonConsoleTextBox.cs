@@ -34,11 +34,11 @@ namespace UserControls
         private readonly TextStyle _promptStyle =
             DarkTheme.CreateTextStyle(Brushes.DarkBlue, Brushes.LightSkyBlue, FontStyle.Bold);
         private readonly TextStyle _outputStyle =
-            DarkTheme.CreateTextStyle(Brushes.Black, Brushes.Gainsboro, FontStyle.Regular);
+            DarkTheme.CreateTextStyle(Brushes.Black, DarkTheme.TextBrush, FontStyle.Regular);
         private readonly TextStyle _errorStyle =
             DarkTheme.CreateTextStyle(Brushes.DarkRed, Brushes.Salmon, FontStyle.Regular);
         private readonly TextStyle _introStyle =
-            DarkTheme.CreateTextStyle(Brushes.DarkGreen, Brushes.LightGreen, FontStyle.Italic);
+            DarkTheme.CreateTextStyle(Brushes.DarkGreen, DarkTheme.CommentBrush, FontStyle.Italic);
         private readonly PythonTextBoxSyntaxHighlighter _syntaxHighlighter = new PythonTextBoxSyntaxHighlighter();
         private PythonConsoleFastTextBox _textBox;
         private AutocompleteMenu _autocompleteMenu;

@@ -27,7 +27,7 @@ namespace UserControls
         private float _startFontSize;
         private readonly Style[] _allStyles;
         private readonly Style _greenStyle =
-            DarkTheme.CreateTextStyle(Brushes.Green, Brushes.LightGreen, FontStyle.Regular, true);
+            DarkTheme.CreateTextStyle(Brushes.Green, DarkTheme.CommentBrush, FontStyle.Regular, true);
         private readonly Style _blueStyle =
             DarkTheme.CreateTextStyle(Brushes.Blue, Brushes.LightSkyBlue, FontStyle.Regular);
         private readonly Style _grayStyle =

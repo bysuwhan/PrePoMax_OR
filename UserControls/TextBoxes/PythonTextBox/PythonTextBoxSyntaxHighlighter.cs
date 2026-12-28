@@ -22,7 +22,7 @@ namespace UserControls
         private readonly TextStyle _stringStyle =
             DarkTheme.CreateTextStyle(Brushes.Brown, Brushes.LightSalmon, FontStyle.Regular);
         private readonly TextStyle _commentStyle =
-            DarkTheme.CreateTextStyle(Brushes.Green, Brushes.LightGreen, FontStyle.Italic);
+            DarkTheme.CreateTextStyle(Brushes.Green, DarkTheme.CommentBrush, FontStyle.Italic);
         private readonly TextStyle _numberStyle =
             DarkTheme.CreateTextStyle(Brushes.DarkCyan, Brushes.Turquoise, FontStyle.Regular);
 

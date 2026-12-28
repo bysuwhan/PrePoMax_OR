@@ -22,7 +22,7 @@ namespace UserControls
         // Variables                                                                                                                
         public static readonly Color Surface = Color.FromArgb(41, 45, 51);
         public static readonly Color Input = Color.FromArgb(31, 35, 40);
-        public static readonly Color Text = Color.FromArgb(222, 227, 234);
+        public static readonly Color Text = Color.FromArgb(197, 204, 214);
         public static readonly Color Muted = Color.FromArgb(155, 164, 176);
         public static readonly Color Border = Color.FromArgb(63, 69, 77);
         public static readonly Color GridLine = Color.FromArgb(53, 59, 66);
@@ -35,6 +35,8 @@ namespace UserControls
         public static readonly Color Hover = Color.FromArgb(54, 74, 94);
         public static readonly Color Selection = Color.FromArgb(37, 83, 133);
         public static readonly Color Accent = Color.FromArgb(104, 175, 255);
+        internal static readonly Brush TextBrush = new SolidBrush(Text);
+        internal static readonly Brush CommentBrush = new SolidBrush(Color.FromArgb(150, 210, 150));
 
 
         // Properties                                                                                                               
@@ -298,6 +300,8 @@ namespace UserControls
             });
             button.FlatStyle = FlatStyle.Flat;
             button.BackColor = Input;
+            // The dark button renderer uses ForeColor only after it has changed, and the parent already gave this color.
+            button.ForeColor = Muted;
             button.ForeColor = Text;
             button.FlatAppearance.MouseOverBackColor = Hover;
             button.FlatAppearance.MouseDownBackColor = Selection;
