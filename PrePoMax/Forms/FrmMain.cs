@@ -2444,14 +2444,11 @@ namespace PrePoMax
                 // Toolbar View
                 tsViews.DisableMouseButtons = true;
                 // Toolbar Symbols
-                tslColorBy.Enabled = false;
-                tscbColorBy.Enabled = false;
-                tslSymbols.Enabled = false;
-                tscbSymbols.Enabled = false;
+                bool colorByEnabled = false;
+                bool symbolsEnabled = false;
                 UpdateSymbolsList();
                 // Toolbar Results
-                tsResultDeformation.Enabled = false;
-                tsResults.Enabled = false;
+                bool resultsEnabled = false;
                 // Vtk
                 bool vtkVisible = false;
                 // Tree
@@ -2502,8 +2499,7 @@ namespace PrePoMax
                     // Toolbar View
                     tsViews.DisableMouseButtons = false;
                     // Toolbar Symbols
-                    tslColorBy.Enabled = true;
-                    tscbColorBy.Enabled = true;
+                    colorByEnabled = true;
                     // Vtk
                     vtkVisible = true;
                 }
@@ -2524,10 +2520,8 @@ namespace PrePoMax
                     // Toolbar View
                     tsViews.DisableMouseButtons = false;
                     // Toolbar Symbols
-                    tslColorBy.Enabled = true;
-                    tscbColorBy.Enabled = true;
-                    tslSymbols.Enabled = true;
-                    tscbSymbols.Enabled = true;
+                    colorByEnabled = true;
+                    symbolsEnabled = true;
                     // Vtk
                     vtkVisible = true;
                 }
@@ -2543,16 +2537,20 @@ namespace PrePoMax
                     // Toolbar View
                     tsViews.DisableMouseButtons = false;
                     // Toolbar Symbols
-                    tslColorBy.Enabled = true;
-                    tscbColorBy.Enabled = true;
-                    tslSymbols.Enabled = true;
-                    tscbSymbols.Enabled = true;
+                    colorByEnabled = true;
+                    symbolsEnabled = true;
                     // Toolbar Results
-                    tsResultDeformation.Enabled = true;
-                    tsResults.Enabled = true;
+                    resultsEnabled = true;
                     // Vtk
                     vtkVisible = true;
                 }
+                // The combo boxes are painted at once when disabled, so their tool strips get only the final state
+                tslColorBy.Enabled = colorByEnabled;
+                tscbColorBy.Enabled = colorByEnabled;
+                tslSymbols.Enabled = symbolsEnabled;
+                tscbSymbols.Enabled = symbolsEnabled;
+                tsResultDeformation.Enabled = resultsEnabled;
+                tsResults.Enabled = resultsEnabled;
                 // Tree
                 SetStateReady(Globals.RenderingText);
                 //                      Buttons                                                         
@@ -3081,11 +3079,12 @@ namespace PrePoMax
         {
             if (_controller.CurrentResult != null && _controller.CurrentResult.Mesh != null)
             {
-                SetResultNames();
                 // Reset the previous step and increment
                 SetAllStepAndIncrementIds(true);
                 // Set last increment
                 SetDefaultStepAndIncrementIds();
+                // This paints the tool strips, so the other lists are already set
+                SetResultNames();
                 // Show the selection in the results tree
                 SelectFirstComponentOfFirstFieldOutput();
             }
@@ -12486,19 +12485,17 @@ namespace PrePoMax
             InvokeIfRequired(() =>
             {
                 _suppressSymbolChanged = true;
-                // Clear symbols dropdown
-                tscbSymbols.Items.Clear();
-                tscbSymbols.Items.Add(Globals.SymbolNone);
-                tscbSymbols.SelectedIndex = 0;
+                List<string> symbolNames = new List<string>() { Globals.SymbolNone };
                 //
                 if (_controller.CurrentView == ViewGeometryModelResults.Geometry) { }
                 else if (_controller.CurrentView == ViewGeometryModelResults.Model)
                 {
-                    tscbSymbols.Items.Add(Globals.SymbolModel);
-                    tscbSymbols.Items.AddRange(_controller.GetStepNames());
+                    symbolNames.Add(Globals.SymbolModel);
+                    symbolNames.AddRange(_controller.GetStepNames());
                 }
                 else if (_controller.CurrentView == ViewGeometryModelResults.Results)
-                    tscbSymbols.Items.Add(Globals.SymbolResult);
+                    symbolNames.Add(Globals.SymbolResult);
+                UpdateComboBoxItems(tscbSymbols, symbolNames);
                 // Retrieve the selected index
                 int index = int.MaxValue;
                 if (_selectedSymbolIndex != null && !_selectedSymbolIndex.TryGetValue(_controller.CurrentView, out index))
@@ -12508,10 +12505,24 @@ namespace PrePoMax
                 // Check the index
                 index = Math.Min(index, tscbSymbols.Items.Count - 1);
                 // Set the index
-                tscbSymbols.SelectedIndex = index;
+                if (tscbSymbols.SelectedIndex != index) tscbSymbols.SelectedIndex = index;
+                else _controller.SetSymbolsName(tscbSymbols.SelectedItem.ToString());
                 //
                 _suppressSymbolChanged = false;
             });
+        }
+        // A combo box in a tool strip is painted at once when an item is added or removed, so the first items that stay
+        // the same are kept, together with their selection
+        private static void UpdateComboBoxItems(ToolStripComboBox comboBox, IList<string> items)
+        {
+            int numOfKept = 0;
+            while (numOfKept < comboBox.Items.Count && numOfKept < items.Count &&
+                   (string)comboBox.Items[numOfKept] == items[numOfKept]) numOfKept++;
+            //
+            if (numOfKept == 0) comboBox.Items.Clear();
+            else while (comboBox.Items.Count > numOfKept) comboBox.Items.RemoveAt(comboBox.Items.Count - 1);
+            //
+            if (numOfKept < items.Count) comboBox.Items.AddRange(items.Skip(numOfKept).ToArray());
         }
         public void SelectOneNameInSymbolsNames(string name)
         {
@@ -12649,16 +12660,16 @@ namespace PrePoMax
         {
             InvokeIfRequired(() =>
             {
-                tscbResultNames.Items.Clear();
                 string[] allResultNames = _controller.AllResults.GetResultNames();
+                string currentResultName = _controller.AllResults.GetCurrentResultName();
+                if (currentResultName == null) tscbResultNames.Items.Clear();   // also clears the selection
+                UpdateComboBoxItems(tscbResultNames, allResultNames ?? new string[0]);
                 if (allResultNames != null && allResultNames.Length > 0)
                 {
-                    foreach (var name in allResultNames) tscbResultNames.Items.Add(name);
                     // Drop down width
                     int maxWidth = GetMaxStringWidth(allResultNames, tscbResultNames.Font);
                     tscbResultNames.DropDownWidth = maxWidth;
                     //
-                    string currentResultName = _controller.AllResults.GetCurrentResultName();
                     if (currentResultName != null) tscbResultNames.SelectedItem = currentResultName;
                     //
                     ResizeResultNamesComboBox();
@@ -12742,7 +12753,11 @@ namespace PrePoMax
             currentWidth += LogicalToDeviceUnits(20); // to account for the drop down arrow
             if (currentWidth < LogicalToDeviceUnits(125)) currentWidth = LogicalToDeviceUnits(125);
             else if (currentWidth > LogicalToDeviceUnits(400)) currentWidth = LogicalToDeviceUnits(400);
-            tscbResultNames.Size = new Size(currentWidth, tscbResultNames.Height);
+            if (tscbResultNames.Width != currentWidth)
+            {
+                tscbResultNames.Size = new Size(currentWidth, tscbResultNames.Height);
+                tsResultDeformation.PerformLayout();    // the first layout leaves a gap to the next tool strip
+            }
             //
             Application.DoEvents();
         }
@@ -14107,7 +14122,6 @@ namespace PrePoMax
                 }
                 // Set all increments
                 tscbStepAndIncrement.SelectedIndexChanged -= tscbStepAndIncrement_SelectionChanged;  // detach event
-                tscbStepAndIncrement.Items.Clear();
                 Dictionary<int, int[]> allIds = _controller.CurrentResult.GetAllExistingIncrementIds();
                 List<string> stepIncrements = new List<string>();
                 int lastStepId = 1;
@@ -14121,7 +14135,7 @@ namespace PrePoMax
                     }
                     lastStepId = entry.Key;
                 }
-                tscbStepAndIncrement.Items.AddRange(stepIncrements.ToArray());
+                UpdateComboBoxItems(tscbStepAndIncrement, stepIncrements);
                 tscbStepAndIncrement.SelectedIndexChanged += tscbStepAndIncrement_SelectionChanged;  // reattach event
                 // Reselect previous step and increment
                 if (prevStepIncrementIds != null)
@@ -14131,6 +14145,16 @@ namespace PrePoMax
                     SetStepAndIncrementIds(stepId, incrementId);
                 }
                 else SetDefaultStepAndIncrementIds();
+                // A kept selection that is not the plotted increment is removed
+                FieldData fieldData = _controller.CurrentFieldData;
+                if (tscbStepAndIncrement.SelectedIndex != -1 &&
+                    (fieldData == null || (string)tscbStepAndIncrement.SelectedItem !=
+                                          fieldData.StepId + ", " + fieldData.StepIncrementId))
+                {
+                    tscbStepAndIncrement.SelectedIndexChanged -= tscbStepAndIncrement_SelectionChanged;  // detach event
+                    tscbStepAndIncrement.SelectedIndex = -1;
+                    tscbStepAndIncrement.SelectedIndexChanged += tscbStepAndIncrement_SelectionChanged;  // reattach event
+                }
             });
         }
         public void SetStepAndIncrementIds(int stepId, int incrementId)
