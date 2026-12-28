@@ -28739,6 +28739,14 @@ namespace PrePoMax
         {
             return DisplayedMesh.GetFaceId(elementId, faceNodes, out _, out int faceId) ? faceId : -1;
         }
+        internal int[] GetAngleSelectionNodeIds(int elementId, int[] nodeIds, vtkSelectBy selectBy)
+        {
+            if (selectBy == vtkSelectBy.EdgeAngle)
+                return DisplayedMesh.GetEdgeByAngleNodeIds(elementId, nodeIds, _selectAngle);
+            else if (selectBy == vtkSelectBy.SurfaceAngle)
+                return DisplayedMesh.GetSurfaceByAngleNodeIds(elementId, nodeIds, _selectAngle);
+            else return null;
+        }
         public vtkMaxActorData GetSurfaceEdgesActorDataFromElementId(int elementId, int[] cellFaceNodeIds,
                                                                      out string noEdgePartName)
         {

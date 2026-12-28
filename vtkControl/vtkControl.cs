@@ -340,6 +340,7 @@ namespace vtkControl
         public Func<int[], int[], vtkMaxActorData> Controller_GetCellActorData;
         public Func<int, int[], vtkMaxActorData> Controller_GetCellFaceActorData;
         public Func<int, int[], int> Controller_GetHoverFaceId;
+        public Func<int, int[], vtkSelectBy, int[]> Controller_GetAngleSelectionNodeIds;
         public Func<int, int[], vtkMaxActorData> Controller_GetEdgeActorData;
         public GetSurfaceEdgesActorDataFromElementIdDelegate Controller_GetSurfaceEdgesActorDataFromElementId;
         public GetSurfaceEdgesActorDataFromNodeAndElementIdsDelegate Controller_GetSurfaceEdgesActorDataFromNodeAndElementIds;
@@ -3654,6 +3655,7 @@ namespace vtkControl
         }
         public void ClearCurrentMouseSelection(bool render)
         {
+            ResumeHoverOfPickedItem();
             ClearNativeMouseSelection();
             //
             if (_probeWidget != null && _probeWidget.GetVisibility() == 1) _probeWidget.VisibilityOff();
@@ -4650,8 +4652,10 @@ namespace vtkControl
                     double[] pickedPoint;
                     string pickedActorName = NativeMirrorPickPoint(x1, y1, out pickedPoint, out direction);
                     pickedActorNames = pickedActorName == null ? new string[0] : new string[] { pickedActorName };
+                    vtkSelectBy selectBy = _selectBy;
                     OnMouseLeftButtonUpSelection?.Invoke(pickedPoint, direction, null, completelyInside,
                                                          selectOperation, pickedActorNames);
+                    if (pickedActorName != null && _selectBy == selectBy) PauseHoverOfPickedItem(x1, y1);
                 }
                 else
                 {

@@ -547,6 +547,7 @@ namespace PrePoMax
                 _vtk.Controller_GetCellActorData = _controller.GetCellHighlightData;
                 _vtk.Controller_GetCellFaceActorData = _controller.GetCellFaceActorData;
                 _vtk.Controller_GetHoverFaceId = _controller.GetHoverFaceId;
+                _vtk.Controller_GetAngleSelectionNodeIds = _controller.GetAngleSelectionNodeIds;
                 _vtk.Controller_GetEdgeActorData = _controller.GetEdgeActorData;
                 _vtk.Controller_GetSurfaceEdgesActorDataFromElementId = _controller.GetSurfaceEdgesActorDataFromElementId;
                 _vtk.Controller_GetSurfaceEdgesActorDataFromNodeAndElementIds =

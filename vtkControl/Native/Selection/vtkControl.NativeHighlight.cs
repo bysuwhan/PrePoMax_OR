@@ -27,6 +27,9 @@ namespace vtkControl
         private int[] _hoverEdgeNodes;
         private double[] _hoverPartCamera;
         private (vtkMaxActor Actor, vtkSelectBy Mode, int Id, vtkEdgesVisibility Edges, int Color) _hoverTarget;
+        private (string PartName, VtkNativeMeshData Mesh, int CellId, int[] NodeIds) _hoverItem;
+        private (string PartName, VtkNativeMeshData Mesh, int CellId, int[] NodeIds) _pickedItem;
+        private HashSet<int> _pickedAngleNodeIds;
 
 
         // Event handlers
@@ -69,9 +72,51 @@ namespace vtkControl
             if (_nativeMirror == null || (_nativeAreas & VtkNativeArea.Selection) == 0) return;
             _emptyHover = false;
             _hoverTarget = default;
+            _hoverItem = default;
             _hoverEdgeNodes = null;
             _hoverPartCamera = null;
             _nativeMirror.ClearHighlights(true);
+        }
+        // The item a click picked shows its selection and no hover until the mouse is over something else, or the hover
+        // would cover the new selection right after the click
+        private void PauseHoverOfPickedItem(int x, int y)
+        {
+            bool userPick = _userPick;
+            bool render = false;
+            try
+            {
+                _userPick = true;
+                ResumeHoverOfPickedItem();
+                ClearNativeMouseSelection();
+                NativeHoverPoint(x, y, ref render);
+                _pickedItem = _hoverItem;
+            }
+            catch { }
+            finally
+            {
+                _userPick = userPick;
+                _nativeMirror.ClearHighlights(true);
+            }
+        }
+        private void ResumeHoverOfPickedItem()
+        {
+            _pickedItem = default;
+            _pickedAngleNodeIds = null;
+        }
+        private bool IsPickedItemHovered()
+        {
+            if (_hoverItem.PartName != null) return _hoverItem.PartName == _pickedItem.PartName;
+            if (_hoverItem.Mesh == null || _pickedItem.Mesh == null) return false;
+            if (_hoverItem.Mesh.HasSameGeometry(_pickedItem.Mesh)) return true;
+            // The hover of an angle selection shows one element face or edge of all that the click picked
+            if (_hoverItem.NodeIds == null || _pickedItem.NodeIds == null) return false;
+            if (_pickedAngleNodeIds == null)
+            {
+                int[] nodeIds = Controller_GetAngleSelectionNodeIds?.Invoke(_pickedItem.CellId, _pickedItem.NodeIds,
+                                                                            _selectBy);
+                _pickedAngleNodeIds = nodeIds == null ? new HashSet<int>() : new HashSet<int>(nodeIds);
+            }
+            return _pickedAngleNodeIds.IsSupersetOf(_hoverItem.NodeIds);
         }
         // The mouse moving over the parts, or the box of a box selection being dragged: what a click would select is
         // highlighted. The probe label of a query is the probe widget of this control, whose native twin draws it
@@ -123,6 +168,7 @@ namespace vtkControl
             string partName = NativeMirrorPickPoint(x, y, out pickedPoint, out _, out int cellId, face);
             if (partName == null)
             {
+                ResumeHoverOfPickedItem();
                 bool probeVisible = _probeWidget != null && _probeWidget.GetVisibility() == 1;
                 if (_emptyHover && !probeVisible)
                 {
@@ -219,6 +265,8 @@ namespace vtkControl
                 case vtkSelectBy.SurfaceAngle:
                     vtkMaxActorData faceData = Controller_GetCellFaceActorData(cellId, cellFaceNodeIds);
                     AddNativeMouseHighlight(faceData, false, faceData != null && faceData.CanHaveElementEdges);
+                    _hoverItem.CellId = cellId;
+                    _hoverItem.NodeIds = cellFaceNodeIds;
                     break;
                 case vtkSelectBy.Part:
                 case vtkSelectBy.GeometryPart:
@@ -242,6 +290,14 @@ namespace vtkControl
                 default:
                     throw new NotSupportedException();
             }
+            //
+            if (_pickedItem.PartName == null && _pickedItem.Mesh == null) return;
+            if (IsPickedItemHovered())
+            {
+                _nativeMirror.ClearHighlights(true);
+                render = _querySelectionInProgress;
+            }
+            else ResumeHoverOfPickedItem();
         }
         // The probe label of the hovered node, element, edge, surface or part during a query
         private void ShowNativeProbe(int x, int y, string itemName)
@@ -258,7 +314,8 @@ namespace vtkControl
             double[][] nodeCoor;
             int[] edgeCell;
             int edgeCellType;
-            GetClosestEdgeCell(pickedPoint, cellFaceData, out _, out nodeCoor, out edgeCell, out edgeCellType);
+            int[] edgeNodeIds;
+            GetClosestEdgeCell(pickedPoint, cellFaceData, out edgeNodeIds, out nodeCoor, out edgeCell, out edgeCellType);
             if (nodeCoor == null) return;
             //
             double[] coordinates = new double[3 * nodeCoor.Length];
@@ -267,8 +324,10 @@ namespace vtkControl
             cells[0] = edgeCell.Length;
             Array.Copy(edgeCell, 0, cells, 1, edgeCell.Length);
             VtkNativeHighlightStyle style = GetNativeMouseSelectionStyle();
-            _nativeMirror.AddHighlight(new VtkNativeMeshData(coordinates, cells, new byte[] { (byte)edgeCellType }, null, null),
-                                       style);
+            byte[] cellTypes = new byte[] { (byte)edgeCellType };
+            VtkNativeMeshData mesh = new VtkNativeMeshData(coordinates, cells, cellTypes, null, null);
+            _nativeMirror.AddHighlight(mesh, style);
+            _hoverItem = (null, mesh, cellId, edgeNodeIds);
         }
         // The geometry selection: the vertex, edge or surface under the point, or the part without edges, and the
         // point the entity is marked with
@@ -380,6 +439,7 @@ namespace vtkControl
             style.Points = points || mesh.CellCount == 0 ? 1 : 0;
             style.ElementEdges = elementEdges && _edgesVisibility == vtkEdgesVisibility.ElementEdges ? 1 : 0;
             _nativeMirror.AddHighlight(mesh, style);
+            _hoverItem.Mesh = mesh;
             return true;
         }
         private VtkNativeHighlightStyle GetNativeMouseSelectionStyle()
@@ -390,6 +450,7 @@ namespace vtkControl
         {
             if (!_nativeMirrorNames.Contains(partName)) return;
             _nativeMirror.AddPartHighlight(partName, GetNativeMouseSelectionStyle());
+            _hoverItem.PartName = partName;
         }
     }
 }

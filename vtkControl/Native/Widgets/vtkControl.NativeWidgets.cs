@@ -187,6 +187,7 @@ namespace vtkControl
                     Form_CommitViewportEdit?.Invoke();
                     break;
                 case 28:
+                    ResumeHoverOfPickedItem();
                     ClearNativeMouseSelection();
                     break;
                 case 29:
