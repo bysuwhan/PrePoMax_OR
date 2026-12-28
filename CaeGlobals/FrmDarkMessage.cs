@@ -15,6 +15,10 @@ namespace CaeGlobals
 {
     internal partial class FrmDarkMessage : Form
     {
+        // Variables                                                                                                                
+        private System.Media.SystemSound _sound;
+
+
         // Constructor                                                                                                              
         internal FrmDarkMessage(string text, string caption, DialogResult[] results, MessageBoxIcon icon, int timeout)
         {
@@ -23,12 +27,15 @@ namespace CaeGlobals
             Text = caption;
             message.UseMnemonic = false;
             message.Text = text;
-            Icon image = icon == MessageBoxIcon.Error ? SystemIcons.Error :
-                         icon == MessageBoxIcon.Warning ? SystemIcons.Warning :
-                         icon == MessageBoxIcon.Question ? SystemIcons.Question :
-                         icon == MessageBoxIcon.Information ? SystemIcons.Information : null;
-            symbol.Image = image?.ToBitmap();
-            symbol.Visible = image != null;
+            // The task dialog this stands in for plays the sound of its standard icons and none for a question
+            if (icon == MessageBoxIcon.Error) _sound = System.Media.SystemSounds.Hand;
+            else if (icon == MessageBoxIcon.Warning) _sound = System.Media.SystemSounds.Exclamation;
+            else if (icon == MessageBoxIcon.Information) _sound = System.Media.SystemSounds.Asterisk;
+            using (Icon image = GetStockIcon(icon))
+            {
+                symbol.Image = image?.ToBitmap();
+                symbol.Visible = image != null;
+            }
             Button[] buttons = { first, second, third };
             for (int i = 0; i < buttons.Length; i++)
             {
@@ -49,7 +56,26 @@ namespace CaeGlobals
         }
 
 
+        // Methods                                                                                                                  
+        private Icon GetStockIcon(MessageBoxIcon icon)
+        {
+            StockIconId id;
+            if (icon == MessageBoxIcon.Error) id = StockIconId.Error;
+            else if (icon == MessageBoxIcon.Warning) id = StockIconId.Warning;
+            else if (icon == MessageBoxIcon.Question) id = StockIconId.Help;
+            else if (icon == MessageBoxIcon.Information) id = StockIconId.Info;
+            else return null;
+            //
+            return SystemIcons.GetStockIcon(id, LogicalToDeviceUnits(32));
+        }
+
+
         // Overrides                                                                                                                
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (_sound != null) _sound.Play();
+        }
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
