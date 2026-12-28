@@ -131,6 +131,8 @@ namespace UserControls
         {
             if (control is PlotView plot) plot.ApplyPalette();
             if (control is XYPlot xyPlot) xyPlot.RefreshCurveColors();
+            // Before its handle is made again, which gives the native tabs their font back
+            if (control is TabControl tabs) DarkTabs.Apply(tabs);
             if (_switching)
             {
                 // A button keeps the painter of the mode it was first drawn in until its style changes
