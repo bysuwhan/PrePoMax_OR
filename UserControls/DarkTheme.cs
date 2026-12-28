@@ -150,6 +150,8 @@ namespace UserControls
             if (control is DataGridView grid)
             {
                 if (_switching) RefreshScrollBars(grid);
+                grid.Paint -= PaintGridBorder;
+                if (Enabled) grid.Paint += PaintGridBorder;
                 grid.EnableHeadersVisualStyles = !Enabled;
                 grid.BackgroundColor = Enabled ? Input : SystemColors.AppWorkspace;
                 grid.GridColor = Enabled ? GridLine : SystemColors.ControlDark;
@@ -360,6 +362,24 @@ namespace UserControls
                     int direction = i == 0 ? 1 : -1;
                     graphics.FillPolygon(brush, new Point[] { new Point(x - size, y + direction),
                                          new Point(x + size, y + direction), new Point(x, y + direction * (1 - size)) });
+                }
+            }
+        }
+        // DataGridView draws its frame in the client area along with the cells.
+        private static void PaintGridBorder(object sender, PaintEventArgs e)
+        {
+            DataGridView grid = (DataGridView)sender;
+            if (grid.BorderStyle == BorderStyle.None) return;
+            Rectangle bounds = grid.ClientRectangle;
+            bounds.Width--;
+            bounds.Height--;
+            using (Pen pen = new Pen(Border))
+            {
+                e.Graphics.DrawRectangle(pen, bounds);
+                if (grid.BorderStyle == BorderStyle.Fixed3D)
+                {
+                    bounds.Inflate(-1, -1);
+                    e.Graphics.DrawRectangle(pen, bounds);
                 }
             }
         }

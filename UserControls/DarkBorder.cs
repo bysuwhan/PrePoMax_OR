@@ -38,7 +38,7 @@ namespace UserControls
         internal static void Attach(Control control)
         {
             if (control is TextBoxBase || control is ListBox || control is ListView || control is TreeView ||
-                control is DataGridView || control is Panel || control is FastColoredTextBox || control is UserControl ||
+                control is Panel || control is FastColoredTextBox || control is UserControl ||
                 control is NumericUpDown || (control is ComboBox && control.Parent is ToolStrip))
                 _frames.GetValue(control, c => new DarkBorder(c));
         }
@@ -75,7 +75,6 @@ namespace UserControls
                 ListBox list => list.BorderStyle,
                 ListView view => view.BorderStyle,
                 TreeView tree => tree.BorderStyle,
-                DataGridView grid => grid.BorderStyle,
                 Panel panel => panel.BorderStyle,
                 FastColoredTextBox editor => editor.BorderStyle,
                 UserControl user => user.BorderStyle,

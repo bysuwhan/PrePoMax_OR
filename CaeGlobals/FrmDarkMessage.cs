@@ -19,6 +19,7 @@ namespace CaeGlobals
         internal FrmDarkMessage(string text, string caption, DialogResult[] results, MessageBoxIcon icon, int timeout)
         {
             InitializeComponent();
+            Font = SystemFonts.MessageBoxFont;
             Text = caption;
             message.UseMnemonic = false;
             message.Text = text;
