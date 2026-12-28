@@ -98,6 +98,18 @@ namespace PrePoMax.Forms
             get { return _properties.Magnification; }
             set { _properties.Magnification = value; }
         }
+        //
+        [CategoryAttribute("Picture")]
+        [OrderedDisplayName(2, 10, "Light picture")]
+        [DescriptionAttribute("Select yes to take the picture with the light background and dark text also when the " +
+                              "viewport is dark, so that it suits a white page. Select no to take the picture as " +
+                              "the viewport shows it.")]
+        [Id(3, 2)]
+        public bool LightPicture
+        {
+            get { return _properties.LightPicture; }
+            set { _properties.LightPicture = value; }
+        }
 
 
         // Constructors                                                                                                             
@@ -111,6 +123,7 @@ namespace PrePoMax.Forms
             _dctd.RenameBooleanPropertyToYesNo(nameof(AutoIncrement));
             _dctd.RenameBooleanPropertyToYesNo(nameof(CopyToClipboard));
             _dctd.RenameBooleanPropertyToYesNo(nameof(TransparentBackground));
+            _dctd.RenameBooleanPropertyToYesNo(nameof(LightPicture));
             //
             UpdateVisibility();
         }

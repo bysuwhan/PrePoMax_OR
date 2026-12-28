@@ -9393,8 +9393,34 @@ namespace PrePoMax
         // Only the renderer can read its own buffer, so a picture of the viewport is taken here
         public void SaveAutomationScreenshot(string fileName, bool transparentBackground, int magnification)
         {
+            SaveAutomationScreenshot(fileName, transparentBackground, magnification, false);
+        }
+        public void SaveAutomationScreenshot(string fileName, bool transparentBackground, int magnification,
+                                             bool lightPicture)
+        {
             if (_vtk == null) throw new CaeException("The 3D view is not available.");
-            InvokeIfRequired(() => _vtk.RenderToPNG(fileName, transparentBackground, magnification));
+            InvokeIfRequired(() =>
+            {
+                if (lightPicture && _vtk.IsBackgroundDark) RenderLightPicture(fileName, transparentBackground, magnification);
+                else _vtk.RenderToPNG(fileName, transparentBackground, magnification);
+            });
+        }
+        // A dark view is given the light background for the picture only. Nothing of it reaches the screen: the
+        // scene is drawn again when the view has its own background back
+        private void RenderLightPicture(string fileName, bool transparentBackground, int magnification)
+        {
+            GraphicsSettings light = new GraphicsSettings();
+            GraphicsSettings current = _controller.Settings.Graphics;
+            _vtk.SetBackground(light.BackgroundType == BackgroundType.Gradient, light.TopColor, light.BottomColor, false);
+            try
+            {
+                _vtk.RenderToPNG(fileName, transparentBackground, magnification, false);
+            }
+            finally
+            {
+                _vtk.SetBackground(current.BackgroundType == BackgroundType.Gradient, current.TopColor, current.BottomColor,
+                                   true);
+            }
         }
         // The picture the capture settings describe, taken because the user asked for it - from the
         // toolbar button as well as from the form, so that the two are one setting. The file is named
@@ -9421,7 +9447,8 @@ namespace PrePoMax
             //
             try
             {
-                SaveAutomationScreenshot(fileName, properties.TransparentBackground, properties.Magnification);
+                SaveAutomationScreenshot(fileName, properties.TransparentBackground, properties.Magnification,
+                                         properties.LightPicture);
                 if (properties.SaveToFile) WriteDataToOutput("Viewport captured into: " + fileName);
                 if (properties.CopyToClipboard)
                 {

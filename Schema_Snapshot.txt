@@ -4607,6 +4607,7 @@ F 10493.3 System.Boolean _autoIncrement
 F 10493.4 System.Boolean _transparentBackground
 F 10493.5 System.Int32 _magnification
 F 10493.6 System.Boolean _copyToClipboard
+F 10493.7 System.Boolean _lightPicture
 T 10494 class PrePoMax.Forms.ViewCaptureViewportProperties
 F 10494.0 #10493 _properties
 F 10494.1 DynamicTypeDescriptor.DynamicCustomTypeDescriptor _dctd

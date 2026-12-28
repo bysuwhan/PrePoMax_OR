@@ -185,6 +185,7 @@ namespace vtkControl
         // The display pixels of a pixel at 96 DPI: the DPI of the control over 96. The sizes in pixels of the view, its
         // widgets and its tolerances are given at 96 DPI and drawn scaled by it; positions are display pixels
         public double PixelScale { get { return _pixelScale; } }
+        public bool IsBackgroundDark { get { return _lightWidgetText; } }
         public bool ViewAnimationEnabled { get { return _viewAnimationEnabled; } set { _viewAnimationEnabled = value; } }
         public vtkEdgesVisibility EdgesVisibility
         {
@@ -3486,10 +3487,15 @@ namespace vtkControl
         // The picture of the native view, magnified, with a transparent background when asked
         public void RenderToPNG(string fileName, bool transparentBackground, int magnification)
         {
+            RenderToPNG(fileName, transparentBackground, magnification, true);
+        }
+        // A caller that changed the view for the picture only draws the scene itself, after it has put the view back
+        public void RenderToPNG(string fileName, bool transparentBackground, int magnification, bool drawScene)
+        {
             if (magnification < 1) magnification = 1;
             else if (magnification > MaxImageMagnification) magnification = MaxImageMagnification;
             //
-            if (_nativeMirror != null) _nativeMirror.RenderToPng(fileName, transparentBackground, magnification);
+            if (_nativeMirror != null) _nativeMirror.RenderToPng(fileName, transparentBackground, magnification, drawScene);
         }
 
         #endregion #################################################################################################################
