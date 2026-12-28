@@ -241,6 +241,11 @@ namespace CaeGlobals
         }
         public static void SetLocationInsideWorkingArea(this Form form, Point location)
         {
+            // A form moved to a display of another DPI changes its size and is placed once more by the new one
+            if (PlaceInsideWorkingArea(form, location)) PlaceInsideWorkingArea(form, location);
+        }
+        private static bool PlaceInsideWorkingArea(Form form, Point location)
+        {
             Rectangle workingArea = Screen.FromPoint(location).WorkingArea;
             Size size = new Size(Math.Min(form.Width, workingArea.Width), Math.Min(form.Height, workingArea.Height));
             //
@@ -254,7 +259,9 @@ namespace CaeGlobals
             location.X = Math.Max(workingArea.Left, Math.Min(location.X, workingArea.Right - form.Width));
             location.Y = Math.Max(workingArea.Top, Math.Min(location.Y, workingArea.Bottom - form.Height));
             //
+            size = form.Size;
             if (form.Location != location) form.Location = location;
+            return form.Size != size;
         }
         // Int array
         public static string ToShortString(this int[] intArray, int numOfItems = 10)

@@ -12,12 +12,20 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using CaeGlobals;
 
 namespace UserControls
 {
     public static class FormDpiScaler
     {
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+
         // Variables                                                                                                                
         private static readonly ConditionalWeakTable<Form, object> _attachedForms = new ConditionalWeakTable<Form, object>();
         private static readonly HashSet<Form> _formsBeingScaled = new HashSet<Form>();
@@ -56,6 +64,24 @@ namespace UserControls
             SetContainerBounds(form);
             SetGroupBoxOrigins(form);
             ScaleButtonImages(form);
+            SetDpiOfDisplay(form);
+        }
+        // A form that moves its controls by code after it was scaled has to tell their new bounds for the next scaling
+        public static void UpdateBounds(Form form)
+        {
+            SetContainerBounds(form);
+            SetGroupBoxOrigins(form);
+        }
+        // A form that is shown gets the DPI of its owner and keeps it on a display of another DPI until it is moved
+        private static void SetDpiOfDisplay(Form form)
+        {
+            IntPtr monitor = MonitorFromWindow(form.Handle, 0);
+            if (GetDpiForMonitor(monitor, 0, out uint dpi, out _) != 0 || dpi == form.DeviceDpi) return;
+            //
+            Point location = form.Location;
+            form.Location = new Point(location.X + 1, location.Y);
+            if (form.StartPosition == FormStartPosition.Manual) form.SetLocationInsideWorkingArea(location);
+            else form.Location = location;
         }
         public static void ScaleButtonImages(Control control)
         {
@@ -279,12 +305,16 @@ namespace UserControls
             Size oldClientSize;
             if (afterAnotherChange) oldClientSize = form.ClientSize;
             else oldClientSize = DpiScaledForm.GetClientSizeAtDpi(form, oldSize, deviceDpiOld);
-            bool scaleClientSize = scaleBounds && form.WindowState == FormWindowState.Normal;
+            // A form that is not scaled yet keeps its client area for its later scaling
+            bool scaleClientSize = form.WindowState == FormWindowState.Normal;
             if (scaleClientSize)
             {
                 form.MinimumSize = Size.Empty;
                 form.MaximumSize = Size.Empty;
+                int deviceDpi = form.DeviceDpi;
                 form.ClientSize = oldClientSize;
+                // The new size can change the DPI of the window and with it the frame, which the size was made for
+                if (form.DeviceDpi != deviceDpi) form.ClientSize = oldClientSize;
             }
             if (form is DpiScaledForm dpiScaledForm) dpiScaledForm.RaiseDpiScaling();
             //
@@ -340,17 +370,11 @@ namespace UserControls
                 // The distances an anchored control keeps to its parent are of the old scale
                 foreach (Control control in controls)
                 {
-                    if (control != form && control.Dock == DockStyle.None &&
-                        control.Anchor != (AnchorStyles.Top | AnchorStyles.Left))
-                    {
-                        AnchorStyles anchor = control.Anchor;
-                        control.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-                        control.Anchor = anchor;
-                    }
+                    if (control != form) ResetAnchorDistances(control);
                 }
                 foreach (Control control in controls) control.ResumeLayout(false);
             }
-            if (scaleBounds)
+            if (scaleBounds || scaleClientSize)
             {
                 form.MinimumSize = ScaleSize(oldMinimumSize, oldSize, form.Size);
                 form.MaximumSize = ScaleSize(oldMaximumSize, oldSize, form.Size);
@@ -395,6 +419,14 @@ namespace UserControls
                     }
                 }
             }
+        }
+        internal static void ResetAnchorDistances(Control control)
+        {
+            if (control.Dock != DockStyle.None || control.Anchor == (AnchorStyles.Top | AnchorStyles.Left)) return;
+            //
+            AnchorStyles anchor = control.Anchor;
+            control.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            control.Anchor = anchor;
         }
         internal static Size ScaleSize(Size size, Size oldFormSize, Size newFormSize)
         {
