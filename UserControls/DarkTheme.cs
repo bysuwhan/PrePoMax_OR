@@ -57,6 +57,8 @@ namespace UserControls
             Application.SetColorMode(dark ? SystemColorMode.Dark : SystemColorMode.Classic);
 #pragma warning restore WFO5001
             CaeGlobals.DpiAwareMessageBox.ApplyDarkTheme = dark ? Apply : null;
+            if (dark) ToolStripManager.Renderer = new DarkToolStripRenderer();
+            else ToolStripManager.RenderMode = ToolStripManagerRenderMode.Professional;
             SvgIcons.RefreshPalette();
             foreach (var style in _editorStyles) style.Value();
             List<Form> forms = new List<Form>();
@@ -364,12 +366,14 @@ namespace UserControls
         private static void PaintGroup(object sender, PaintEventArgs e)
         {
             GroupBox group = (GroupBox)sender;
-            Graphics graphics = e.Graphics;
+            DrawGroup(group, e.Graphics, 7, group.Font.Height / 2);
+        }
+        internal static void DrawGroup(GroupBox group, Graphics graphics, int left, int top)
+        {
             graphics.Clear(group.BackColor);
-            int top = group.Font.Height / 2;
             using (Pen pen = new Pen(Border))
                 graphics.DrawRectangle(pen, 0, top, group.Width - 1, group.Height - top - 1);
-            TextRenderer.DrawText(graphics, group.Text, group.Font, new Point(7, 0), group.ForeColor, group.BackColor);
+            TextRenderer.DrawText(graphics, group.Text, group.Font, new Point(left, 0), group.ForeColor, group.BackColor);
         }
         private static void ChildAdded(object sender, ControlEventArgs e)
         {
