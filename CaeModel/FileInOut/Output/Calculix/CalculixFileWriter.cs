@@ -3626,14 +3626,18 @@ namespace FileInOut.Output
         }
         static private Step GetFirstStepWithoutNeededEnergy(FeModel model)
         {
-            // CalculiX reserves the memory for the energy in the first step and stops when it is needed only later
-            Step[] steps = model.StepCollection.StepsList.Where(step => step.Active).ToArray();
-            if (steps.Length < 2 || NeedsEnergy(steps[0]) || !steps.Skip(1).Any(NeedsEnergy)) return null;
+            // CalculiX stops when the energy is needed for the first time in a later nonlinear step
+            Step[] steps = model.StepCollection.StepsList.Where(step => step.Active && !(step is InitialStep) &&
+                                                                        !(step is BoundaryDisplacementStep)).ToArray();
+            Step energyStep = steps.FirstOrDefault(NeedsEnergy);
+            if (energyStep == null || energyStep == steps[0] || energyStep is FrequencyStep ||
+                energyStep is ComplexFrequencyStep) return null;
             return steps[0];
         }
         static private bool NeedsEnergy(Step step)
         {
             if (step is DynamicStep) return true;
+            if (step is UncoupledTempDispStep uncoupledTempDispStep && !uncoupledTempDispStep.SteadyState) return true;
             foreach (var fieldOutput in step.FieldOutputs.Values)
             {
                 if (!fieldOutput.Active) continue;
