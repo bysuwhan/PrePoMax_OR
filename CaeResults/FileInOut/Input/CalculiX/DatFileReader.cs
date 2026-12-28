@@ -2144,17 +2144,18 @@ namespace CaeResults
                             //
                             for (int i = 0; i < values[0].Count; i++)
                             {
-                                mises.Add(Math.Sqrt(0.5 * (
-                                                              Math.Pow(values[0][i] - values[1][i], 2)
-                                                            + Math.Pow(values[1][i] - values[2][i], 2)
-                                                            + Math.Pow(values[2][i] - values[0][i], 2)
-                                                            + 6 * (
-                                                                     Math.Pow(values[3][i], 2)
-                                                                   + Math.Pow(values[4][i], 2)
-                                                                   + Math.Pow(values[5][i], 2)
-                                                                  )
-                                                           )
-                                                    ));
+                                // Equivalent strain = 2/3 * von Mises equation strain
+                                mises.Add(2.0 / 3.0 * Math.Sqrt(0.5 * (
+                                                                          Math.Pow(values[0][i] - values[1][i], 2)
+                                                                        + Math.Pow(values[1][i] - values[2][i], 2)
+                                                                        + Math.Pow(values[2][i] - values[0][i], 2)
+                                                                        + 6 * (
+                                                                                 Math.Pow(values[3][i], 2)
+                                                                               + Math.Pow(values[4][i], 2)
+                                                                               + Math.Pow(values[5][i], 2)
+                                                                              )
+                                                                       )
+                                                                ));
                                 //
                                 e11 = values[0][i];
                                 e22 = values[1][i];

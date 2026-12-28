@@ -42,6 +42,35 @@ namespace PrePoMax.Tests
             Assert.Equal(100, GetEntries(results, "BODY", "STRESSES", "MISES", "1_1").Values[0], 9);
             Assert.Equal(Math.Sqrt(3 * (7 * 7 + 9 * 9)), GetEntries(results, "BODY", "STRESSES", "MISES", "1_2").Values[0], 9);
         }
+        [Theory]
+        [InlineData("strains", "STRAINS")]
+        [InlineData("mechanical strains", "MECHANICAL_STRAINS")]
+        public void Read_Strains_ComputesTheEquivalentStrainOfTheField(string title, string fieldName)
+        {
+            using TemporaryFolder folder = new TemporaryFolder();
+            string fileName = folder.GetFileName("Strains.dat");
+            File.WriteAllLines(fileName, new string[]
+            {
+                "", " " + title + " (elem, integ.pnt.,exx,eyy,ezz,exy,exz,eyz) for set BODY and time  0.1000000E+01", "",
+                "         1   1  2.000000E-03 -1.000000E-03 -1.000000E-03  0.000000E+00  0.000000E+00  0.000000E+00",
+                "         1   2  1.000000E-03  4.000000E-04 -7.000000E-04  3.000000E-04 -2.000000E-04  5.000000E-04", ""
+            });
+            HistoryResults results = DatFileReader.Read(fileName, new string[0], false, false, null, out string[] errors, out _);
+            Assert.Empty(errors);
+            Field field = new Field(FOFieldNames.ToStrain);
+            field.AddComponent(FOComponentNames.E11, new float[] { 2E-3f, 1E-3f });
+            field.AddComponent(FOComponentNames.E22, new float[] { -1E-3f, 4E-4f });
+            field.AddComponent(FOComponentNames.E33, new float[] { -1E-3f, -7E-4f });
+            field.AddComponent(FOComponentNames.E12, new float[] { 0, 3E-4f });
+            field.AddComponent(FOComponentNames.E23, new float[] { 0, 5E-4f });
+            field.AddComponent(FOComponentNames.E13, new float[] { 0, -2E-4f });
+            field.ComputeInvariants();
+            float[] equivalent = field.GetComponentValues(FOComponentNames.Equivalent);
+            // A strain without a change of volume has the equivalent strain of its axial component
+            Assert.Equal(2E-3, GetEntries(results, "BODY", fieldName, "MISES", "1_1").Values[0], 12);
+            Assert.Equal(equivalent[0], GetEntries(results, "BODY", fieldName, "MISES", "1_1").Values[0], 9);
+            Assert.Equal(equivalent[1], GetEntries(results, "BODY", fieldName, "MISES", "1_2").Values[0], 9);
+        }
         [Fact]
         public void Read_Axisymmetric_GivesTheForcesOfTheFullRevolution()
         {
