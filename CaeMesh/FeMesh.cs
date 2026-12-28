@@ -1011,8 +1011,15 @@ namespace CaeMesh
         }
         public bool AreNodeCoordinatesEqual(FeMesh mesh, IEnumerable<int> nodeIds)
         {
-            BoundingBox boundingBox = _boundingBox != null ? _boundingBox : mesh.BoundingBox;
-            double epsilon = boundingBox != null ? boundingBox.GetDiagonal() / 1E4 : 0;
+            double epsilon = 0;
+            BoundingBox boundingBox = _boundingBox != null ? _boundingBox : mesh._boundingBox;
+            if (boundingBox != null)
+            {
+                // The coordinates of a results file have six digits
+                double maxCoordinate = new double[] { boundingBox.MinX, boundingBox.MinY, boundingBox.MinZ,
+                                                      boundingBox.MaxX, boundingBox.MaxY, boundingBox.MaxZ }.Max(Math.Abs);
+                epsilon = Math.Max(boundingBox.GetDiagonal() / 1E4, maxCoordinate / 1E5);
+            }
             if (epsilon == 0) epsilon = 1E-4;
             //
             FeNode node1;
