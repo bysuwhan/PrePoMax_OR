@@ -39,7 +39,7 @@ namespace CaeMesh
         public QuadMeshLines(int numOfNodes, int[][] elements)
         {
             _elements = elements;
-            _sideElement = new Dictionary<long, int>(4 * elements.Length);
+            _sideElement = new Dictionary<long, int>(4 * elements.Length, MeshEdgeComparer.Instance);
             NodeElements = new List<int>[numOfNodes];
             for (int i = 0; i < numOfNodes; i++) NodeElements[i] = new List<int>(4);
             for (int e = 0; e < elements.Length; e++)

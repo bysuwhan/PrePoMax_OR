@@ -186,7 +186,7 @@ namespace CaeMesh
             _elements = new List<int[]>();
             _nodeElements = new List<int>[numOfNodes];
             for (int n = 0; n < numOfNodes; n++) _nodeElements[n] = new List<int>();
-            _edgeElements = new Dictionary<long, int[]>();
+            _edgeElements = new Dictionary<long, int[]>(2 * elements.Length, MeshEdgeComparer.Instance);
             _touchedNodes = new bool[numOfNodes];
             _visitStamps = new List<int>();
             _parents = new List<int>();
@@ -1649,7 +1649,7 @@ namespace CaeMesh
         {
             // The edges of the three elements that none of the others has, chained into the hexagon
             Dictionary<int, int> next = new Dictionary<int, int>();
-            HashSet<long> directedEdges = new HashSet<long>();
+            HashSet<long> directedEdges = new HashSet<long>(MeshEdgeComparer.Instance);
             int[] ids = new int[] { firstId, quadId, secondId };
             foreach (var id in ids)
             {

@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace CaeMesh
 {
@@ -235,17 +236,23 @@ namespace CaeMesh
                                 int depth = (excess - a - b) / 2 + s;
                                 if (depth < 0 || depth == 0 && !closesAtSide && !mapped ||
                                     2 * depth + a + b - 2 * s != excess) continue;
-                                for (int top = 1; top <= (mapped ? 1 : s - rings); top++)
+                                int columns = 0;
+                                if (repairJunctions)
                                 {
-                                    int columns = 0;
-                                    if (repairJunctions)
-                                    {
-                                        // Rank the uninterrupted part of the strip on the curve.
-                                        // The cells at the transitions and on the two seams are excluded.
-                                        int from = depth == 0 ? start + (a > b ? 3 : 1) : start + depth + a - s + 2;
-                                        int through = depth == 0 ? end - (b > a ? 3 : 1) : end - depth - b + s - 2;
-                                        columns = Math.Max(0, Math.Min(last, through) - Math.Max(first, from) + 1);
-                                    }
+                                    // Rank the uninterrupted part of the strip on the curve.
+                                    // The cells at the transitions and on the two seams are excluded.
+                                    int from = depth == 0 ? start + (a > b ? 3 : 1) : start + depth + a - s + 2;
+                                    int through = depth == 0 ? end - (b > a ? 3 : 1) : end - depth - b + s - 2;
+                                    columns = Math.Max(0, Math.Min(last, through) - Math.Max(first, from) + 1);
+                                }
+                                int numOfTrials = mapped ? 1 : s - rings;
+                                if (numOfTrials <= 0) continue;
+                                // Each strip moves only its own new nodes and copies of the seam. Rank the fits in their
+                                // original order so that equal scores still keep the first strip.
+                                var fits = new (double[][] Points, List<int[]> Cells, int Reduction, double Score)[numOfTrials];
+                                void FitStrip(int index)
+                                {
+                                    int top = index + 1;
                                     var uv = new List<double[]>(p);
                                     foreach (int i in seam) uv[i] = (double[])p[i].Clone();
                                     if (samples != null)
@@ -265,25 +272,30 @@ namespace CaeMesh
                                                     remaining[i] = value + 1;
                                                 }
                                         reduction = before - remaining.Values.Where(v => v > 0).Sum(v => Math.Abs(v - 4));
-                                        if (reduction <= 0 || reduction < bestReduction) continue;
+                                        if (reduction <= 0 || reduction < bestReduction) return;
                                     }
-                                    if (reduction == bestReduction && columns < bestColumns) continue;
-                                    int[] free = Enumerable.Range(p.Length, uv.Count - p.Length).ToArray();
+                                    if (reduction == bestReduction && columns < bestColumns) return;
+                                    int[] free = Enumerable.Range(p.Length, uv.Count - p.Length).Concat(seam).ToArray();
                                     double[][] trial = uv.ToArray();
                                     int[][] local = patch.Concat(neighbours.Select(q => original[q])).ToArray();
-                                    double quality = QuadSmoothing.SmoothRegion(trial, local, free.Concat(seam).ToArray(),
-                                                                                orientation, 22, 0.82);
-                                    if (!(quality >= floor && quality >= 0.68)) continue;
-                                    double score = Fit(trial, local, free.Concat(seam).ToArray(), fixedCount, orientation,
-                                                       Math.Max(floor, 0.705), closesAtSide) + 0.045 * m;
-                                    if (double.IsNaN(score) || double.IsInfinity(score) ||
-                                        reduction == bestReduction && columns == bestColumns && !(score > best)) continue;
-                                    bestReduction = reduction;
+                                    double quality = QuadSmoothing.SmoothRegion(trial, local, free, orientation, 22, 0.82);
+                                    if (!(quality >= floor && quality >= 0.68)) return;
+                                    double score = Fit(trial, local, free, fixedCount, orientation, Math.Max(floor, 0.705),
+                                                       closesAtSide) + 0.045 * m;
+                                    if (double.IsFinite(score)) fits[index] = (trial, patch, reduction, score);
+                                }
+                                if (numOfTrials == 1) FitStrip(0);
+                                else Parallel.For(0, numOfTrials, FitStrip);
+                                foreach (var fit in fits)
+                                {
+                                    if (fit.Points == null || fit.Reduction == bestReduction && columns == bestColumns &&
+                                        !(fit.Score > best)) continue;
+                                    bestReduction = fit.Reduction;
                                     bestColumns = columns;
-                                    best = score;
-                                    chosen = trial;
+                                    best = fit.Score;
+                                    chosen = fit.Points;
                                     cut = remove;
-                                    replacement = patch;
+                                    replacement = fit.Cells;
                                     changed = neighbours;
                                     moved = samples == null ? seam : seam.Concat(outer).ToArray();
                                     unused = skip;

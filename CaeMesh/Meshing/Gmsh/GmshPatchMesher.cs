@@ -1394,7 +1394,7 @@ namespace CaeMesh
         /// </summary>
         private static int CountRepeatedEdges(int[][] quads)
         {
-            HashSet<long> directedEdges = new HashSet<long>();
+            HashSet<long> directedEdges = new HashSet<long>(MeshEdgeComparer.Instance);
             int count = 0;
             foreach (var quad in quads)
             {

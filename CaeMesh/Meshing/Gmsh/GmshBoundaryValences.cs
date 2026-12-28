@@ -256,7 +256,7 @@ namespace CaeMesh
                                            ICollection<int> frozenNodes)
         {
             List<Turn> turns = new List<Turn>();
-            HashSet<long> seen = new HashSet<long>();
+            HashSet<long> seen = new HashSet<long>(MeshEdgeComparer.Instance);
             Span<int> hexagon = stackalloc int[6];
             foreach (var node in nodes)
             {

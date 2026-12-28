@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using CaeGlobals;
 using CaeMesh.Sweep;
 using GmshCommon;
@@ -694,7 +695,7 @@ namespace CaeMesh
         internal static HashSet<long> GetEmbeddedEdges(List<int> boundaryEdgeIds, int[][] elements,
                                                        Dictionary<IntPtr, int> tagIndex)
         {
-            HashSet<long> meshEdges = new HashSet<long>();
+            HashSet<long> meshEdges = new HashSet<long>(2 * elements.Length, MeshEdgeComparer.Instance);
             foreach (var element in elements)
             {
                 for (int c = 0; c < element.Length; c++)
@@ -771,7 +772,8 @@ namespace CaeMesh
                                                    List<IntPtr> nodeTags, ref double[][] xyz, ref double[][] uv,
                                                    int[][] elements)
         {
-            Dictionary<long, List<int>> edgeElements = new Dictionary<long, List<int>>();
+            Dictionary<long, List<int>> edgeElements =
+                new Dictionary<long, List<int>>(2 * elements.Length, MeshEdgeComparer.Instance);
             SortedDictionary<int, List<int>> nodeElements = new SortedDictionary<int, List<int>>();
             HashSet<int> cutNodes = new HashSet<int>();
             foreach (var key in embeddedEdges)
@@ -1045,15 +1047,13 @@ namespace CaeMesh
         /// </summary>
         internal static List<int[]> GetBoundarySegments(int[][] elements)
         {
-            Dictionary<long, int> edgeCount = new Dictionary<long, int>();
+            Dictionary<long, int> edgeCount = new Dictionary<long, int>(2 * elements.Length, MeshEdgeComparer.Instance);
             foreach (var element in elements)
             {
                 for (int c = 0; c < element.Length; c++)
                 {
                     long key = GetEdgeKey(element[c], element[(c + 1) % element.Length]);
-                    int count;
-                    edgeCount.TryGetValue(key, out count);
-                    edgeCount[key] = count + 1;
+                    CollectionsMarshal.GetValueRefOrAddDefault(edgeCount, key, out _)++;
                 }
             }
             List<int[]> segments = new List<int[]>();
