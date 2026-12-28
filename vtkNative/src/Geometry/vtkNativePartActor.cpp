@@ -1752,6 +1752,10 @@ namespace vtkn
         // width again, which a supersampled view had scaled
         bool asAdded = HasSourceKey() && IsAsAdded();
         const double* color = Style.color;
+        // A black wire has no face behind it either, so on a dark background it is drawn light
+        const double lightWire[4] = { LightWireframeColor[0], LightWireframeColor[1], LightWireframeColor[2],
+                                      Style.color[3] };
+        if (DarkBackground && IsBlackWire()) color = lightWire;
         double opacity = color[3];
         vtkProperty* property = Geometry->GetProperty();
         if (!ColorTable.empty())
@@ -1963,7 +1967,14 @@ namespace vtkn
     {
         if (DarkBackground == dark) return;
         DarkBackground = dark;
-        FormatModelEdges();
+        if (IsBlackWire()) UpdateColor();
+        else FormatModelEdges();
+    }
+
+    bool PartActor::IsBlackWire() const
+    {
+        return Style.representation == VTKN_REPRESENTATION_WIRE && Style.color[0] == 0 && Style.color[1] == 0 &&
+               Style.color[2] == 0;
     }
 
     // A section of contours has no single color to fill the crack with

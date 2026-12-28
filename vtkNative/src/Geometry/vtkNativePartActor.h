@@ -181,6 +181,7 @@ namespace vtkn
         void ApplyStyleSizes();
         void ApplyNodesVisibility(vtkn_layer layer);
         bool IsOutlineFillingSectionCrack() const;
+        bool IsBlackWire() const;
         void FormatModelEdges();
         void CullBackNodes(bool cull);
         void FlattenNodeDots(bool flatten);
