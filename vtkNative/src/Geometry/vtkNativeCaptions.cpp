@@ -58,6 +58,7 @@ namespace vtkn
     void View::SetDarkBackground(bool dark)
     {
         DarkBackground = dark;
+        for (PartActor* actor : GetBaseActors()) actor->SetDarkBackground(dark);
         for (const CaptionEntry& entry : Captions)
         {
             if (entry.Layer != VTKN_LAYER_SELECTION && entry.TextMapper != nullptr)

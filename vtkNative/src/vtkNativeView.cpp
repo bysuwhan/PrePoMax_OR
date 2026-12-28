@@ -363,6 +363,7 @@ namespace vtkn
         RemoveActor(name);
         part->AddTo(Renderer);
         part->SetNodesVisible(NodesVisible);
+        part->SetDarkBackground(DarkBackground);
         part->ApplyEdgesVisibility(EdgesVisibility);
         Parts[name] = std::move(part);
         AdjustCameraDistanceAndClipping();

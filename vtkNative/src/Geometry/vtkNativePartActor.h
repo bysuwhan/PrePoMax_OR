@@ -148,6 +148,8 @@ namespace vtkn
         void SetElementEdgesDrawnByParts(bool drawnByParts) { ElementEdgesDrawnByParts = drawnByParts; }
         // A part of the base layer with element edges draws the nodes of its surface as dots, applied with the edges
         void SetNodesVisible(bool nodesVisible) { NodesVisible = nodesVisible; }
+        // The edges of a wireframe have no face behind them, so on a dark background they are drawn light
+        void SetDarkBackground(bool dark);
         // The element-wise section view draws the faces of the remaining elements of a part, whose vertices are its
         // nodes, so they draw the nodes as the part would
         void SetDrawsNodesOfPart(bool drawsNodesOfPart) { DrawsNodesOfPart = drawsNodesOfPart; }
@@ -250,6 +252,8 @@ namespace vtkn
         vtkMTimeType AddedTime = 0;
         int AppliedEdgesVisibility = -1;
         bool AppliedSectionViewActive = false;
+        bool DrawnAsWireframe = false;
+        bool DarkBackground = false;
         vtkSmartPointer<vtkActor> Geometry;
         vtkSmartPointer<vtkActor> ElementEdges;
         vtkSmartPointer<vtkActor> ModelEdges;

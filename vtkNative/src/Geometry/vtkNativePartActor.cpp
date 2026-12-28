@@ -114,6 +114,9 @@ namespace vtkn
         // The edges are translucent and drawn in the translucent pass after every face, as VTK 5.8 drew them: they
         // blend over the face that is in front, the color of a selected surface drawn on the part among them. The
         // renderers blend in the multisampled frame (no order independent translucency), so they stay smooth
+        // The text color of the widgets on a dark background
+        const double LightWireframeColor[3] = { 0.77, 0.80, 0.84 };
+
         void SetEdgeLine(vtkActor* actor, double width, double opacity)
         {
             vtkProperty* property = actor->GetProperty();
@@ -1914,6 +1917,8 @@ namespace vtkn
     {
         AppliedEdgesVisibility = edgesVisibility;
         AppliedSectionViewActive = sectionViewActive;
+        DrawnAsWireframe = layer == VTKN_LAYER_BASE && Style.use_edge_visibility &&
+                           edgesVisibility == VTKN_EDGES_WIREFRAME;
         bool visible = Style.visible != 0 && !GeometryHiddenBySectionView;
         if (layer != VTKN_LAYER_OVERLAY)
         {
@@ -1954,6 +1959,13 @@ namespace vtkn
         }
     }
 
+    void PartActor::SetDarkBackground(bool dark)
+    {
+        if (DarkBackground == dark) return;
+        DarkBackground = dark;
+        FormatModelEdges();
+    }
+
     // A section of contours has no single color to fill the crack with
     bool PartActor::IsOutlineFillingSectionCrack() const
     {
@@ -1965,7 +1977,12 @@ namespace vtkn
     void PartActor::FormatModelEdges()
     {
         if (ModelEdges == nullptr) return;
-        if (!IsOutlineFillingSectionCrack()) SetEdgeLine(ModelEdges, 1.0, Style.color[3] * 0.7);
+        if (!IsOutlineFillingSectionCrack())
+        {
+            SetEdgeLine(ModelEdges, 1.0, Style.color[3] * 0.7);
+            if (DrawnAsWireframe && DarkBackground)
+                ModelEdges->GetProperty()->SetColor(LightWireframeColor[0], LightWireframeColor[1], LightWireframeColor[2]);
+        }
         else
         {
             vtkProperty* property = ModelEdges->GetProperty();
