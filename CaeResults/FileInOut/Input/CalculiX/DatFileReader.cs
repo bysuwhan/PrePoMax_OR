@@ -103,6 +103,12 @@ namespace CaeResults
             { FeElementTypeParabolicQuad.CPS8R.ToString(), 2 },
             { FeElementTypeParabolicQuad.CPE8R.ToString(), 2 }
         };
+        // CalculiX writes these totals of all contact elements once for each contact pair they are asked for
+        private static readonly HashSet<string> _allContactTotalFieldNames = new HashSet<string>()
+        {
+            HOFieldNames.TotalContactSpringEnergy,
+            HOFieldNames.TotalNumberOfContactElements
+        };
         private static readonly HashSet<string> _planeSectionPrintFieldNames = new HashSet<string>()
         {
             HOFieldNames.TotalSurfaceForce,
@@ -388,7 +394,7 @@ namespace CaeResults
                                 {
                                     if (dataSetIndices.TryAdd(newDataSet.GetKey(), dataSets.Count))
                                         dataSets.Add(newDataSet);
-                                    else
+                                    else if (!_allContactTotalFieldNames.Contains(newDataSet.FieldName))
                                         errorsList.Add("Data sets already contains the item key " + newDataSet.GetKeyText() +
                                                        " the data was not be added to the history.");
                                 }
@@ -550,7 +556,11 @@ namespace CaeResults
                             if (rows.Count == 0) continue;
                             break;
                         }
-                        if (text.Contains("time", StringComparison.Ordinal)) break;
+                        if (text.Contains("time", StringComparison.Ordinal))
+                        {
+                            pending = text.Trim().ToString();
+                            break;
+                        }
                         if (theName == HOFieldNames.Stresses)
                         {
                             int shell = text.IndexOf("_sh", StringComparison.Ordinal);
@@ -1527,6 +1537,7 @@ namespace CaeResults
             }
             //
             Dictionary<string, double> sectionPrintFactors = new Dictionary<string, double>();
+            HashSet<string> halfThicknessSurfaceNames = plane ? GetHalfThicknessSurfaceNames(dataSets) : null;
             HistoryResults historyOutput = new HistoryResults("HistoryOutput");
             HistoryResultSet set;
             HistoryResultField field;
@@ -1550,8 +1561,8 @@ namespace CaeResults
                                                                   sectionPrintFactors, unscaledSectionMessages) *
                              GetAxisymmetricModeFactor(repairedDataSet);
                 else if (plane)
-                    factor = GetPlaneSectionPrintFactor(repairedDataSet, twoDModelMesh, sectionPrintFactors,
-                                                        unscaledSectionMessages);
+                    factor = GetPlaneSectionPrintFactor(repairedDataSet, twoDModelMesh, halfThicknessSurfaceNames,
+                                                        sectionPrintFactors, unscaledSectionMessages);
                 time = repairedDataSet.Time;
                 // Get or create a set
                 if (!historyOutput.Sets.TryGetValue(repairedDataSet.SetName, out set))
@@ -1688,18 +1699,43 @@ namespace CaeResults
             // The contact statistics are named by both of their surfaces
             if (dataSet.BaseSetName.Contains(_atSplitter[0])) return _axisymmetricSegmentsPerRevolution;
             //
-            return GetSectionPrintFactor(dataSet, axisymmetricModelMesh, false, sectionPrintFactors, unscaledSectionMessages);
+            return GetSectionPrintFactor(dataSet, axisymmetricModelMesh, null, sectionPrintFactors, unscaledSectionMessages);
+        }
+        static private HashSet<string> GetHalfThicknessSurfaceNames(List<DatDataSet> dataSets)
+        {
+            // The elements of a plane model lie on both sides of Z = 0, so a center of gravity away from it belongs to a print
+            // that left out a part of the thickness
+            HashSet<string> surfaceNames = new HashSet<string>();
+            foreach (var dataSet in dataSets)
+            {
+                if (dataSet.BaseSetName == null ||
+                    HOFieldNames.GetNoSuffixName(dataSet.FieldName) != HOFieldNames.CenterOfGravityCG) continue;
+                int zId = Array.IndexOf(dataSet.ComponentNames, HOComponentNames.Z);
+                for (int i = 0; i < dataSet.Locals.Length; i++)
+                {
+                    ReadOnlySpan<double> values = dataSet.GetRow(i);
+                    if (zId < 0 || zId >= values.Length) continue;
+                    double size = 0;
+                    foreach (double value in values) size = Math.Max(size, Math.Abs(value));
+                    if (Math.Abs(values[zId]) > 1E-9 * size) surfaceNames.Add(dataSet.BaseSetName);
+                }
+            }
+            return surfaceNames;
         }
         static private double GetPlaneSectionPrintFactor(DatDataSet dataSet, FeMesh planeModelMesh,
+                                                         HashSet<string> halfThicknessSurfaceNames,
                                                          Dictionary<string, double> sectionPrintFactors,
                                                          List<string> unscaledSectionMessages)
         {
-            if (dataSet.BaseSetName == null || !_planeSectionPrintFieldNames.Contains(HOFieldNames.GetNoSuffixName(dataSet.FieldName)))
-                return 1;
+            if (dataSet.BaseSetName == null ||
+                !_planeSectionPrintFieldNames.Contains(HOFieldNames.GetNoSuffixName(dataSet.FieldName))) return 1;
             // The contact statistics are named by both of their surfaces and are written for the whole thickness
             if (dataSet.BaseSetName.Contains(_atSplitter[0])) return 1;
             //
-            return GetSectionPrintFactor(dataSet, planeModelMesh, true, sectionPrintFactors, unscaledSectionMessages);
+            if (!halfThicknessSurfaceNames.Contains(dataSet.BaseSetName)) return 1;
+            //
+            return GetSectionPrintFactor(dataSet, planeModelMesh, halfThicknessSurfaceNames, sectionPrintFactors,
+                                         unscaledSectionMessages);
         }
         static private bool IsOutOfPlaneSectionPrintComponent(string fieldName, string componentName)
         {
@@ -1709,11 +1745,13 @@ namespace CaeResults
             if (fieldName == HOFieldNames.CenterOfGravityCG) return componentName == HOComponentNames.Z;
             return fieldName == HOFieldNames.SurfaceLoads && componentName == HOComponentNames.TORQUE;
         }
-        static private double GetSectionPrintFactor(DatDataSet dataSet, FeMesh mesh, bool plane,
+        static private double GetSectionPrintFactor(DatDataSet dataSet, FeMesh mesh,
+                                                    HashSet<string> halfThicknessSurfaceNames,
                                                     Dictionary<string, double> sectionPrintFactors,
                                                     List<string> unscaledSectionMessages)
         {
             double factor;
+            bool plane = halfThicknessSurfaceNames != null;
             if (!sectionPrintFactors.TryGetValue(dataSet.BaseSetName, out factor))
             {
                 string message;
@@ -1794,7 +1832,12 @@ namespace CaeResults
                     typeDescriptions.Add(name + (plane ? " for an unknown part" : " for an unknown angle"));
                 }
             }
-            if (factors.Count == 1 && !double.IsNaN(factors.First())) return factors.First();
+            if (factors.Count == 1 && !double.IsNaN(factors.First()))
+            {
+                if (plane && factors.First() == 1)
+                    message = messageStart + "the element types of the model were changed after the result was computed.";
+                return factors.First();
+            }
             //
             if (typeNames.Count == 0) message = messageStart + "the surface has no elements.";
             else message = messageStart + "CalculiX writes its element types for different or unknown " +
