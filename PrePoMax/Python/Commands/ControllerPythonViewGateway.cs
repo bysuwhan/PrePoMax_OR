@@ -299,7 +299,7 @@ namespace PrePoMax.Python
         }
         // A relative name is placed where the screenshot tool of the automation server places it, so the
         // same name means the same file whichever front door asked for it
-        public string SaveImage(string fileName, bool transparentBackground, int magnification)
+        public string SaveImage(string fileName, bool transparentBackground, int magnification, bool lightPicture)
         {
             string path;
             string extension;
@@ -338,7 +338,7 @@ namespace PrePoMax.Python
             }
             //
             _controller.UpdateDeferredScriptView();
-            ResolveForm().SaveAutomationScreenshot(path, transparentBackground, magnification);
+            ResolveForm().SaveAutomationScreenshot(path, transparentBackground, magnification, lightPicture);
             return path;
         }
         public bool IsExplodedViewActive()

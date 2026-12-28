@@ -249,6 +249,85 @@ def test_the_picture_options():
     pmx.view.set_parameters(camera)
 
 
+# No API sets the background of the viewport, so the test reaches the view control itself, the way the dark
+# theme and the settings do
+def get_view_control():
+    from System.Reflection import BindingFlags
+    from System.Windows.Forms import Application
+    form = [form for form in Application.OpenForms if form.GetType().Name == "FrmMain"][0]
+    flags = BindingFlags.NonPublic | BindingFlags.Instance
+    return form, form.GetType().GetField("_vtk", flags).GetValue(form)
+
+
+def set_viewport_background(gradient, top, bottom):
+    from System import Action
+    form, view = get_view_control()
+    form.Invoke(Action(lambda: view.SetBackground(gradient, top, bottom, True)))
+
+
+def read_corner_brightness(path):
+    from System.Drawing import Bitmap
+    bitmap = Bitmap(path)
+    try:
+        color = bitmap.GetPixel(2, 2)
+        return (color.R + color.G + color.B) / 3.0
+    finally:
+        bitmap.Dispose()
+
+
+def test_the_light_picture():
+    from System.Drawing import Color
+    from System.Reflection import BindingFlags
+    camera = pmx.view.get_parameters()
+    pmx.view.set_orientation("Isometric")
+    pmx.view.zoom_to_fit()
+    form, view = get_view_control()
+    flags = BindingFlags.NonPublic | BindingFlags.Instance
+    controller = form.GetType().GetField("_controller", flags).GetValue(form)
+    graphics = controller.Settings.Graphics
+    own = (str(graphics.BackgroundType) == "Gradient", graphics.TopColor, graphics.BottomColor)
+    refused = os.path.join(TEMPORARY_FOLDER, "PyTest_View_Light_Refused.png")
+    try:
+        # A picture of a dark viewport is light unless it is asked for as the viewport shows it
+        set_viewport_background(True, Color.FromArgb(34, 39, 48), Color.FromArgb(65, 73, 84))
+        light = pmx.view.save_image()
+        check(read_corner_brightness(light) > 200, "a picture of a dark viewport must be light by default: " +
+              str(read_corner_brightness(light)))
+        os.remove(light)
+        shown = pmx.view.save_image(None, False, 1, False)
+        check(read_corner_brightness(shown) < 100, "a picture that is not light must show the dark viewport: " +
+              str(read_corner_brightness(shown)))
+        os.remove(shown)
+        named = pmx.view.save_image(None, light_picture=True)
+        check(read_corner_brightness(named) > 200, "the argument must be taken by its name")
+        os.remove(named)
+        # The viewport the user is looking at must be dark again after a light picture
+        again = pmx.view.save_image(None, light_picture=False)
+        check(read_corner_brightness(again) < 100, "the dark viewport must be put back after a light picture: " +
+              str(read_corner_brightness(again)))
+        os.remove(again)
+        # A light picture combines with the other two options
+        both = pmx.view.save_image(None, True, 2, True)
+        plain = pmx.view.save_image(None, False, 1, False)
+        width, height, color_type = read_png_header(plain)
+        check(read_png_header(both) == (2 * width, 2 * height, 6),
+              "a light picture must combine with the other options: " + str(read_png_header(both)))
+        os.remove(both)
+        os.remove(plain)
+        check_raises(lambda: pmx.view.save_image(refused, False, 1, "maybe"), "a light picture must be a boolean")
+        check(not os.path.exists(refused), "a refused picture must write nothing: " + refused)
+        # A light viewport is pictured as it is either way
+        set_viewport_background(True, Color.Gainsboro, Color.WhiteSmoke)
+        for light_picture in [True, False]:
+            path = pmx.view.save_image(None, False, 1, light_picture)
+            check(read_corner_brightness(path) > 200, "a light viewport must give a light picture: " +
+                  str(read_corner_brightness(path)))
+            os.remove(path)
+    finally:
+        set_viewport_background(own[0], own[1], own[2])
+    pmx.view.set_parameters(camera)
+
+
 def test_the_deformation():
     for name in ["Undeformed", "TrueScale", "Automatic", "Automatic2", "UserDefined"]:
         pmx.view.deformation_type = name
@@ -495,6 +574,7 @@ def main():
         test_the_annotations()
         test_the_picture()
         test_the_picture_options()
+        test_the_light_picture()
         test_a_result_opened_by_the_api()
     finally:
         shutil.rmtree(TEMPORARY_FOLDER, ignore_errors=True)
