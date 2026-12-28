@@ -30,7 +30,12 @@ namespace UserControls
         private static readonly ConditionalWeakTable<TextStyle, Action> _editorStyles =
             new ConditionalWeakTable<TextStyle, Action>();
         private static readonly ConditionalWeakTable<Button, Action> _standardButtons = new ConditionalWeakTable<Button, Action>();
+        private static readonly ConditionalWeakTable<object, Dictionary<string, Color[]>> _replacedColors =
+            new ConditionalWeakTable<object, Dictionary<string, Color[]>>();
+        private static readonly ConditionalWeakTable<TabPage, object> _visualStylePages =
+            new ConditionalWeakTable<TabPage, object>();
         private static bool _switching;
+        private static bool _wasDark;
         public static readonly Color ErrorBackground = Color.FromArgb(99, 46, 52);
         public static readonly Color Hover = Color.FromArgb(54, 74, 94);
         public static readonly Color Selection = Color.FromArgb(37, 83, 133);
@@ -55,6 +60,7 @@ namespace UserControls
             dark &= !SystemInformation.HighContrast;
             if (dark == Enabled) return;
             Enabled = dark;
+            if (dark) _wasDark = true;
 #pragma warning disable WFO5001
             Application.SetColorMode(dark ? SystemColorMode.Dark : SystemColorMode.Classic);
 #pragma warning restore WFO5001
@@ -74,8 +80,23 @@ namespace UserControls
                     Apply(form);
                     form.Invalidate(true);
                 }
+                // A side panel or a tab page that is on no form now would come back with its dark colors
+                if (!dark) foreach (Control control in GetDarkControlsOutsideForms()) Apply(control);
             }
             finally { _switching = false; }
+        }
+        // The forms gave their kept colors back, so a control that still keeps some was not reached through a form
+        private static List<Control> GetDarkControlsOutsideForms()
+        {
+            HashSet<Control> controls = new HashSet<Control>();
+            foreach (KeyValuePair<object, Dictionary<string, Color[]>> entry in _replacedColors)
+            {
+                if (entry.Value.Count == 0 || !(entry.Key is Control control)) continue;
+                //
+                while (control.Parent != null) control = control.Parent;
+                if (!control.IsDisposed && !control.InvokeRequired) controls.Add(control);
+            }
+            return new List<Control>(controls);
         }
         // The text buffer keeps style references, so update the brushes without replacing its text or undo history.
         internal static TextStyle CreateTextStyle(Brush light, Brush dark, FontStyle font, bool highlight = false)
@@ -101,15 +122,20 @@ namespace UserControls
         }
         public static void Apply(Control control)
         {
-            if ((!Enabled && !_switching) || control == null || control.IsDisposed) return;
+            // After a dark mode a control that was made in it, but not shown yet, can still hold dark colors
+            if ((!Enabled && !_switching && !_wasDark) || control == null || control.IsDisposed) return;
             if (_switching && control is ModelTree model) model.RefreshPalette();
             else ApplyColors(control);
         }
         internal static void ApplyColors(Control control)
         {
+            if (control is PlotView plot) plot.ApplyPalette();
+            if (control is XYPlot xyPlot) xyPlot.RefreshCurveColors();
             if (_switching)
             {
-                if (control is PlotView plot) plot.ApplyPalette();
+                // A button keeps the painter of the mode it was first drawn in until its style changes
+                if (control is ButtonBase painted)
+                    CachedAdapterType(painted) = painted.FlatStyle == FlatStyle.Flat ? FlatStyle.Popup : FlatStyle.Flat;
                 if (control.IsHandleCreated)
                 {
                     if (control is Form form && form.TopLevel)
@@ -118,11 +144,12 @@ namespace UserControls
                         DwmSetWindowAttribute(form.Handle, 20, ref dark, sizeof(int));
                     }
                     // Combo, scroll bar and tab renderers cache the system palette for the lifetime of their native handle.
-                    if ((control is ComboBox && !(control.Parent is ToolStrip)) || control is TabControl || control is ScrollBar)
+                    if ((control is ComboBox && !(control.Parent is ToolStrip)) || control is TabControl || control is ScrollBar ||
+                        control is ProgressBar)
                         RecreateHandle(control);
                     else if (control is TextBoxBase || control is TreeView || control is ListView || control is ListBox ||
                              control is ButtonBase || control is FastColoredTextBox)
-                        SetWindowTheme(control.Handle, Enabled ? "DarkMode_Explorer" : "Explorer", null);
+                        SetWindowTheme(control.Handle, Enabled ? "DarkMode_Explorer" : null, null);
                 }
             }
             if (control is GroupBox group)
@@ -133,20 +160,25 @@ namespace UserControls
             if (Enabled) DarkBorder.Attach(control);
             if (control is PropertyGrid properties)
             {
-                if (_switching) RefreshScrollBars(properties);
-                properties.BackColor = Enabled ? Surface : SystemColors.Control;
-                properties.ViewBackColor = Enabled ? Input : SystemColors.Window;
-                properties.ViewForeColor = Enabled ? Text : SystemColors.WindowText;
-                properties.ViewBorderColor = Enabled ? Border : SystemColors.ControlDark;
-                properties.LineColor = Enabled ? Color.FromArgb(37, 41, 46) : SystemColors.InactiveBorder;
-                properties.CategoryForeColor = Enabled ? Text : SystemColors.ControlText;
-                properties.CategorySplitterColor = Enabled ? Border : SystemColors.Control;
-                properties.HelpBackColor = Enabled ? Surface : SystemColors.Control;
-                properties.HelpForeColor = Enabled ? Text : SystemColors.ControlText;
-                properties.HelpBorderColor = Enabled ? Border : SystemColors.ControlDark;
-                properties.DisabledItemForeColor = Enabled ? Muted : SystemColors.GrayText;
-                properties.SelectedItemWithFocusBackColor = Enabled ? Selection : SystemColors.Highlight;
-                properties.SelectedItemWithFocusForeColor = Enabled ? Color.White : SystemColors.HighlightText;
+                Color[] previous = { properties.ViewBackColor, properties.ViewForeColor, properties.DisabledItemForeColor };
+                SetBackColor(properties, Surface);
+                properties.ViewBackColor = Themed(properties, "ViewBackColor", properties.ViewBackColor, Input);
+                properties.ViewForeColor = Themed(properties, "ViewForeColor", properties.ViewForeColor, Text);
+                properties.ViewBorderColor = Themed(properties, "ViewBorderColor", properties.ViewBorderColor, Border);
+                properties.LineColor = Themed(properties, "LineColor", properties.LineColor, Color.FromArgb(37, 41, 46));
+                properties.CategoryForeColor = Themed(properties, "CategoryForeColor", properties.CategoryForeColor, Text);
+                properties.CategorySplitterColor =
+                    Themed(properties, "CategorySplitterColor", properties.CategorySplitterColor, Border);
+                properties.HelpBackColor = Themed(properties, "HelpBackColor", properties.HelpBackColor, Surface);
+                properties.HelpForeColor = Themed(properties, "HelpForeColor", properties.HelpForeColor, Text);
+                properties.HelpBorderColor = Themed(properties, "HelpBorderColor", properties.HelpBorderColor, Border);
+                properties.DisabledItemForeColor =
+                    Themed(properties, "DisabledItemForeColor", properties.DisabledItemForeColor, Muted);
+                properties.SelectedItemWithFocusBackColor =
+                    Themed(properties, "SelectedItemWithFocusBackColor", properties.SelectedItemWithFocusBackColor, Selection);
+                properties.SelectedItemWithFocusForeColor =
+                    Themed(properties, "SelectedItemWithFocusForeColor", properties.SelectedItemWithFocusForeColor, Color.White);
+                if (_switching) RefreshGridChildren(properties, properties, previous);
                 return;
             }
             if (control is DataGridView grid)
@@ -155,20 +187,29 @@ namespace UserControls
                 grid.Paint -= PaintGridBorder;
                 if (Enabled) grid.Paint += PaintGridBorder;
                 grid.EnableHeadersVisualStyles = !Enabled;
-                grid.BackgroundColor = Enabled ? Input : SystemColors.AppWorkspace;
-                grid.GridColor = Enabled ? GridLine : SystemColors.ControlDark;
-                ApplyCells(grid.DefaultCellStyle, Input);
-                if (!grid.AlternatingRowsDefaultCellStyle.BackColor.IsEmpty)
-                    grid.AlternatingRowsDefaultCellStyle.BackColor = Enabled ? Surface : Color.WhiteSmoke;
-                ApplyCells(grid.ColumnHeadersDefaultCellStyle, Surface);
-                ApplyCells(grid.RowHeadersDefaultCellStyle, Surface);
+                grid.BackgroundColor = Themed(grid, "BackgroundColor", grid.BackgroundColor, Input);
+                grid.GridColor = Themed(grid, "GridColor", grid.GridColor, GridLine);
+                ApplyCells(grid, "Cells", grid.DefaultCellStyle, Input);
+                DataGridViewCellStyle alternating = grid.AlternatingRowsDefaultCellStyle;
+                if (!alternating.BackColor.IsEmpty)
+                    alternating.BackColor = Themed(grid, "AlternatingBackColor", alternating.BackColor, Surface);
+                ApplyCells(grid, "ColumnHeaders", grid.ColumnHeadersDefaultCellStyle, Surface);
+                ApplyCells(grid, "RowHeaders", grid.RowHeadersDefaultCellStyle, Surface);
                 return;
             }
             if (control is StatusStrip status)
             {
                 status.RenderMode = Enabled ? ToolStripRenderMode.Professional : ToolStripRenderMode.System;
-                status.BackColor = Enabled ? Surface : SystemColors.Control;
-                foreach (ToolStripItem item in status.Items) item.ForeColor = Enabled ? Text : SystemColors.ControlText;
+                SetBackColor(status, Surface);
+                foreach (ToolStripItem item in status.Items)
+                {
+                    Color own = ShouldSerializeForeColor(item) ? item.ForeColor : Color.Empty;
+                    Color color = Themed(item, "ForeColor", own, Text);
+                    if (color == own) continue;
+                    //
+                    if (color.IsEmpty) item.ResetForeColor();
+                    else item.ForeColor = color;
+                }
             }
             if (control is ToolStrip strip)
             {
@@ -189,8 +230,9 @@ namespace UserControls
             }
             if (!Enabled)
             {
-                if (control.BackColor == Surface || control.BackColor == Input) control.ResetBackColor();
-                if (control.ForeColor == Text) control.ResetForeColor();
+                SetBackColor(control, Color.Empty);
+                SetForeColor(control, Color.Empty);
+                if (control is TabPage page && _visualStylePages.Remove(page)) page.UseVisualStyleBackColor = true;
             }
             if (control is NumericUpDown number)
             {
@@ -203,36 +245,39 @@ namespace UserControls
             }
             if (control is ListViewWithSelection list)
             {
-                list.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);
+                list.MouseOverColor = Themed(list, "MouseOverColor", list.MouseOverColor, Hover);
                 list.UpdateDisabledAppearance();
             }
             if (control is CodersLabTreeView modelTree)
             {
-                modelTree.MouseOverColor = Enabled ? Hover : Color.FromArgb(204, 232, 255);
-                modelTree.RelatedColor = Enabled ? Color.FromArgb(82, 61, 93) : Color.FromArgb(235, 223, 235);
-                modelTree.SelectionBackColor = Enabled ? Selection : SystemColors.Highlight;
-                modelTree.HighlightForeErrorColor = Enabled ? DeleteColor : Color.Red;
+                modelTree.MouseOverColor = Themed(modelTree, "MouseOverColor", modelTree.MouseOverColor, Hover);
+                modelTree.RelatedColor = Themed(modelTree, "RelatedColor", modelTree.RelatedColor, Color.FromArgb(82, 61, 93));
+                modelTree.SelectionBackColor = Themed(modelTree, "SelectionBackColor", modelTree.SelectionBackColor, Selection);
+                modelTree.HighlightForeErrorColor =
+                    Themed(modelTree, "HighlightForeErrorColor", modelTree.HighlightForeErrorColor, DeleteColor);
                 if (_switching) modelTree.RefreshNodeColors(modelTree.Nodes);
             }
             if (control is LinkLabel link)
             {
-                link.LinkColor = Enabled ? Accent : Color.Blue;
-                link.VisitedLinkColor = Enabled ? Color.Plum : Color.Purple;
-                link.ActiveLinkColor = Enabled ? Color.LightSkyBlue : Color.Red;
+                link.LinkColor = Themed(link, "LinkColor", link.LinkColor, Accent);
+                link.VisitedLinkColor = Themed(link, "VisitedLinkColor", link.VisitedLinkColor, Color.Plum);
+                link.ActiveLinkColor = Themed(link, "ActiveLinkColor", link.ActiveLinkColor, Color.LightSkyBlue);
+                // Its default is made once from the back color of the first link that asks for it
+                link.DisabledLinkColor = Enabled ? Muted : Color.Empty;
             }
-            if (control is TreeView tree) tree.LineColor = Enabled ? Muted : SystemColors.GrayText;
+            if (control is TreeView tree) tree.LineColor = Themed(tree, "LineColor", tree.LineColor, Muted);
             if (control is FastColoredTextBox editor)
             {
-                editor.IndentBackColor = Enabled ? Surface : Color.WhiteSmoke;
-                editor.LineNumberColor = Enabled ? Muted : Color.Teal;
-                editor.PaddingBackColor = Enabled ? Input : Color.Transparent;
-                editor.CaretColor = Enabled ? Text : Color.Black;
-                editor.SelectionColor = Enabled ? Color.FromArgb(110, Accent) : Color.FromArgb(60, Color.Blue);
+                editor.IndentBackColor = Themed(editor, "IndentBackColor", editor.IndentBackColor, Surface);
+                editor.LineNumberColor = Themed(editor, "LineNumberColor", editor.LineNumberColor, Muted);
+                editor.PaddingBackColor = Themed(editor, "PaddingBackColor", editor.PaddingBackColor, Input);
+                editor.CaretColor = Themed(editor, "CaretColor", editor.CaretColor, Text);
+                editor.SelectionColor = Themed(editor, "SelectionColor", editor.SelectionColor, Color.FromArgb(110, Accent));
             }
             if (control is Button standard && ApplyStandardButton(standard)) return;
             if (control is Button button && button.FlatStyle == FlatStyle.Flat)
             {
-                button.FlatAppearance.BorderColor = Enabled ? Surface : Color.Empty;
+                button.FlatAppearance.BorderColor = Themed(button, "BorderColor", button.FlatAppearance.BorderColor, Surface);
                 if (!Enabled)
                 {
                     if (button.FlatAppearance.MouseOverBackColor == Hover) button.FlatAppearance.MouseOverBackColor = Color.Empty;
@@ -250,13 +295,16 @@ namespace UserControls
                 return;
             }
             Color back = control.BackColor;
+            if (control is TabPage tabPage && tabPage.UseVisualStyleBackColor) _visualStylePages.TryAdd(tabPage, null);
             if (control is TextBoxBase || control is ListControl || control is ListView || control is TreeView ||
                 control is FastColoredTextBox || control is NumericUpDown || back == SystemColors.Window)
-                control.BackColor = Input;
+                SetBackColor(control, Input);
             else if (control is Form || control is TabPage || back == Color.White || back == SystemColors.Control ||
                      back == Color.WhiteSmoke || back == Color.Gainsboro)
-                control.BackColor = Surface;
-            if (control.ForeColor.IsSystemColor || control.ForeColor == Color.Black) control.ForeColor = Text;
+                SetBackColor(control, Surface);
+            // An editor makes the brush of its plain text when its own ForeColor is set, not when a parent changes
+            if (control is FastColoredTextBox || control.ForeColor.IsSystemColor || control.ForeColor == Color.Black)
+                SetForeColor(control, Text);
             if (control is ContainerControl || control is Panel || control is GroupBox || control is TabControl)
             {
                 control.ControlAdded -= ChildAdded;
@@ -264,12 +312,77 @@ namespace UserControls
             }
             foreach (Control child in control.Controls) Apply(child);
         }
+        // Gives the dark color and keeps the color it replaces, or gives that color back when the dark mode is left.
+        // A color that was changed after the theme had set it is left as it is.
+        private static Color Themed(object owner, string name, Color current, Color dark)
+        {
+            Dictionary<string, Color[]> colors;
+            if (Enabled)
+            {
+                colors = _replacedColors.GetOrCreateValue(owner);
+                if (colors.TryGetValue(name, out Color[] kept)) kept[1] = dark;
+                else colors.Add(name, new Color[] { current, dark });
+                return dark;
+            }
+            if (!_replacedColors.TryGetValue(owner, out colors) || !colors.Remove(name, out Color[] replaced)) return current;
+            //
+            if (colors.Count == 0) _replacedColors.Remove(owner);
+            return current == replaced[1] ? replaced[0] : current;
+        }
+        // A color the control takes from its parent is kept as an empty color, so it follows its parent again
+        private static void SetBackColor(Control control, Color dark)
+        {
+            Color own = ShouldSerializeBackColor(control) ? control.BackColor : Color.Empty;
+            // In dark mode Windows Forms gives this color to a read only text box that has none, when it makes its handle
+            Color kept = control is TextBoxBase && own == SystemColors.ControlLight ? Color.Empty : own;
+            Color color = Themed(control, "BackColor", kept, dark);
+            if (!Enabled && (color == Surface || color == Input)) color = Color.Empty;
+            if (color == own) return;
+            //
+            if (color.IsEmpty) control.ResetBackColor();
+            else control.BackColor = color;
+        }
+        private static void SetForeColor(Control control, Color dark)
+        {
+            Color own = ShouldSerializeForeColor(control) ? control.ForeColor : Color.Empty;
+            Color color = Themed(control, "ForeColor", own, dark);
+            if (!Enabled && color == Text) color = Color.Empty;
+            if (color == own) return;
+            //
+            if (color.IsEmpty) control.ResetForeColor();
+            else control.ForeColor = color;
+        }
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ShouldSerializeBackColor")]
+        private static extern bool ShouldSerializeBackColor(Control control);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ShouldSerializeForeColor")]
+        private static extern bool ShouldSerializeForeColor(Control control);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ShouldSerializeForeColor")]
+        private static extern bool ShouldSerializeForeColor(ToolStripItem item);
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_cachedAdapterType")]
+        private static extern ref FlatStyle CachedAdapterType(ButtonBase button);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "RecreateHandle")]
         private static extern void RecreateHandle(Control control);
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr handle, string theme, string classes);
+        // The text box of the selected row takes the colors of the grid only when a row is selected. The previous colors
+        // are the back color, the fore color and the disabled fore color the grid had.
+        private static void RefreshGridChildren(PropertyGrid properties, Control parent, Color[] previous)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (child is ScrollBar) Apply(child);
+                else if (child is TextBoxBase)
+                {
+                    if (child.IsHandleCreated) SetWindowTheme(child.Handle, Enabled ? "DarkMode_Explorer" : null, null);
+                    if (child.BackColor == previous[0]) child.BackColor = properties.ViewBackColor;
+                    if (child.ForeColor == previous[1]) child.ForeColor = properties.ViewForeColor;
+                    else if (child.ForeColor == previous[2]) child.ForeColor = properties.DisabledItemForeColor;
+                }
+                else RefreshGridChildren(properties, child, previous);
+            }
+        }
         private static void RefreshScrollBars(Control parent)
         {
             foreach (Control child in parent.Controls)
@@ -303,10 +416,10 @@ namespace UserControls
                 button.UseVisualStyleBackColor = visualStyle;
             });
             button.FlatStyle = FlatStyle.Flat;
-            button.BackColor = Input;
+            SetBackColor(button, Input);
             // The dark button renderer uses ForeColor only after it has changed, and the parent already gave this color.
-            button.ForeColor = Muted;
-            button.ForeColor = Text;
+            SetForeColor(button, Muted);
+            SetForeColor(button, Text);
             button.FlatAppearance.MouseOverBackColor = Hover;
             button.FlatAppearance.MouseDownBackColor = Selection;
             button.Paint += PaintButtonFrame;
@@ -405,14 +518,18 @@ namespace UserControls
         }
         private static void ChildAdded(object sender, ControlEventArgs e)
         {
-            Apply(e.Control);
+            // The handles of a control that was shown in the light mode, on no form since, keep the theme of that mode
+            bool switching = _switching;
+            if (e.Control.IsHandleCreated && !_replacedColors.TryGetValue(e.Control, out _)) _switching = true;
+            try { Apply(e.Control); }
+            finally { _switching = switching; }
         }
-        private static void ApplyCells(DataGridViewCellStyle style, Color background)
+        private static void ApplyCells(DataGridView grid, string name, DataGridViewCellStyle style, Color background)
         {
-            style.BackColor = Enabled ? background : background == Input ? SystemColors.Window : SystemColors.Control;
-            style.ForeColor = Enabled ? Text : SystemColors.WindowText;
-            style.SelectionBackColor = Enabled ? Selection : SystemColors.Highlight;
-            style.SelectionForeColor = Enabled ? Color.White : SystemColors.HighlightText;
+            style.BackColor = Themed(grid, name + "BackColor", style.BackColor, background);
+            style.ForeColor = Themed(grid, name + "ForeColor", style.ForeColor, Text);
+            style.SelectionBackColor = Themed(grid, name + "SelectionBackColor", style.SelectionBackColor, Selection);
+            style.SelectionForeColor = Themed(grid, name + "SelectionForeColor", style.SelectionForeColor, Color.White);
         }
     }
 }

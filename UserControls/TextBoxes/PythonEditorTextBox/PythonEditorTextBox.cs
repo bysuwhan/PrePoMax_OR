@@ -65,6 +65,10 @@ namespace UserControls
 
 
         // Properties                                                                                                               
+        private static Color ErrorLineColor
+        {
+            get { return DarkTheme.Enabled ? DarkTheme.ErrorBackground : Color.FromArgb(255, 235, 235); }
+        }
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string ScriptText
@@ -199,8 +203,7 @@ namespace UserControls
         public PythonEditorTextBox()
         {
             _syntaxHighlighter = new PythonTextBoxSyntaxHighlighter();
-            Color error = DarkTheme.Enabled ? DarkTheme.ErrorBackground : Color.FromArgb(255, 235, 235);
-            _errorLineStyle = new TextStyle(null, new SolidBrush(error), FontStyle.Regular);
+            _errorLineStyle = new TextStyle(null, new SolidBrush(ErrorLineColor), FontStyle.Regular);
             _matchingBracketStyle = new MarkerStyle(new SolidBrush(Color.FromArgb(80, Color.SteelBlue)));
             //
             InitializeComponent();
@@ -961,6 +964,7 @@ namespace UserControls
 
             FastColoredTextBoxNS.Range range =
                 new FastColoredTextBoxNS.Range(_textBox, 0, _errorLine, lineLength, _errorLine);
+            ((SolidBrush)_errorLineStyle.BackgroundBrush).Color = ErrorLineColor;
             range.SetStyle(_errorLineStyle);
         }
         private void HighlightMatchingBrackets()

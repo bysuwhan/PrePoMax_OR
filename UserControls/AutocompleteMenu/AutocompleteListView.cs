@@ -60,10 +60,10 @@ namespace AutocompleteMenuNS
             base.Font = new Font(FontFamily.GenericSansSerif, 9);
             ItemHeight = Font.Height + 2;
             VerticalScroll.SmallChange = ItemHeight;
-            BackColor = UserControls.DarkTheme.Enabled ? UserControls.DarkTheme.Input : Color.White;
             LeftPadding = LogicalToDeviceUnits(18);
             ToolTipDuration = 3000;
             Colors = new Colors();
+            ApplyTheme();
         }
 
         protected override void Dispose(bool disposing)
@@ -189,6 +189,18 @@ namespace AutocompleteMenuNS
             return new Rectangle(0, y, ClientSize.Width - 1, ItemHeight - 1);
         }
 
+        // The list is made once and the theme can change before it is shown
+        private void ApplyTheme()
+        {
+            BackColor = UserControls.DarkTheme.Enabled ? UserControls.DarkTheme.Input : Color.White;
+            Colors.ForeColor = UserControls.DarkTheme.Ink;
+            Colors.BackColor = BackColor;
+        }
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            if (Visible) ApplyTheme();
+            base.OnVisibleChanged(e);
+        }
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             e.Graphics.Clear(Colors.BackColor);
