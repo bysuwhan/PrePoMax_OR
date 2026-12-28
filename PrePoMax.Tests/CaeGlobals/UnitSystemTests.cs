@@ -50,6 +50,17 @@ namespace PrePoMax.Tests
             // A value without a unit is in the current unit
             Assert.Equal(meters, (double)new StringLengthConverter().ConvertFromString(text), 12);
         }
+        [Theory]
+        [InlineData(UnitSystemType.M_KG_S_C, 1)]
+        [InlineData(UnitSystemType.MM_TON_S_C, 1E-3)]
+        [InlineData(UnitSystemType.M_TON_S_C, 1E-3)]
+        [InlineData(UnitSystemType.IN_LB_S_F, 0.0254 / 4.4482216152605 / 1.8 / 1.8 / 1.8 / 1.8)]
+        public void StefanBoltzmannConstant_IsTheSameInAnyUnitSystem(UnitSystemType type, double factor)
+        {
+            UnitSystem unitSystem = new UnitSystem(type);
+            double value = 5.670374419E-8 * factor;
+            Assert.Equal(value, unitSystem.StefanBoltzmann, 1E-5 * value);
+        }
         [Fact]
         public void Converters_FollowTheUnitSystemSetLast()
         {
