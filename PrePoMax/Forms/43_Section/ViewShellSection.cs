@@ -38,7 +38,8 @@ namespace PrePoMax
         //
         [CategoryAttribute("Data")]
         [OrderedDisplayName(3, 10, "Offset")]
-        [DescriptionAttribute("Set the offset of the shell mid-surface in regard to the selected geometry. " +
+        [DescriptionAttribute("Set the offset of the selected geometry from the shell mid-surface, positive in the direction " +
+                              "of the shell normal. With 0.5 the selected geometry is the top surface of the shell. " +
                               "The unit is the shell thickness.")]
         [TypeConverter(typeof(EquationConverter<StringDoubleConverter>))]
         public EquationString Offset
