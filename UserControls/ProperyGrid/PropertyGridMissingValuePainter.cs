@@ -31,6 +31,8 @@ namespace UserControls
             get { return DarkTheme.Enabled ? DarkTheme.DeleteColor : Color.FromArgb(228, 26, 26); }
         }
         private const int WM_PAINT = 0x000F;
+        private const int WM_PRINTCLIENT = 0x0318;
+        private const int RowLabelRectangle = 1;
         private const int RowValueRectangle = 2;
         private static readonly FieldInfo _gridViewField =
             typeof(PropertyGrid).GetField(TabEnabledPropertyGrid.GridViewFieldName, BindingFlags.Instance | BindingFlags.NonPublic);
@@ -42,6 +44,7 @@ namespace UserControls
         private readonly FieldInfo _visibleRows;
         private readonly FieldInfo _hasFocus;
         private readonly PropertyInfo _shouldRenderReadOnly;
+        private readonly PropertyInfo _outlineRectangle;
 
 
         // Structures
@@ -78,6 +81,7 @@ namespace UserControls
             _getRectangle = gridViewType.GetMethod("GetRectangle", flags);
             _visibleRows = gridViewType.GetField("_visibleRows", flags);
             _hasFocus = _getGridEntryFromRow?.ReturnType.GetField("_hasFocus", flags);
+            _outlineRectangle = _getGridEntryFromRow?.ReturnType.GetProperty("OutlineRectangle", flags);
             _shouldRenderReadOnly = _getGridEntryFromRow?.ReturnType.GetProperty("ShouldRenderReadOnly", flags);
             if (_getGridEntryFromRow == null || _getRectangle == null || _visibleRows == null) return;
             //
@@ -102,6 +106,7 @@ namespace UserControls
             if (m.Msg != WM_PAINT)
             {
                 base.WndProc(ref m);
+                if (m.Msg == WM_PRINTCLIENT) PaintCategoryIcons(m.WParam);
                 return;
             }
             //
@@ -114,6 +119,7 @@ namespace UserControls
             }
             catch { }
             if (!painted) PaintWithHighlightedRow(ref m);
+            PaintCategoryIcons(m.WParam);
             //
             try { SetEditBoxColor(missingPropertyValues); }
             catch { }
@@ -121,6 +127,29 @@ namespace UserControls
 
 
         // Methods
+        private void PaintCategoryIcons(IntPtr hdc)
+        {
+            if (!DarkTheme.Enabled || _outlineRectangle == null || Handle == IntPtr.Zero) return;
+            int visibleRows = (int)_visibleRows.GetValue(_gridView);
+            using (Graphics graphics = hdc == IntPtr.Zero ? Graphics.FromHwnd(Handle) : Graphics.FromHdc(hdc))
+            using (Brush background = new SolidBrush(_propertyGrid.LineColor))
+            {
+                for (int row = 0; row <= visibleRows; row++)
+                {
+                    GridItem item = _getGridEntryFromRow.Invoke(_gridView, new object[] { row }) as GridItem;
+                    if (item == null || item.GridItemType != GridItemType.Category || !item.Expandable) continue;
+                    Rectangle label = (Rectangle)_getRectangle.Invoke(_gridView, new object[] { row, RowLabelRectangle });
+                    Rectangle outline = (Rectangle)_outlineRectangle.GetValue(item);
+                    outline.Offset(label.Location);
+                    int size = Math.Min(_gridView.LogicalToDeviceUnits(10), Math.Min(outline.Width, outline.Height));
+                    Image icon = SvgIcons.GetImage(item.Expanded ? "Collapse" : "Expand", new Size(size, size));
+                    if (icon == null) continue;
+                    graphics.FillRectangle(background, outline);
+                    graphics.DrawImageUnscaled(icon, outline.X + (outline.Width - size) / 2,
+                                               outline.Y + (outline.Height - size) / 2);
+                }
+            }
+        }
         private void PaintWithHighlightedRow(ref Message m)
         {
             GridItem gridItem = _propertyGrid.SelectedGridItem;
