@@ -133,6 +133,7 @@ namespace UserControls
             if (control is XYPlot xyPlot) xyPlot.RefreshCurveColors();
             // Before its handle is made again, which gives the native tabs their font back
             if (control is TabControl tabs) DarkTabs.Apply(tabs);
+            if (control is Form window && window.TopLevel) ApplyTitleBar(window);
             if (_switching)
             {
                 // A button keeps the painter of the mode it was first drawn in until its style changes
@@ -364,6 +365,19 @@ namespace UserControls
         private static extern ref FlatStyle CachedAdapterType(ButtonBase button);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "RecreateHandle")]
         private static extern void RecreateHandle(Control control);
+        // Windows 11 takes a color for the title bar. The dark one of the system is darker than the menu below it.
+        private static void ApplyTitleBar(Form form)
+        {
+            form.HandleCreated -= SetTitleBarColor;
+            if (Enabled) form.HandleCreated += SetTitleBarColor;
+            if (form.IsHandleCreated) SetTitleBarColor(form, EventArgs.Empty);
+        }
+        private static void SetTitleBarColor(object sender, EventArgs e)
+        {
+            // The color is 0x00BBGGRR, and -1 gives the color of the system back
+            int color = Enabled ? ColorTranslator.ToWin32(Surface) : -1;
+            DwmSetWindowAttribute(((Form)sender).Handle, 35, ref color, sizeof(int));
+        }
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
