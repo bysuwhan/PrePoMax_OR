@@ -295,15 +295,13 @@ namespace UserControls
         {
             if (_curves.Count >= _maxCurveCount) return false;
             //
-            Color color = DarkTheme.DefaultCurveColor(_curveColors[_curves.Count % _curveColors.Length]);
-            //
             XYPlotCurveSettings settings = new XYPlotCurveSettings();
             settings.Name = curveName;
-            settings.Color = color;
+            settings.Color = _curveColors[_curves.Count % _curveColors.Length];
             settings.LineWidth = _curveWidth;
             //
             XYPlotCurve curve = new XYPlotCurve(xValues, yValues, settings);
-            curve.PlotCurve = new PlotCurve(GetSingleLineName(curveName), xValues, yValues, color);
+            curve.PlotCurve = new PlotCurve(GetSingleLineName(curveName), xValues, yValues, GetDrawnColor(settings.Color));
             curve.PlotCurve.ScaledToDpi = false;
             plotView.AddCurve(curve.PlotCurve);
             _curves.Add(curve);
@@ -377,6 +375,21 @@ namespace UserControls
             //
             CurveSelectedEvent?.Invoke(this);
         }
+        // The settings keep a color that does not depend on the theme, so a file saved in one theme opens right in
+        // the other. A built-in color follows the theme when it is drawn; a color the user picked is drawn as it is
+        private static Color GetDrawnColor(Color color)
+        {
+            if (color.ToArgb() == Color.Black.ToArgb()) return DarkTheme.DefaultCurveColor(Color.Black);
+            foreach (Color curveColor in _curveColors)
+            {
+                if (curveColor.ToArgb() == color.ToArgb()) return DarkTheme.DefaultCurveColor(curveColor);
+            }
+            return color;
+        }
+        internal void RefreshCurveColors()
+        {
+            UpdateCurveStyles();
+        }
         private void UpdateCurveStyles()
         {
             bool selected;
@@ -393,7 +406,7 @@ namespace UserControls
                 plotCurve.Visible = settings.Visible;
                 plotCurve.LineWidth = selected ? settings.LineWidth + _selectedCurveWidthIncrement : settings.LineWidth;
                 plotCurve.DashStyle = settings.GetDashStyle();
-                plotCurve.Color = Color.FromArgb(alpha, settings.Color);
+                plotCurve.Color = Color.FromArgb(alpha, GetDrawnColor(settings.Color));
                 plotCurve.SymbolSize = _showPointSymbols ? _pointSymbolSize : 0;
                 plotCurve.BoldName = selected;
             }
