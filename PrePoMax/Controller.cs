@@ -580,7 +580,8 @@ namespace PrePoMax
                     }
                     //
                     if (_settings.General.LastFileName != null)
-                        _form.SetTitle(Globals.ProgramName + "   " + _settings.General.LastFileName);
+                        _form.SetTitle(Path.GetFileName(_settings.General.LastFileName) + " - " + Globals.ProgramName +
+                                       " - " + Path.GetDirectoryName(_settings.General.LastFileName));
                     else _form.SetTitle(Globals.ProgramName);
                 }
             }

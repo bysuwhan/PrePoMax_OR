@@ -132,6 +132,8 @@ namespace PrePoMax
         //
         private Point _formLocation;
         private List<Form> _allForms;
+        // Windows remembers the last folder of the dialogs with this identifier apart from the other dialogs
+        private static readonly Guid _importDialogGuid = new Guid("5C0E7B0B-6E0B-4B7C-9A53-3F1D2E8A7C46");
         private FrmSelectEntity _frmSelectEntity;
         private FrmSelectItemSet _frmSelectItemSet;
         private FrmUserVew _frmUserView;
@@ -1234,6 +1236,7 @@ namespace PrePoMax
                         }
                         string question = endedSessionFile ? GetEndedSessionRecoveryQuestion(recoveryFileName)
                                                            : "A recovery file from a previous PrePoMax session exists. " +
+                                                             GetRecoveredModelDescription(recoveryFileName) +
                                                              "Would you like to try to recover it?";
                         if (MessageBoxes.ShowWarningQuestionOKCancel(question) == DialogResult.OK)
                         {
@@ -1459,10 +1462,42 @@ namespace PrePoMax
             }
             return false;
         }
+        // Names the file the model of a history was last saved to, or else the last opened or the first imported file
+        private static string GetRecoveredModelDescription(string fileName)
+        {
+            string savedFileName = null;
+            string openedFileName = null;
+            string importedFileName = null;
+            try
+            {
+                List<Command> commands;
+                CommandsCollection.ReadFromFile(fileName, out commands);
+                //
+                foreach (Command command in commands)
+                {
+                    if (command is CSaveToPmx saveToPmx) savedFileName = saveToPmx.FileName;
+                    else if (command is COpenFile openFile) openedFileName = openFile.FileName;
+                    else if (command is CImportFile importFile && importedFileName == null)
+                        importedFileName = importFile.FileName;
+                }
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+            //
+            string description;
+            if (savedFileName != null) description = "Last saved as: " + Tools.GetGlobalPath(savedFileName);
+            else if (openedFileName != null) description = "Opened file: " + Tools.GetGlobalPath(openedFileName);
+            else if (importedFileName != null) description = "Imported file: " + Tools.GetGlobalPath(importedFileName);
+            else return "";
+            return Environment.NewLine + Environment.NewLine + description + Environment.NewLine + Environment.NewLine;
+        }
         private static string GetEndedSessionRecoveryQuestion(string fileName)
         {
             return "A recovery file of another PrePoMax session, which has ended, exists (" + Path.GetFileName(fileName) +
                    ", last changed " + File.GetLastWriteTime(fileName).ToString("g", Globals.SystemCulture) + "). " +
+                   GetRecoveredModelDescription(fileName) +
                    "Would you like to try to recover it?" + Environment.NewLine + Environment.NewLine +
                    "Cancel deletes the file.";
         }
@@ -13192,6 +13227,7 @@ namespace PrePoMax
             {
                 using (OpenFileDialog openFileDialog = new OpenFileDialog())
                 {
+                    openFileDialog.ClientGuid = _importDialogGuid;
                     if (title != null) openFileDialog.Title = title;
                     openFileDialog.Filter = filter;
                     openFileDialog.FileName = "";
@@ -13231,6 +13267,7 @@ namespace PrePoMax
                 // create new dialog to enable multiFilter
                 using (OpenFileDialog openFileDialog = new OpenFileDialog())
                 {
+                    openFileDialog.ClientGuid = _importDialogGuid;
                     openFileDialog.Multiselect = true;
                     openFileDialog.Filter = filter;
                     openFileDialog.FileName = "";

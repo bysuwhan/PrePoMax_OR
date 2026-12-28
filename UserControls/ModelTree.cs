@@ -1537,6 +1537,7 @@ namespace UserControls
             }
             finally
             {
+                UpdateParentsErrorColor(tree);
                 tree.EndUpdate();
             }
         }
@@ -2110,8 +2111,6 @@ namespace UserControls
             tsmiHide.Visible = visible;
             tsmiShow.Visible = visible;
             tsmiShowOnly.Visible = visible;
-            tsmiActivate.ShowShortcutKeys = !visible;
-            tsmiDeactivate.ShowShortcutKeys = !visible;
             oneAboveVisible |= visible;
             // Color                                                
             visible = hasActionNodes && menuFields.ColorTransparency == n;
@@ -2526,7 +2525,7 @@ namespace UserControls
                 }
                 else if (e.KeyCode == Keys.Space)
                 {
-                    InvertHideShowOrActivateDeactivate();
+                    InvertHideShow();
                 }
                 else if (e.KeyCode == Keys.Enter)
                 {
@@ -3026,15 +3025,13 @@ namespace UserControls
                 ExceptionTools.Show(this, ex);
             }
         }
-        private void InvertHideShowOrActivateDeactivate()
+        private void InvertHideShow()
         {
             try
             {
                 List<NamedClass> items = new List<NamedClass>();
                 string stepName;
                 List<string> stepNames = new List<string>();
-                List<NamedClass> activeItems = new List<NamedClass>();
-                List<string> activeStepNames = new List<string>();
 
                 foreach (TreeNode selectedNode in GetSelectedNodesIncludingGroupItems(GetActiveTree()))
                 {
@@ -3046,15 +3043,9 @@ namespace UserControls
                         stepName = GetStepNameFromNode(selectedNode);
                         stepNames.Add(stepName);
                     }
-                    else if (CanDeactivate(selectedNode))
-                    {
-                        activeItems.Add((NamedClass)selectedNode.Tag);
-                        stepName = GetStepNameFromNode(selectedNode);
-                        activeStepNames.Add(stepName);
-                    }
                 }
 
-                if (items.Count > 0 || activeItems.Count > 0)
+                if (items.Count > 0)
                 {
                     RenderingOff?.Invoke();
                     List<NamedClass> toShow = new List<NamedClass>();
@@ -3081,29 +3072,6 @@ namespace UserControls
                     if (toHide.Count > 0)
                         HideShowEvent?.Invoke(toHide.ToArray(), HideShowOperation.Hide, toHideStepNames.ToArray());
 
-                    List<NamedClass> toActivate = new List<NamedClass>();
-                    List<NamedClass> toDeactivate = new List<NamedClass>();
-                    List<string> toActivateStepNames = new List<string>();
-                    List<string> toDeactivateStepNames = new List<string>();
-
-                    for (int i = 0; i < activeItems.Count; i++)
-                    {
-                        if (activeItems[i].Active)
-                        {
-                            toDeactivate.Add(activeItems[i]);
-                            toDeactivateStepNames.Add(activeStepNames[i]);
-                        }
-                        else
-                        {
-                            toActivate.Add(activeItems[i]);
-                            toActivateStepNames.Add(activeStepNames[i]);
-                        }
-                    }
-
-                    if (toActivate.Count > 0)
-                        ActivateDeactivateEvent?.Invoke(toActivate.ToArray(), true, toActivateStepNames.ToArray());
-                    if (toDeactivate.Count > 0)
-                        ActivateDeactivateEvent?.Invoke(toDeactivate.ToArray(), false, toDeactivateStepNames.ToArray());
                     RenderingOn?.Invoke();
                 }
             }
@@ -3902,6 +3870,9 @@ namespace UserControls
             _model.ExpandAll();
             _contacts.Collapse();
             //
+            UpdateParentsErrorColor(cltvGeometry);
+            UpdateParentsErrorColor(cltvModel);
+            //
             ClearResults(); //calls cltvResults.SelectedNodes.Clear();
         }
         public void ClearActiveTreeSelection()
@@ -3968,6 +3939,8 @@ namespace UserControls
             _resultModel.ExpandAll();
             _resultMesh.ExpandAll();
             _results.ExpandAll();
+            //
+            UpdateParentsErrorColor(cltvResults);
         }
         //
         public void UpdateHighlight()
@@ -4295,6 +4268,9 @@ namespace UserControls
             catch { }
             finally
             {
+                UpdateParentsErrorColor(cltvGeometry);
+                UpdateParentsErrorColor(cltvModel);
+                UpdateParentsErrorColor(cltvResults);
                 cltvGeometry.EndUpdate();
                 cltvModel.EndUpdate();
                 cltvResults.EndUpdate();
@@ -4388,6 +4364,7 @@ namespace UserControls
                 _batchedAddedNode = null;
                 foreach (CodersLabTreeView tree in new CodersLabTreeView[] { cltvGeometry, cltvModel, cltvResults })
                 {
+                    UpdateParentsErrorColor(tree);
                     tree.EndUpdate();
                     tree.ResumeLayout();
                 }
@@ -4647,6 +4624,7 @@ namespace UserControls
             catch { }
             finally
             {
+                UpdateParentsErrorColor(tree);
                 tree.EndUpdate();
                 tree.ResumeLayout();
             }
@@ -4699,6 +4677,7 @@ namespace UserControls
             catch { }
             finally
             {
+                UpdateParentsErrorColor(tree);
                 tree.EndUpdate();
                 tree.ResumeLayout();
             }
@@ -4751,6 +4730,7 @@ namespace UserControls
             catch { }
             finally
             {
+                UpdateParentsErrorColor(tree);
                 tree.EndUpdate();
                 tree.ResumeLayout();
             }
@@ -4914,6 +4894,7 @@ namespace UserControls
             catch { }
             finally
             {
+                UpdateParentsErrorColor(tree);
                 tree.EndUpdate();
                 tree.ResumeLayout();
             }
@@ -5215,6 +5196,34 @@ namespace UserControls
             {
                 SetAllNodesStatusIcons(child);
             }
+        }
+        // A node above an item with an error shows the error too, so the error is seen when the node is collapsed
+        private void UpdateParentsErrorColor(CodersLabTreeView tree)
+        {
+            if (_updateBatchCount > 0) return;
+            //
+            foreach (TreeNode node in tree.Nodes) UpdateParentsErrorColor(tree, node);
+        }
+        private bool UpdateParentsErrorColor(CodersLabTreeView tree, TreeNode node)
+        {
+            bool childError = false;
+            foreach (TreeNode child in node.Nodes) childError |= UpdateParentsErrorColor(tree, child);
+            //
+            NamedClass item = node.Tag as NamedClass;
+            bool error = childError || (item != null && !item.Valid);
+            bool errorShown = tree.GetNodeForeColor(node) == tree.HighlightForeErrorColor;
+            //
+            if (childError && !errorShown) tree.SetNodeForeColor(node, tree.HighlightForeErrorColor);
+            else if (!error && errorShown)
+            {
+                if (_splitSubPartNodes.ContainsKey(node)) SetSplitSubPartNodeStatus(node);
+                else
+                {
+                    bool hidden = item != null && (!item.Active || (!item.Visible && CanHide(item)));
+                    tree.SetNodeForeColor(node, hidden ? DarkTheme.HiddenText : DarkTheme.Ink);
+                }
+            }
+            return error;
         }
         private void SetNodeStatus(TreeNode node)
         {

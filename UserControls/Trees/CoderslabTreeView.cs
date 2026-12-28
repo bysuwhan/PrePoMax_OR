@@ -592,6 +592,12 @@ namespace UserControls
                 if (node.Nodes.Count > 0) RefreshNodeColors(node.Nodes);
             }
         }
+        public Color GetNodeForeColor(TreeNode node)
+        {
+            // The color of a selected node is kept until it is not selected any more
+            if (htblSelectedNodesOrigColors.TryGetValue(node.GetHashCode(), out Color[] originalColors)) return originalColors[1];
+            else return node.ForeColor;
+        }
         public void SetNodeForeColor(TreeNode node, Color color)
         {
             if (htblSelectedNodesOrigColors.TryGetValue(node.GetHashCode(), out Color[] originalColors))

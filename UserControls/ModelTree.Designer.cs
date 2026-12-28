@@ -650,7 +650,6 @@ namespace UserControls
             // 
             this.tsmiActivate.Image = global::UserControls.Properties.Resources.Active;
             this.tsmiActivate.Name = "tsmiActivate";
-            this.tsmiActivate.ShortcutKeyDisplayString = "Space";
             this.tsmiActivate.Size = new System.Drawing.Size(208, 22);
             this.tsmiActivate.Text = "Activate";
             this.tsmiActivate.Click += new System.EventHandler(this.ActivateDeactivate_Click);
@@ -659,7 +658,6 @@ namespace UserControls
             // 
             this.tsmiDeactivate.Image = global::UserControls.Properties.Resources.Unactive;
             this.tsmiDeactivate.Name = "tsmiDeactivate";
-            this.tsmiDeactivate.ShortcutKeyDisplayString = "Space";
             this.tsmiDeactivate.Size = new System.Drawing.Size(208, 22);
             this.tsmiDeactivate.Text = "Deactivate";
             this.tsmiDeactivate.Click += new System.EventHandler(this.ActivateDeactivate_Click);
