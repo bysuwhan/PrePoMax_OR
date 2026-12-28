@@ -4808,6 +4808,7 @@ T 10530 enum PrePoMax.BackgroundType
 E 10530.0 member White
 E 10530.1 member Solid
 E 10530.2 member Gradient
+E 10530.3 member Radial
 T 10531 class PrePoMax.GraphicsSettings
 F 10531.0 #10530 _backgroundType
 F 10531.1 System.Drawing.Color _topColor

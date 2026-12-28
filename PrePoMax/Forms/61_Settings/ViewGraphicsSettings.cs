@@ -63,10 +63,19 @@ namespace PrePoMax.Settings
                     CustomPropertyDescriptor cpd;
                     cpd = _dctd.GetProperty(nameof(Color));
                     cpd.SetIsBrowsable(false);
+                    bool radial = value == BackgroundType.Radial;
                     cpd = _dctd.GetProperty(nameof(TopColor));
                     cpd.SetIsBrowsable(true);
+                    string displayName = radial ? "Edge color" : "Top color";
+                    cpd.SetDisplayName(new OrderedDisplayNameAttribute(2, 10, displayName).DisplayName);
+                    cpd.SetDescription(radial ? "Select the background color in the corners of the view." :
+                                                "Select the top background color.");
                     cpd = _dctd.GetProperty(nameof(BottomColor));
                     cpd.SetIsBrowsable(true);
+                    displayName = radial ? "Center color" : "Bottom color";
+                    cpd.SetDisplayName(new OrderedDisplayNameAttribute(3, 10, displayName).DisplayName);
+                    cpd.SetDescription(radial ? "Select the background color in the center of the view." :
+                                                "Select the bottom background color.");
                 }
             }
         }
@@ -91,7 +100,7 @@ namespace PrePoMax.Settings
         //
         [CategoryAttribute("Background")]
         [OrderedDisplayName(3, 10, "Bottom color")]
-        [DescriptionAttribute("Select the top bottom color.")]
+        [DescriptionAttribute("Select the bottom background color.")]
         public Color BottomColor
         {
             get { return _graphicsSettings.BottomColor; }

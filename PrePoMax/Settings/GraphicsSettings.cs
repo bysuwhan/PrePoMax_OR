@@ -18,6 +18,7 @@ using System.IO;
 using DynamicTypeDescriptor;
 using System.Drawing;
 using System.Runtime.Serialization;
+using vtkControl;
 
 namespace PrePoMax
 {
@@ -32,6 +33,9 @@ namespace PrePoMax
 
         [StandardValue("Gradient", DisplayName = "Gradient", Description = "Two color background.")]
         Gradient,
+
+        [StandardValue("Radial", DisplayName = "Radial", Description = "Two color background from the center to the corners.")]
+        Radial,
     }
 
     [PmxType(10531)]
@@ -59,6 +63,15 @@ namespace PrePoMax
             set
             {
                 SetBackgroundType(value, false);
+            }
+        }
+        public vtkBackgroundGradient BackgroundGradient
+        {
+            get
+            {
+                if (_backgroundType == BackgroundType.Gradient) return vtkBackgroundGradient.Vertical;
+                else if (_backgroundType == BackgroundType.Radial) return vtkBackgroundGradient.Radial;
+                else return vtkBackgroundGradient.None;
             }
         }
         public Color TopColor { get { return _topColor; } set { _topColor = value; } }

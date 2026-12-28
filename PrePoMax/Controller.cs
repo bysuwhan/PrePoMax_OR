@@ -23609,7 +23609,7 @@ namespace PrePoMax
             _form.SetStatusBlockDateTimeFormat(ges.GetDateFormat(), ges.GetTimeFormat(), ges.GetDateTimeFormatProvider());
             // Graphics settings
             GraphicsSettings gs = _settings.Graphics;
-            _form.SetBackground(gs.BackgroundType == BackgroundType.Gradient, gs.TopColor, gs.BottomColor, false);
+            _form.SetBackground(gs.BackgroundGradient, gs.TopColor, gs.BottomColor, false);
             _form.SetSelectionDistance(_selectionDistanceInPixels);
             _form.SetLighting(gs.AmbientComponent, gs.DiffuseComponent, false);
             _form.SetAntiAliasing(gs.AntiAliasing, false);

@@ -41,7 +41,7 @@ extern "C" {
 #endif
 
 /* Raised whenever the C API changes incompatibly; the managed side refuses a library with another value */
-#define VTKN_API_VERSION 8
+#define VTKN_API_VERSION 9
 
 typedef enum vtkn_status
 {
@@ -130,6 +130,8 @@ VTKN_API vtkn_status VTKN_CALL vtkn_view_set_size(vtkn_view view, int32_t width,
 VTKN_API vtkn_status VTKN_CALL vtkn_view_get_size(vtkn_view view, int32_t* width, int32_t* height);
 VTKN_API vtkn_status VTKN_CALL vtkn_view_set_event_callback(vtkn_view view, vtkn_event_callback callback,
                                                              void* user_data);
+/* The background is one color (gradient 0, the bottom color), a gradient from the bottom to the top color (1) or a
+   radial gradient (2) from the bottom color in the center to the top color in the corners of the view */
 VTKN_API vtkn_status VTKN_CALL vtkn_view_set_background(vtkn_view view, int32_t gradient, const double* top_rgb,
                                                          const double* bottom_rgb);
 /* Multisampling, 8 samples or none, which smooths the edges of lines, faces and the round point dots */

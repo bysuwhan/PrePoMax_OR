@@ -81,7 +81,7 @@ namespace vtkn
         void SetSize(int width, int height);
         void GetSize(int& width, int& height);
         void SetEventCallback(vtkn_event_callback callback, void* userData);
-        void SetBackground(bool gradient, const double* top, const double* bottom);
+        void SetBackground(int gradient, const double* top, const double* bottom);
         void SetAntiAliasing(bool antiAliasing);
         // The display pixels of a pixel at 96 DPI (vtkNativeView.cpp): the sizes in pixels of what the view draws
         // are given at 96 DPI and drawn scaled by it

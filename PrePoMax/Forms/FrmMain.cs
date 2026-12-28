@@ -9410,15 +9410,15 @@ namespace PrePoMax
         {
             GraphicsSettings light = new GraphicsSettings();
             GraphicsSettings current = _controller.Settings.Graphics;
-            _vtk.SetBackground(light.BackgroundType == BackgroundType.Gradient, light.TopColor, light.BottomColor, false);
+            if (current.BackgroundType == BackgroundType.Radial) light.BackgroundType = BackgroundType.Radial;
+            _vtk.SetBackground(light.BackgroundGradient, light.TopColor, light.BottomColor, false);
             try
             {
                 _vtk.RenderToPNG(fileName, transparentBackground, magnification, false);
             }
             finally
             {
-                _vtk.SetBackground(current.BackgroundType == BackgroundType.Gradient, current.TopColor, current.BottomColor,
-                                   true);
+                _vtk.SetBackground(current.BackgroundGradient, current.TopColor, current.BottomColor, true);
             }
         }
         // The picture the capture settings describe, taken because the user asked for it - from the
@@ -13961,7 +13961,7 @@ namespace PrePoMax
                                                         fieldType, stepNumber, incrementNumber, nodalDiameter));
         }
         // General
-        public void SetBackground(bool gradient, Color topColor, Color bottomColor, bool redraw)
+        public void SetBackground(vtkBackgroundGradient gradient, Color topColor, Color bottomColor, bool redraw)
         {
             InvokeIfRequired(_vtk.SetBackground, gradient, topColor, bottomColor, redraw);
         }

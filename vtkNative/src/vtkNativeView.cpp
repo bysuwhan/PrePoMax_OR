@@ -213,14 +213,18 @@ namespace vtkn
         UserData = userData;
     }
 
-    void View::SetBackground(bool gradient, const double* top, const double* bottom)
+    void View::SetBackground(int gradient, const double* top, const double* bottom)
     {
         Require(top != nullptr && bottom != nullptr, "The background colors must not be null.");
+        Require(gradient >= 0 && gradient <= 2, "The background gradient must be from 0 to 2.");
         Renderer->SetBackground(bottom[0], bottom[1], bottom[2]);
         Renderer->SetBackground2(top[0], top[1], top[2]);
-        Renderer->SetGradientBackground(gradient);
+        Renderer->SetGradientBackground(gradient != 0);
+        Renderer->SetGradientMode(gradient == 2 ?
+                                  vtkViewport::GradientModes::VTK_GRADIENT_RADIAL_VIEWPORT_FARTHEST_CORNER :
+                                  vtkViewport::GradientModes::VTK_GRADIENT_VERTICAL);
         auto brightness = [](const double* rgb) { return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; };
-        double level = gradient ? (brightness(top) + brightness(bottom)) / 2 : brightness(bottom);
+        double level = gradient != 0 ? (brightness(top) + brightness(bottom)) / 2 : brightness(bottom);
         bool dark = level < 118.0 / 255;
         if (dark != DarkBackground)
         {

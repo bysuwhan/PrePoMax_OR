@@ -96,13 +96,13 @@ namespace vtkControl.Native
         }
         public void SetBackground(double[] topRgb, double[] bottomRgb)
         {
-            SetBackground(true, topRgb, bottomRgb);
+            SetBackground(vtkBackgroundGradient.Vertical, topRgb, bottomRgb);
         }
-        public void SetBackground(bool gradient, double[] topRgb, double[] bottomRgb)
+        public void SetBackground(vtkBackgroundGradient gradient, double[] topRgb, double[] bottomRgb)
         {
             CheckLength(topRgb, 3, "topRgb");
             CheckLength(bottomRgb, 3, "bottomRgb");
-            VtkNativeLibrary.Check(VtkNativeMethods.vtkn_view_set_background(Handle(), gradient ? 1 : 0, topRgb,
+            VtkNativeLibrary.Check(VtkNativeMethods.vtkn_view_set_background(Handle(), (int)gradient, topRgb,
                                                                               bottomRgb));
         }
         public void SetAntiAliasing(bool antiAliasing)

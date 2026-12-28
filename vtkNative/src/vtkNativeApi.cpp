@@ -140,7 +140,7 @@ extern "C"
                                                    const double* bottom_rgb)
     {
         return GuardVtk([&]() {
-            View::FromHandle(view)->SetBackground(gradient != 0, top_rgb, bottom_rgb);
+            View::FromHandle(view)->SetBackground(gradient, top_rgb, bottom_rgb);
             return VTKN_OK;
         });
     }

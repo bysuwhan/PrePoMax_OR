@@ -19,7 +19,7 @@ namespace vtkControl.Native
     {
         // Variables
         public const string LibraryName = "vtkNative.dll";
-        public const int ApiVersion = 8;
+        public const int ApiVersion = 9;
         public const uint LOAD_WITH_ALTERED_SEARCH_PATH = 0x00000008;
 
 

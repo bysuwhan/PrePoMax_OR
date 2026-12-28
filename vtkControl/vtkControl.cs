@@ -2342,14 +2342,14 @@ namespace vtkControl
             else _statusBlockWidget.VisibilityOff();
         }
         // General
-        public void SetBackground(bool gradient, Color topColor, Color bottomColor, bool redraw)
+        public void SetBackground(vtkBackgroundGradient gradient, Color topColor, Color bottomColor, bool redraw)
         {
-            _gradientBackground = gradient;
+            _backgroundGradient = gradient;
             _backgroundTop = new double[] { topColor.R / 255.0, topColor.G / 255.0, topColor.B / 255.0 };
             _backgroundBottom = new double[] { bottomColor.R / 255.0, bottomColor.G / 255.0, bottomColor.B / 255.0 };
             // Follow the actual background, including a custom solid color or a restored light gradient.
             double brightness = GetBrightness(bottomColor);
-            if (gradient) brightness = (brightness + GetBrightness(topColor)) / 2;
+            if (gradient != vtkBackgroundGradient.None) brightness = (brightness + GetBrightness(topColor)) / 2;
             if (_lightWidgetText != (brightness < 118))
             {
                 _lightWidgetText = brightness < 118;
@@ -4536,7 +4536,7 @@ namespace vtkControl
         {
             if (_nativeMirror == null) return;
             _nativeMirror.SetSize(Math.Max(1, _nativeHost.ClientSize.Width), Math.Max(1, _nativeHost.ClientSize.Height));
-            _nativeMirror.SetBackground(_gradientBackground, _backgroundTop, _backgroundBottom);
+            _nativeMirror.SetBackground(_backgroundGradient, _backgroundTop, _backgroundBottom);
             _nativeMirror.SetAntiAliasing(_antiAliasing);
             _nativeMirror.SetPixelScale(_pixelScale);
             _nativeMirror.SetEdgesVisibility(_edgesVisibility);
