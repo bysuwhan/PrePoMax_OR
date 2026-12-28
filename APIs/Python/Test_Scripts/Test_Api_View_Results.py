@@ -329,6 +329,42 @@ def test_the_light_picture():
     pmx.view.set_parameters(camera)
 
 
+# The largest difference between the pixels at the left and right borders and the background next to them
+def read_border_difference(path):
+    from System.Drawing import Bitmap
+    bitmap = Bitmap(path)
+    try:
+        width, height = bitmap.Width, bitmap.Height
+        largest = 0
+        for column, inner in [(0, 4), (width - 1, width - 5)]:
+            for row in range(height // 10, 9 * height // 10, 7):
+                border, beside = bitmap.GetPixel(column, row), bitmap.GetPixel(inner, row)
+                largest = max(largest, abs(border.R - beside.R), abs(border.G - beside.G), abs(border.B - beside.B))
+        return largest
+    finally:
+        bitmap.Dispose()
+
+
+def test_the_picture_border_with_ambient_occlusion():
+    from System import Action
+    camera = pmx.view.get_parameters()
+    form, view = get_view_control()
+    try:
+        form.Invoke(Action(lambda: view.SetAmbientOcclusion(True, 0.05, 64, True)))
+        pmx.view.set_orientation("Isometric")
+        pmx.view.zoom_to_fit()
+        # Every tile of a magnified picture cuts the model, which must not show at the opposite border of the tile
+        for magnification in [1, 2, 3]:
+            path = pmx.view.save_image(None, False, magnification)
+            difference = read_border_difference(path)
+            check(difference <= 2, "the borders of a picture magnified by %d must look like the background: %d" %
+                  (magnification, difference))
+            os.remove(path)
+    finally:
+        form.Invoke(Action(lambda: view.SetAmbientOcclusion(False, 0.05, 64, True)))
+        pmx.view.set_parameters(camera)
+
+
 def test_the_deformation():
     for name in ["Undeformed", "TrueScale", "Automatic", "Automatic2", "UserDefined"]:
         pmx.view.deformation_type = name
@@ -576,6 +612,7 @@ def main():
         test_the_picture()
         test_the_picture_options()
         test_the_light_picture()
+        test_the_picture_border_with_ambient_occlusion()
         test_a_result_opened_by_the_api()
     finally:
         shutil.rmtree(TEMPORARY_FOLDER, ignore_errors=True)
