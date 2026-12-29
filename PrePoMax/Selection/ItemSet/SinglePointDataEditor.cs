@@ -43,7 +43,7 @@ namespace PrePoMax
         // Methods                                                                                                                  
         public override UITypeEditorEditStyle GetEditStyle(System.ComponentModel.ITypeDescriptorContext context)
         {
-            return UITypeEditorEditStyle.Modal;
+            return UITypeEditorEditStyle.None;
         }
         public override object EditValue(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
