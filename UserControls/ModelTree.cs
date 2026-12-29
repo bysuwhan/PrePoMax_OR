@@ -2553,12 +2553,14 @@ namespace UserControls
         {
             CodersLabTreeView tree = (CodersLabTreeView)sender;
             foreach (TreeNode node in tree.Nodes) SetAllNodesStatusIcons(node);
+            if (_updateBatchCount == 0) UpdateParentsErrorColor(tree, e.Node);
             if (tree == cltvModel) UpdateRelatedNodesHighlight();
         }
         private void cltv_AfterExpand(object sender, TreeViewEventArgs e)
         {
             CodersLabTreeView tree = (CodersLabTreeView)sender;
             foreach (TreeNode node in tree.Nodes) SetAllNodesStatusIcons(node);
+            if (_updateBatchCount == 0) UpdateParentsErrorColor(tree, e.Node);
             if (tree == cltvModel) UpdateRelatedNodesHighlight();
         }
         public void cltv_KeyDown(object sender, KeyEventArgs e)
@@ -5310,7 +5312,7 @@ namespace UserControls
                 SetAllNodesStatusIcons(child);
             }
         }
-        // A node above an item with an error shows the error too, so the error is seen when the node is collapsed
+        // A collapsed node shows the error of the items hidden in it
         private void UpdateParentsErrorColor(CodersLabTreeView tree)
         {
             if (_updateBatchCount > 0) return;
@@ -5323,11 +5325,12 @@ namespace UserControls
             foreach (TreeNode child in node.Nodes) childError |= UpdateParentsErrorColor(tree, child);
             //
             NamedClass item = node.Tag as NamedClass;
-            bool error = childError || (item != null && !item.Valid);
+            bool itemError = item != null && !item.Valid;
+            bool hiddenError = childError && !node.IsExpanded;
             bool errorShown = tree.GetNodeForeColor(node) == tree.HighlightForeErrorColor;
             //
-            if (childError && !errorShown) tree.SetNodeForeColor(node, tree.HighlightForeErrorColor);
-            else if (!error && errorShown)
+            if (hiddenError && !errorShown) tree.SetNodeForeColor(node, tree.HighlightForeErrorColor);
+            else if (!hiddenError && !itemError && errorShown)
             {
                 if (_splitSubPartNodes.ContainsKey(node)) SetSplitSubPartNodeStatus(node);
                 else
@@ -5336,7 +5339,7 @@ namespace UserControls
                     tree.SetNodeForeColor(node, hidden ? DarkTheme.HiddenText : DarkTheme.Ink);
                 }
             }
-            return error;
+            return childError || itemError;
         }
         private void SetNodeStatus(TreeNode node)
         {

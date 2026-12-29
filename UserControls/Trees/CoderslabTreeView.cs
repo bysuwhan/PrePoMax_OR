@@ -643,6 +643,7 @@ namespace UserControls
             else
             {
                 node.ForeColor = color;
+                if (node == _prevMouseOverNode) _prevMouseOverNodeColors[1] = color;
             }
         }
         private void ProcessClickWhenDisabled(ref Message m)
