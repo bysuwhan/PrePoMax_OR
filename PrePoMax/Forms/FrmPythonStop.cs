@@ -57,6 +57,21 @@ namespace PrePoMax.Forms
         }
 
 
+        // Overrides                                                                                                                
+        protected override void SetVisibleCore(bool value)
+        {
+            bool cloaked = CaeGlobals.PaintedShow.Begin(this, value);
+            try
+            {
+                base.SetVisibleCore(value);
+            }
+            finally
+            {
+                CaeGlobals.PaintedShow.End(this, cloaked);
+            }
+        }
+
+
         // Event handlers                                                                                                           
         private void FrmPythonStop_Load(object sender, EventArgs e)
         {

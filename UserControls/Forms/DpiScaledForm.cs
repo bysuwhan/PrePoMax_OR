@@ -106,6 +106,18 @@ namespace UserControls
                 return form.ClientSize;
             return new Size(size.Width - (frame.Right - frame.Left), size.Height - (frame.Bottom - frame.Top));
         }
+        protected override void SetVisibleCore(bool value)
+        {
+            bool cloaked = CaeGlobals.PaintedShow.Begin(this, value);
+            try
+            {
+                base.SetVisibleCore(value);
+            }
+            finally
+            {
+                CaeGlobals.PaintedShow.End(this, cloaked);
+            }
+        }
         protected override void OnLoad(EventArgs e)
         {
             DarkTheme.Apply(this);

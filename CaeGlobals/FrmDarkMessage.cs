@@ -71,6 +71,18 @@ namespace CaeGlobals
 
 
         // Overrides                                                                                                                
+        protected override void SetVisibleCore(bool value)
+        {
+            bool cloaked = PaintedShow.Begin(this, value);
+            try
+            {
+                base.SetVisibleCore(value);
+            }
+            finally
+            {
+                PaintedShow.End(this, cloaked);
+            }
+        }
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
