@@ -363,6 +363,8 @@ namespace UserControls
         private static extern bool ShouldSerializeForeColor(ToolStripItem item);
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_cachedAdapterType")]
         private static extern ref FlatStyle CachedAdapterType(ButtonBase button);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_ShowKeyboardCues")]
+        private static extern bool ShowKeyboardCues(Control control);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_MouseIsDown")]
         private static extern bool IsMouseDown(ButtonBase button);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_MouseIsOver")]
@@ -453,8 +455,18 @@ namespace UserControls
             int height = button.Height;
             int radius = Math.Min(button.LogicalToDeviceUnits(6), Math.Min(width, height) / 2);
             if (radius < 2) return;
-            PaintCenteredImage(button, e.Graphics);
-            using (Brush fill = new SolidBrush(button.BackColor))
+            Color backColor = button.BackColor;
+            if (button.Image == null && button.TextAlign == ContentAlignment.MiddleCenter)
+            {
+                backColor = GetCurrentBackColor(button);
+                if (backColor != button.BackColor) PaintCenteredText(button, e.Graphics, backColor);
+            }
+            else if (button.Image != null && button.Text.Length == 0 && button.ImageAlign == ContentAlignment.MiddleCenter)
+            {
+                backColor = GetCurrentBackColor(button);
+                PaintCenteredImage(button, e.Graphics, backColor);
+            }
+            using (Brush fill = new SolidBrush(backColor))
             {
                 int inset = Math.Min(button.LogicalToDeviceUnits(3), radius);
                 e.Graphics.FillRectangle(fill, 0, 0, width, inset);
@@ -469,15 +481,27 @@ namespace UserControls
             using (Pen border = new Pen(button.Focused ? Accent : Border))
                 e.Graphics.DrawRectangle(border, 0, 0, width - 1, height - 1);
         }
+        private static Color GetCurrentBackColor(Button button)
+        {
+            if (button.Enabled && IsMouseDown(button)) return button.FlatAppearance.MouseDownBackColor;
+            else if (button.Enabled && IsMouseOver(button)) return button.FlatAppearance.MouseOverBackColor;
+            else return button.BackColor;
+        }
+        // The dark flat button of Windows Forms does not show the colors of the mouse
+        private static void PaintCenteredText(Button button, Graphics graphics, Color backColor)
+        {
+            using (Brush fill = new SolidBrush(backColor)) graphics.FillRectangle(fill, button.ClientRectangle);
+            //
+            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak |
+                                    TextFormatFlags.TextBoxControl;
+            if (!button.UseMnemonic) flags |= TextFormatFlags.NoPrefix;
+            else if (!ShowKeyboardCues(button)) flags |= TextFormatFlags.HidePrefix;
+            TextRenderer.DrawText(graphics, button.Text, button.Font, button.ClientRectangle, button.ForeColor, flags);
+        }
         // The dark flat button of Windows Forms draws its image up to two pixels to the right of and below the center
-        private static void PaintCenteredImage(Button button, Graphics graphics)
+        private static void PaintCenteredImage(Button button, Graphics graphics, Color backColor)
         {
             Image image = button.Image;
-            if (image == null || button.Text.Length > 0 || button.ImageAlign != ContentAlignment.MiddleCenter) return;
-            //
-            Color backColor = button.BackColor;
-            if (button.Enabled && IsMouseDown(button)) backColor = button.FlatAppearance.MouseDownBackColor;
-            else if (button.Enabled && IsMouseOver(button)) backColor = button.FlatAppearance.MouseOverBackColor;
             using (Brush fill = new SolidBrush(backColor)) graphics.FillRectangle(fill, button.ClientRectangle);
             //
             int x = (button.Width - image.Width) / 2;
