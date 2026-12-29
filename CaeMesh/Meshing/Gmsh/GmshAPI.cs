@@ -2259,7 +2259,8 @@ namespace CaeMesh
             Gmsh.Model.Mesh.Clear(new[] { Tuple.Create(2, surfaceId) });
             MeshShellSurfaceFreely(surfaceId, false);
         }
-        private void MeshShellSurfaceFreely(int surfaceId, bool quadDominant, bool withRegions = true)
+        private void MeshShellSurfaceFreely(int surfaceId, bool quadDominant, bool withRegions = true,
+                                            GmshPlaneTrial trial = null)
         {
             Gmsh.Model.GetEntities(out Tuple<int, int>[] surfaces, 2);
             double onlyEmpty = Gmsh.Option.GetNumber("Mesh.MeshOnlyEmpty");
@@ -2272,7 +2273,10 @@ namespace CaeMesh
                 GenerateSurfaceMesh(surfaces.Select(surface => surface.Item2).Where(id => id != surfaceId).ToHashSet());
                 if (quadDominant)
                 {
-                    try { GmshQuadMesher.Mesh(surfaceId, out _, out _, withRegions ? _mirrorPlanes : null, withRegions); }
+                    try
+                    {
+                        GmshQuadMesher.Mesh(surfaceId, out _, out _, withRegions ? _mirrorPlanes : null, withRegions, trial);
+                    }
                     catch (Exception ex) when (!(ex is OutOfMemoryException)) { }
                 }
             }
@@ -4701,6 +4705,7 @@ namespace CaeMesh
                                      Dictionary<int, int[]> surfaceIdEdgeIds, List<int> chainBlockIndices,
                                      bool preview, bool setTransfiniteWalls)
         {
+            GmshPlaneTrial trial = null;
             // The revolved blocks settle their layer counts first, and the walls of the other blocks read them as
             // pins; the edges of their targets follow what the walls of the other blocks settle there
             PrepareRevolvedLayers();
@@ -4738,7 +4743,7 @@ namespace CaeMesh
                                           walls, _mirrorPlanes, matchedEdgeIds);
                 if (_isOCC && _sweepQuadDominant &&
                     GetAlgorithmMesh2D(sweepMesh) != GmshAlgorithmMesh2DEnum.QuasiStructuredQuad)
-                    MatchThinSourceWalls(blocks, walls, targetSurfaceIds);
+                    trial = MatchThinSourceWalls(blocks, walls, targetSurfaceIds);
                 CheckRevolvedEdgeCounts();
             }
             // A transfinite surface set a second time would add its corners to the ones gmsh holds, so a
@@ -4878,7 +4883,7 @@ namespace CaeMesh
                                                                              targetSurfaceIds)).ToArray();
                 foreach (var surfaceId in freeSourceIds.Where(_thinWallEnds.ContainsKey))
                     thinWalledSourceMessages.Add(surfaceId, null);
-                MeshQuadDominantSurfaces(freeSourceIds, thinWalledSourceMessages);
+                MeshQuadDominantSurfaces(freeSourceIds, thinWalledSourceMessages, trial);
             }
             // Remove the volumes and the target surface meshes. A target shared with the next block is
             // rebuilt by the sweep of this block and read back as the source of the next one.
@@ -5903,7 +5908,8 @@ namespace CaeMesh
         /// Lets the nodes on the two sides of the thin walls of the sources that are meshed free face each other, the walls
         /// of the sweep carrying the spacing to the targets.
         /// </summary>
-        private void MatchThinSourceWalls(List<SweepBlock> blocks, List<SweepWall> walls, HashSet<int> targetSurfaceIds)
+        private GmshPlaneTrial MatchThinSourceWalls(List<SweepBlock> blocks, List<SweepWall> walls,
+                                                     HashSet<int> targetSurfaceIds)
         {
             HashSet<int> sourceSurfaceIds = new HashSet<int>(blocks.SelectMany(block => block.SourceSurfaceIds));
             HashSet<int> gridSurfaceIds = new HashSet<int>(_transfiniteSurfaceIds.Concat(_sources.Structured.Keys)
@@ -5912,6 +5918,7 @@ namespace CaeMesh
             Dictionary<int, SubmapFace> submaps =
                 _sources.Submaps.Values.Where(face => !_sources.FallbackLenses.ContainsKey(face.FaceId))
                                        .ToDictionary(face => face.FaceId);
+            GmshPlaneTrial trial = null;
             GmshThinWallSpacing.Match(sourceSurfaceIds.Where(id => !gridSurfaceIds.Contains(id)), submaps.Keys,
                                       id => IsSubmapRefused(submaps[id]),
                                       targetSurfaceIds.Where(id => !sourceSurfaceIds.Contains(id)),
@@ -5919,14 +5926,19 @@ namespace CaeMesh
                                       blocks.Where(block => block.ImprintEdgeCopyIds != null)
                                             .SelectMany(block => block.ImprintEdgeCopyIds)
                                             .Select(entry => (entry.Value, entry.Key)).ToList(), _mirrorPlanes,
-                                      id => MeshThinWalledSurface(id, _patchSources.Values));
+                                      id =>
+                                      {
+                                          if (trial == null) trial = new GmshPlaneTrial();
+                                          MeshThinWalledSurface(id, _patchSources.Values, trial);
+                                      });
+            return trial;
         }
         private static bool IsSubmapRefused(SubmapFace face)
         {
             return face.HasSearchedTurns ? GetSearchedGridReason(face, false) != null :
                                            !GmshSubmapMesher.Evaluate(face, out _, out _, true);
         }
-        private void MeshThinWalledSurface(int surfaceId, IEnumerable<PatchFace> patchFaces)
+        private void MeshThinWalledSurface(int surfaceId, IEnumerable<PatchFace> patchFaces, GmshPlaneTrial trial = null)
         {
             PatchFace patchFace = patchFaces.FirstOrDefault(face => face.FaceId == surfaceId);
             try
@@ -5934,7 +5946,7 @@ namespace CaeMesh
                 if (patchFace != null && GmshPatchMesher.Mesh(patchFace, true, out _)) return;
             }
             catch (CaeException) { }
-            MeshShellSurfaceFreely(surfaceId, true);
+            MeshShellSurfaceFreely(surfaceId, true, true, trial);
         }
         /// <summary>
         /// The source and the target side of a wall for the spacing chains of the sources, the target side running
@@ -11872,7 +11884,7 @@ namespace CaeMesh
         /// a surface keeps triangles.
         /// </summary>
         private void MeshQuadDominantSurfaces(IEnumerable<int> surfaceIds,
-                                              Dictionary<int, string> deferredMessages = null)
+                                              Dictionary<int, string> deferredMessages = null, GmshPlaneTrial trial = null)
         {
             foreach (var surfaceId in surfaceIds)
             {
@@ -11880,7 +11892,7 @@ namespace CaeMesh
                 string reason;
                 try
                 {
-                    GmshQuadMesher.Mesh(surfaceId, out numOfTriangles, out reason, _mirrorPlanes);
+                    GmshQuadMesher.Mesh(surfaceId, out numOfTriangles, out reason, _mirrorPlanes, true, trial);
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))
                 {

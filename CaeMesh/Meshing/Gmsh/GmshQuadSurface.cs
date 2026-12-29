@@ -437,6 +437,7 @@ namespace CaeMesh
             {
                 _projector = new GmshSurfaceProjector(_surfaceId);
                 _hasExactProjection = GmshSurfaceProjector.HasExactProjection(_surfaceId);
+                if (_hasExactProjection) _projector.SetAxialBounds(_size);
             }
             bool isStarted = _uv != null && previousXyz != null;
             if (_hasExactProjection && !isStarted) return Enumerable.Range(0, nodes.Count).ToList();
@@ -503,10 +504,8 @@ namespace CaeMesh
                 left.RemoveRange(count, left.Count - count);
             }
             if (left.Count == 0) return;
-            nodes = left.Select(i => nodes[i]).ToArray();
-            if (previousXyz != null) previousXyz = left.Select(i => previousXyz[i]).ToArray();
-            double[] coor = new double[3 * nodes.Count];
-            for (int i = 0; i < nodes.Count; i++) Array.Copy(xyz[nodes[i]], 0, coor, 3 * i, 3);
+            double[] coor = new double[3 * left.Count];
+            for (int i = 0; i < left.Count; i++) Array.Copy(xyz[nodes[left[i]]], 0, coor, 3 * i, 3);
             double[] closest;
             double[] parameters = null;
             double[] flatNormals = null;
@@ -521,15 +520,35 @@ namespace CaeMesh
                 valid = closest != null && closest.Length == coor.Length;
                 if (valid)
                 {
+                    // The closest point can be on the extension of a cone or cylinder. Searching for
+                    // parameters there is expensive and cannot give back a point between the rims.
+                    int count = 0;
+                    for (int i = 0; i < left.Count; i++)
+                    {
+                        int index = left[i];
+                        if (_projector.IsOutsideAxialBounds(closest, 3 * i))
+                        {
+                            if (previousXyz != null) xyz[nodes[index]] = previousXyz[index];
+                            continue;
+                        }
+                        if (i != count) Array.Copy(closest, 3 * i, closest, 3 * count, 3);
+                        left[count++] = index;
+                    }
+                    if (count == 0) return;
+                    if (count != left.Count)
+                    {
+                        left.RemoveRange(count, left.Count - count);
+                        Array.Resize(ref closest, 3 * count);
+                    }
                     Gmsh.Model.GetParametrization(2, _surfaceId, closest, out parameters);
-                    valid = parameters != null && parameters.Length == 2 * nodes.Count;
+                    valid = parameters != null && parameters.Length == 2 * left.Count;
                 }
                 if (valid)
                 {
                     Gmsh.Model.GetNormal(_surfaceId, parameters, out flatNormals);
                     Gmsh.Model.GetValue(2, _surfaceId, parameters, out values);
-                    valid = flatNormals != null && flatNormals.Length == coor.Length && values != null &&
-                            values.Length == coor.Length;
+                    valid = flatNormals != null && flatNormals.Length == closest.Length && values != null &&
+                            values.Length == closest.Length;
                 }
             }
             finally
@@ -537,9 +556,10 @@ namespace CaeMesh
                 Gmsh.Option.SetNumber("General.Verbosity", verbosity);
             }
             double tolerance2 = ParameterTolerance * _size * ParameterTolerance * _size;
-            for (int i = 0; i < nodes.Count; i++)
+            for (int i = 0; i < left.Count; i++)
             {
-                int node = nodes[i];
+                int index = left[i];
+                int node = nodes[index];
                 bool taken = valid;
                 double distance2 = 0;
                 double move2 = 0;
@@ -552,7 +572,7 @@ namespace CaeMesh
                     if (double.IsNaN(c) || double.IsInfinity(c) || double.IsNaN(n)) taken = false;
                     distance2 += (c - xyz[node][d]) * (c - xyz[node][d]);
                     if (previousXyz != null)
-                        move2 += (xyz[node][d] - previousXyz[i][d]) * (xyz[node][d] - previousXyz[i][d]);
+                        move2 += (xyz[node][d] - previousXyz[index][d]) * (xyz[node][d] - previousXyz[index][d]);
                     normal2 += n * n;
                     error2 += (values[3 * i + d] - c) * (values[3 * i + d] - c);
                 }
@@ -566,7 +586,7 @@ namespace CaeMesh
                         if (_failedProjections.Count < MaxFailedProjections)
                             _failedProjections.Add(GetProjectionKey(xyz[node]));
                     }
-                    if (previousXyz != null) xyz[node] = previousXyz[i];
+                    if (previousXyz != null) xyz[node] = previousXyz[index];
                     continue;
                 }
                 double length = Math.Sqrt(normal2);
