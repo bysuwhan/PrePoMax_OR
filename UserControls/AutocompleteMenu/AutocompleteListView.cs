@@ -64,6 +64,7 @@ namespace AutocompleteMenuNS
             ToolTipDuration = 3000;
             Colors = new Colors();
             ApplyTheme();
+            UserControls.DarkTheme.ApplyToolTip(toolTip);
         }
 
         protected override void Dispose(bool disposing)

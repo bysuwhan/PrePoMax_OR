@@ -10,6 +10,7 @@
 using System;
 using System.Drawing;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
@@ -34,6 +35,8 @@ namespace UserControls
             new ConditionalWeakTable<object, Dictionary<string, Color[]>>();
         private static readonly ConditionalWeakTable<TabPage, object> _visualStylePages =
             new ConditionalWeakTable<TabPage, object>();
+        private static readonly ConditionalWeakTable<ToolTip, StrongBox<(IntPtr Handle, bool Dark)>> _toolTipThemes =
+            new ConditionalWeakTable<ToolTip, StrongBox<(IntPtr Handle, bool Dark)>>();
         private static bool _switching;
         private static bool _wasDark;
         public static readonly Color ErrorBackground = Color.FromArgb(99, 46, 52);
@@ -155,6 +158,7 @@ namespace UserControls
                         SetWindowTheme(control.Handle, Enabled ? "DarkMode_Explorer" : null, null);
                 }
             }
+            if (control is ContainerControl) ApplyToolTips(control);
             if (control is GroupBox group)
             {
                 group.Paint -= PaintGroup;
@@ -228,6 +232,8 @@ namespace UserControls
                     }
                     else if (item is ToolStripTextBox field) Apply(field.TextBox);
                 }
+                ApplyToolTip(GetToolTip(strip));
+                if (strip.OverflowButton != null) ApplyToolTip(GetToolTip(strip.OverflowButton.DropDown));
                 strip.Invalidate();
                 return;
             }
@@ -315,6 +321,34 @@ namespace UserControls
             }
             foreach (Control child in control.Controls) Apply(child);
         }
+        private static void ApplyToolTips(Control owner)
+        {
+            // A tooltip is a component, so it is not among the controls of its form
+            for (Type type = owner.GetType(); type != null && type != typeof(ContainerControl); type = type.BaseType)
+            {
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public |
+                                                           BindingFlags.DeclaredOnly))
+                {
+                    if (field.FieldType == typeof(ToolTip) && field.GetValue(owner) is ToolTip toolTip) ApplyToolTip(toolTip);
+                }
+            }
+        }
+        // Windows Forms gives its tooltips no dark theme. Their window can be made again, so the theme is set when they show.
+        internal static void ApplyToolTip(ToolTip toolTip)
+        {
+            toolTip.Popup -= SetToolTipTheme;
+            toolTip.Popup += SetToolTipTheme;
+        }
+        private static void SetToolTipTheme(object sender, PopupEventArgs e)
+        {
+            ToolTip toolTip = (ToolTip)sender;
+            StrongBox<(IntPtr Handle, bool Dark)> theme = _toolTipThemes.GetOrCreateValue(toolTip);
+            IntPtr handle = GetHandle(toolTip);
+            if (theme.Value.Dark == Enabled && (!Enabled || theme.Value.Handle == handle)) return;
+            // A changed theme shows the tooltip once more, so the new state must be kept before
+            theme.Value = (handle, Enabled);
+            SetWindowTheme(handle, Enabled ? "DarkMode_Explorer" : null, null);
+        }
         // Gives the dark color and keeps the color it replaces, or gives that color back when the dark mode is left.
         // A color that was changed after the theme had set it is left as it is.
         private static Color Themed(object owner, string name, Color current, Color dark)
@@ -371,6 +405,10 @@ namespace UserControls
         private static extern bool IsMouseOver(ButtonBase button);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "RecreateHandle")]
         private static extern void RecreateHandle(Control control);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_ToolTip")]
+        private static extern ToolTip GetToolTip(ToolStrip strip);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Handle")]
+        private static extern IntPtr GetHandle(ToolTip toolTip);
         // Windows 11 takes a color for the title bar. The dark one of the system is darker than the menu below it.
         private static void ApplyTitleBar(Form form)
         {
