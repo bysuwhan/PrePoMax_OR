@@ -53,11 +53,28 @@ namespace vtkn
         ScaleBorderActor->GetProperty()->SetColor(0, 0, 0);
         ScaleBorderActor->GetPositionCoordinate()->SetCoordinateSystemToDisplay();
         ScaleBorderActor->GetPositionCoordinate()->SetReferenceCoordinate(PositionCoordinate);
+        // Underlay
+        ScaleUnderlayPoints = vtkSmartPointer<vtkPoints>::New();
+        ScaleUnderlayPoints->SetNumberOfPoints(4);
+        ScaleUnderlayPolygons = vtkSmartPointer<vtkCellArray>::New();
+        ScaleUnderlayPolygons->InsertNextCell(4);
+        for (int i = 0; i < 4; i++) ScaleUnderlayPolygons->InsertCellPoint(i);
+        ScaleUnderlayPolyData = vtkSmartPointer<vtkPolyData>::New();
+        ScaleUnderlayPolyData->SetPoints(ScaleUnderlayPoints);
+        ScaleUnderlayPolyData->SetPolys(ScaleUnderlayPolygons);
+        vtkNew<vtkPolyDataMapper2D> underlayMapper;
+        underlayMapper->SetInputData(ScaleUnderlayPolyData);
+        ScaleUnderlayActor = vtkSmartPointer<vtkActor2D>::New();
+        ScaleUnderlayActor->SetMapper(underlayMapper);
+        ScaleUnderlayActor->GetProperty()->SetColor(38.0 / 255, 38.0 / 255, 38.0 / 255);
+        ScaleUnderlayActor->GetPositionCoordinate()->SetCoordinateSystemToDisplay();
+        ScaleUnderlayActor->GetPositionCoordinate()->SetReferenceCoordinate(PositionCoordinate);
+        ScaleUnderlayActor->SetVisibility(false);
     }
 
     std::vector<vtkActor2D*> ScaleBarWidget::GetActors() const
     {
-        std::vector<vtkActor2D*> actors = { ScaleBackgroundActor, ScaleBorderActor };
+        std::vector<vtkActor2D*> actors = { ScaleUnderlayActor, ScaleBackgroundActor, ScaleBorderActor };
         for (const auto& actor : ScaleTextActors) actors.push_back(actor);
         return actors;
     }
@@ -68,6 +85,7 @@ namespace vtkn
         GenerateLabelValues();
         GenerateBackground();
         GenerateBorders();
+        GenerateUnderlay();
         PositionLabels();
         UpdateOuterBorder();
     }
@@ -162,6 +180,27 @@ namespace vtkn
         ScaleBorderPolyData->Modified();
     }
 
+    // A line of the bar covers its width in pixels from half that width, rounded down, before its coordinate
+    void ScaleBarWidget::GenerateUnderlay()
+    {
+        double first[3];
+        double last[3];
+        ScaleBackgroundPoints->GetPoint(0, first);
+        ScaleBackgroundPoints->GetPoint(2 * NumOfFields + 1, last);
+        const int lineWidth = ScaledLineWidth(1);
+        const int lineStart = lineWidth / 2;
+        const double x0 = first[0] - lineStart - lineWidth;
+        const double y0 = first[1] - lineStart - lineWidth;
+        const double x1 = last[0] - lineStart + 2 * lineWidth;
+        const double y1 = last[1] - lineStart + 2 * lineWidth;
+        ScaleUnderlayPoints->SetPoint(0, x0, y0, 0);
+        ScaleUnderlayPoints->SetPoint(1, x1, y0, 0);
+        ScaleUnderlayPoints->SetPoint(2, x1, y1, 0);
+        ScaleUnderlayPoints->SetPoint(3, x0, y1, 0);
+        ScaleUnderlayPoints->Modified();
+        ScaleUnderlayPolyData->Modified();
+    }
+
     void ScaleBarWidget::PositionLabels()
     {
         size_t lastIndex = ScaleTextMappers.size() - 1;
@@ -195,6 +234,7 @@ namespace vtkn
         const double origin[2] = { 0, 0 };
         PlaceActor(ScaleBackgroundActor->GetPositionCoordinate(), origin, false);
         PlaceActor(ScaleBorderActor->GetPositionCoordinate(), origin, false);
+        PlaceActor(ScaleUnderlayActor->GetPositionCoordinate(), origin, false);
         for (size_t i = 0; i < ScaleTextActors.size(); i++)
         {
             const double offset[2] = { LabelOffsets[i], static_cast<double>(Padding) };
@@ -282,6 +322,7 @@ namespace vtkn
         const double b = lightText ? darkViewGray : style.color[2];
         ScaleBackgroundActor->GetProperty()->SetColor(r, g, b);
         ScaleBorderActor->GetProperty()->SetColor(r, g, b);
+        ScaleUnderlayActor->SetVisibility(lightText);
         TextStyle = style;
         HasTextStyle = true;
         TextWidget::ApplyTextStyle(ScaleTextMappers[0]->GetTextProperty(), ScaleTextStyle(style));
