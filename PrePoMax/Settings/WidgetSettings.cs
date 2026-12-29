@@ -16,7 +16,6 @@ namespace PrePoMax
     public enum AnnotationBackgroundType
     {
         None,
-        [PmxFormerName("White")]
         Filled
     }
 

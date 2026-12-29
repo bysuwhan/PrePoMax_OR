@@ -213,20 +213,6 @@ namespace CaeGlobals
                 }
             }
         }
-        private static object ReadEnum(Type type, string text)
-        {
-            object value;
-            if (Enum.TryParse(type, text, true, out value)) return value;
-            //
-            foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Static))
-            {
-                foreach (PmxFormerNameAttribute formerName in field.GetCustomAttributes<PmxFormerNameAttribute>())
-                {
-                    if (string.Equals(formerName.Name, text, StringComparison.OrdinalIgnoreCase)) return field.GetValue(null);
-                }
-            }
-            return Enum.Parse(type, text, true);
-        }
         private static object ReadValue(object node, Type type, object current, int depth)
         {
             if (node == null) return type.IsValueType ? Activator.CreateInstance(type) : null;
@@ -241,7 +227,7 @@ namespace CaeGlobals
             if (type == typeof(bool)) return Convert.ToBoolean(node, CultureInfo.InvariantCulture);
             if (type.IsEnum)
             {
-                if (node is string enumText) return ReadEnum(type, enumText);
+                if (node is string enumText) return Enum.Parse(type, enumText, true);
                 return Enum.ToObject(type, Convert.ToInt64(node, CultureInfo.InvariantCulture));
             }
             if (type == typeof(double) || type == typeof(float))
