@@ -147,8 +147,9 @@ namespace vtkn
         double y0 = sizeOfFirst[1] + 2 * Padding;
         for (int i = 0; i <= NumOfFields; i++)
         {
-            ScaleBackgroundPoints->SetPoint(2 * i, x0 + i * dx, y0, 0);
-            ScaleBackgroundPoints->SetPoint(2 * i + 1, x0 + i * dx, y0 + dy, 0);
+            double x = std::round(x0 + i * dx);
+            ScaleBackgroundPoints->SetPoint(2 * i, x, y0, 0);
+            ScaleBackgroundPoints->SetPoint(2 * i + 1, x, y0 + dy, 0);
         }
         for (int i = 0; i < NumOfFields; i += 2)
         {
@@ -180,7 +181,6 @@ namespace vtkn
         ScaleBorderPolyData->Modified();
     }
 
-    // A line of the bar covers its width in pixels from half that width, rounded down, before its coordinate
     void ScaleBarWidget::GenerateUnderlay()
     {
         double first[3];
@@ -188,11 +188,10 @@ namespace vtkn
         ScaleBackgroundPoints->GetPoint(0, first);
         ScaleBackgroundPoints->GetPoint(2 * NumOfFields + 1, last);
         const int lineWidth = ScaledLineWidth(1);
-        const int lineStart = lineWidth / 2;
-        const double x0 = first[0] - lineStart - lineWidth;
-        const double y0 = first[1] - lineStart - lineWidth;
-        const double x1 = last[0] - lineStart + 2 * lineWidth;
-        const double y1 = last[1] - lineStart + 2 * lineWidth;
+        const double x0 = first[0] - lineWidth;
+        const double y0 = first[1] - lineWidth;
+        const double x1 = last[0] + lineWidth;
+        const double y1 = last[1] + lineWidth;
         ScaleUnderlayPoints->SetPoint(0, x0, y0, 0);
         ScaleUnderlayPoints->SetPoint(1, x1, y0, 0);
         ScaleUnderlayPoints->SetPoint(2, x1, y1, 0);
@@ -322,6 +321,7 @@ namespace vtkn
         const double b = lightText ? darkViewGray : style.color[2];
         ScaleBackgroundActor->GetProperty()->SetColor(r, g, b);
         ScaleBorderActor->GetProperty()->SetColor(r, g, b);
+        ScaleBorderActor->SetVisibility(!lightText);
         ScaleUnderlayActor->SetVisibility(lightText);
         TextStyle = style;
         HasTextStyle = true;
