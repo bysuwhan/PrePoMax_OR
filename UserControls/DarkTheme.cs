@@ -207,12 +207,12 @@ namespace UserControls
                 grid.EnableHeadersVisualStyles = !Enabled;
                 grid.BackgroundColor = Themed(grid, "BackgroundColor", grid.BackgroundColor, Input);
                 grid.GridColor = Themed(grid, "GridColor", grid.GridColor, GridLine);
-                ApplyCells(grid, "Cells", grid.DefaultCellStyle, Input);
+                ApplyCells(grid, "Cells", grid.DefaultCellStyle, Input, Selection, Color.White);
                 DataGridViewCellStyle alternating = grid.AlternatingRowsDefaultCellStyle;
                 if (!alternating.BackColor.IsEmpty)
                     alternating.BackColor = Themed(grid, "AlternatingBackColor", alternating.BackColor, Surface);
-                ApplyCells(grid, "ColumnHeaders", grid.ColumnHeadersDefaultCellStyle, Surface);
-                ApplyCells(grid, "RowHeaders", grid.RowHeadersDefaultCellStyle, Surface);
+                ApplyCells(grid, "ColumnHeaders", grid.ColumnHeadersDefaultCellStyle, Surface, Surface, Text);
+                ApplyCells(grid, "RowHeaders", grid.RowHeadersDefaultCellStyle, Surface, Surface, Text);
                 return;
             }
             if (control is StatusStrip status)
@@ -661,12 +661,13 @@ namespace UserControls
             try { Apply(e.Control); }
             finally { _switching = switching; }
         }
-        private static void ApplyCells(DataGridView grid, string name, DataGridViewCellStyle style, Color background)
+        private static void ApplyCells(DataGridView grid, string name, DataGridViewCellStyle style, Color background,
+                                       Color selection, Color selectionText)
         {
             style.BackColor = Themed(grid, name + "BackColor", style.BackColor, background);
             style.ForeColor = Themed(grid, name + "ForeColor", style.ForeColor, Text);
-            style.SelectionBackColor = Themed(grid, name + "SelectionBackColor", style.SelectionBackColor, Selection);
-            style.SelectionForeColor = Themed(grid, name + "SelectionForeColor", style.SelectionForeColor, Color.White);
+            style.SelectionBackColor = Themed(grid, name + "SelectionBackColor", style.SelectionBackColor, selection);
+            style.SelectionForeColor = Themed(grid, name + "SelectionForeColor", style.SelectionForeColor, selectionText);
         }
     }
 }
