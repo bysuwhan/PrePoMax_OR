@@ -200,6 +200,7 @@ namespace UserControls
                 if (_disableMouse && ((m.Msg >= 512 && m.Msg <= 522) || (m.Msg >= 512 && m.Msg <= 522)))
                 {
                     // Eat message
+                    if (_clicksWhenDisabled) ProcessClickWhenDisabled(ref m);
                 }
                 else
                 {
@@ -503,6 +504,7 @@ namespace UserControls
 		private Color _unfocusedSelectionBackColor = SystemColors.Control;
 		private bool _changeHighlightOnFocusLost = true;
 		private bool _disableMouse = false;
+        private bool _clicksWhenDisabled = false;
         private bool _ensureSelectedNodeVisible = true;
         private bool _selectingNodeRange = false;
         private Color _mouseOverColor = Color.FromArgb((int)(SystemColors.Highlight.R + (255 - SystemColors.Highlight.R) * 0.8),
@@ -538,6 +540,10 @@ namespace UserControls
             set { _relatedColor = value; }
         }
         public bool DisableMouse { get { return _disableMouse; } set { _disableMouse = value; } }
+        // The tree can still be expanded and scrolled, and a clicked node is reported instead of being selected
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool ClicksWhenDisabled { get { return _clicksWhenDisabled; } set { _clicksWhenDisabled = value; } }
 		public bool EnsureSelectedNodeVisible
 		{
 			get { return _ensureSelectedNodeVisible; }
@@ -562,6 +568,7 @@ namespace UserControls
 
         // Events                                                                                                                   
         public event Action<object> MouseOverNodeChangedEvent;
+        public event TreeNodeMouseClickEventHandler NodeClickedWhenDisabled;
 
 
         public CodersLabTreeView()
@@ -613,6 +620,34 @@ namespace UserControls
             else
             {
                 node.ForeColor = color;
+            }
+        }
+        private void ProcessClickWhenDisabled(ref Message m)
+        {
+            const int leftButtonDown = 513;
+            const int leftButtonDoubleClick = 515;
+            const int rightButtonUp = 517;
+            const int mouseWheel = 522;
+            //
+            if (m.Msg == mouseWheel) base.WndProc(ref m);
+            else if (m.Msg == leftButtonDown || m.Msg == leftButtonDoubleClick || m.Msg == rightButtonUp)
+            {
+                long position = (long)m.LParam;
+                Point location = new Point((short)(position & 0xffff), (short)((position >> 16) & 0xffff));
+                TreeViewHitTestInfo hit = HitTest(location);
+                if (hit.Node == null) return;
+                //
+                if (hit.Location == TreeViewHitTestLocations.PlusMinus)
+                {
+                    if (m.Msg != rightButtonUp) hit.Node.Toggle();
+                }
+                else if (m.Msg != leftButtonDoubleClick &&
+                         (hit.Location == TreeViewHitTestLocations.Label || hit.Location == TreeViewHitTestLocations.Image))
+                {
+                    MouseButtons button = m.Msg == rightButtonUp ? MouseButtons.Right : MouseButtons.Left;
+                    NodeClickedWhenDisabled?.Invoke(this, new TreeNodeMouseClickEventArgs(hit.Node, button, 1,
+                                                                                          location.X, location.Y));
+                }
             }
         }
         protected override void OnMouseMove(MouseEventArgs e)

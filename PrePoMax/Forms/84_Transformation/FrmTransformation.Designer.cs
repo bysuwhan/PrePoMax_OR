@@ -116,6 +116,7 @@ namespace PrePoMax.Forms
             this.propertyGrid.TabIndex = 6;
             this.propertyGrid.ToolbarVisible = false;
             this.propertyGrid.PropertyValueChanged += new System.Windows.Forms.PropertyValueChangedEventHandler(this.propertyGrid_PropertyValueChanged);
+            this.propertyGrid.SelectedGridItemChanged += new System.Windows.Forms.SelectedGridItemChangedEventHandler(this.propertyGrid_SelectedGridItemChanged);
             // 
             // btnOK
             // 
@@ -262,6 +263,7 @@ namespace PrePoMax.Forms
             // 
             // FrmTransformation
             // 
+            this.AcceptButton = this.btnOK;
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.btnCancel;
@@ -281,6 +283,7 @@ namespace PrePoMax.Forms
             this.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
             this.Text = "Create Transformation";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.FrmTransformations_FormClosing);
+            this.VisibleChanged += new System.EventHandler(this.FrmTransformation_VisibleChanged);
             this.gbTypes.ResumeLayout(false);
             this.gbTypes.PerformLayout();
             this.gbProperties.ResumeLayout(false);

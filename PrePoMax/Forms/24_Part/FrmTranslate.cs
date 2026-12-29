@@ -20,12 +20,10 @@ using System.Threading;
 
 namespace PrePoMax.Forms
 {
-    class FrmTranslate : UserControls.FrmProperties, IFormBase, IFormHighlight
+    class FrmTranslate : FrmTransformParts
     {
         // Variables                                                                                                                
         private TranslateParameters _translateParameters;
-        private Controller _controller;
-        private string[] _partNames;
         private double[] _startPoint;
         private double[] _endPoint;
         private ContextMenuStrip cmsPropertyGrid;
@@ -37,17 +35,11 @@ namespace PrePoMax.Forms
         public Func<string[], double[], int, Task> TranslateGeometryPartsAsync;
 
 
-        // Properties
-        public string[] PartNames { get { return _partNames; } set { _partNames = value; } }
-
-
         // Constructors
         public FrmTranslate(Controller controller) 
-            : base(1.7)
+            : base(controller)
         {
             InitializeComponent();
-            //
-            _controller = controller;
             //
             _startPoint = new double[3];
             _endPoint = new double[3];
@@ -119,169 +111,60 @@ namespace PrePoMax.Forms
         }
 
 
-        // Event handlers                                                                                                           
+        // Event handlers                                                                                                            
         private void FrmTranslate_VisibleChanged(object sender, EventArgs e)
         {
-            if (Visible) { }
-            else
-            {
-                tsmiResetAll_Click(null, null);
-            }
-        }
-        protected override void OnPropertyGridPropertyValueChanged()
-        {
-            Highlight();
-            //
-            base.OnPropertyGridPropertyValueChanged();
-        }
-        protected override void OnApply(bool onOkAddNew)
-        {
-            _translateParameters = (TranslateParameters)propertyGrid.SelectedObject;
-            //
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                TranslateGeometryParts();
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                _controller.TranslateModelPartsCommand(_partNames, _translateParameters.TranslateVector,
-                                                       _translateParameters.NumberOfCopies);
-            else throw new NotSupportedException();
-            //
-            Highlight();
-        }
-        async private void TranslateGeometryParts()
-        {
-            try
-            {
-                Enabled = false;
-                await TranslateGeometryPartsAsync?.Invoke(_partNames, _translateParameters.TranslateVector,
-                                                          _translateParameters.NumberOfCopies);
-                Highlight(); // must be here to start after await
-            }
-            catch (Exception ex)
-            {
-                ExceptionTools.Show(this, ex);
-            }
-            finally
-            {
-                Enabled = true;
-            }
+            if (!Visible) _translateParameters = null;
         }
         protected override bool OnPrepareForm(string stepName, string itemToEditName)
         {
-            // Clear
-            _controller.ClearSelectionHistoryAndCallSelectionChanged();
-            if (_translateParameters == null) tsmiResetAll_Click(null, null);   // first time only
+            if (_translateParameters == null)
+                _translateParameters = new TranslateParameters(_controller.Model.Properties.ModelSpace);
             _translateParameters.ClearTranslate();    // called on OkAddNew
-            // Disable selection
-            _controller.SetSelectByToOff();
-            //
-            propertyGrid.Refresh();
-            //
-            Highlight();
-            //
-            propertyGrid.BuildAutocompleteMenu(_controller.GetAllParameterNames());
+            PrepareParameters(_translateParameters);
             //
             return true;
         }
         private void tsmiResetAll_Click(object sender, EventArgs e)
         {
             _translateParameters = new TranslateParameters(_controller.Model.Properties.ModelSpace);
-            propertyGrid.SelectedObject = _translateParameters;
-            _controller.ClearAllSelection();
+            PrepareParameters(_translateParameters);
         }
 
 
-        // Methods                                                                                                                  
-        public void PickedIds(int[] ids)
+        // Methods                                                                                                                   
+        protected override async Task TransformGeometryPartsAsync()
         {
-            Vec3D point = null;
-            FeMesh mesh = GetMesh();
-            //
-            bool finished = false;
-            string propertyName = propertyGrid.SelectedGridItem.PropertyDescriptor.Name;
+            await TranslateGeometryPartsAsync(_partNames, _translateParameters.TranslateVector,
+                                              _translateParameters.NumberOfCopies);
+        }
+        protected override void TransformModelParts()
+        {
+            _controller.TranslateModelPartsCommand(_partNames, _translateParameters.TranslateVector,
+                                                   _translateParameters.NumberOfCopies);
+        }
+        protected override PointSelectionMethodEnum GetPointSelectionMethod(string propertyName)
+        {
+            if (propertyName == nameof(_translateParameters.StartPointItemSet)) return _translateParameters.StartPointSelectionMethod;
+            else if (propertyName == nameof(_translateParameters.EndPointItemSet)) return _translateParameters.EndPointSelectionMethod;
+            else throw new NotSupportedException();
+        }
+        protected override void SetPoint(string propertyName, Vec3D point)
+        {
             if (propertyName == nameof(_translateParameters.StartPointItemSet))
             {
-                if (_translateParameters.StartPointSelectionMethod == PointSelectionMethodEnum.OnPoint &&
-                    ids.Length == 1)
-                {
-                    point = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    finished = true;
-                }
-                else if (_translateParameters.StartPointSelectionMethod == PointSelectionMethodEnum.BetweenTwoPoints &&
-                         ids.Length == 2)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    point = (v1 + v2) * 0.5;
-                    finished = true;
-                }
-                else if (_translateParameters.StartPointSelectionMethod == PointSelectionMethodEnum.CircleCenter &&
-                         ids.Length == 3)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    Vec3D v3 = new Vec3D(mesh.Nodes[ids[2]].Coor);
-                    Vec3D.GetCircle(v1, v2, v3, out double r, out point, out Vec3D axis);
-                    finished = true;
-                }
-                //
-                if (finished)
-                {
-                    _translateParameters.X1 = point.X;
-                    _translateParameters.Y1 = point.Y;
-                    _translateParameters.Z1 = point.Z;
-                }
+                _translateParameters.X1 = point.X;
+                _translateParameters.Y1 = point.Y;
+                _translateParameters.Z1 = point.Z;
             }
             else if (propertyName == nameof(_translateParameters.EndPointItemSet))
             {
-                if (_translateParameters.EndPointSelectionMethod == PointSelectionMethodEnum.OnPoint &&
-                    ids.Length == 1)
-                {
-                    point = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    finished = true;
-                }
-                else if (_translateParameters.EndPointSelectionMethod == PointSelectionMethodEnum.BetweenTwoPoints &&
-                         ids.Length == 2)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    point = (v1 + v2) * 0.5;
-                    finished = true;
-                }
-                else if (_translateParameters.EndPointSelectionMethod == PointSelectionMethodEnum.CircleCenter &&
-                         ids.Length == 3)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    Vec3D v3 = new Vec3D(mesh.Nodes[ids[2]].Coor);
-                    Vec3D.GetCircle(v1, v2, v3, out double r, out point, out Vec3D axis);
-                    finished = true;
-                }
-                //
-                if (finished)
-                {
-                    _translateParameters.X2 = point.X;
-                    _translateParameters.Y2 = point.Y;
-                    _translateParameters.Z2 = point.Z;
-                }
-            }
-            //
-            if (finished)
-            {
-                // Disable selection
-                this.Enabled = true;
-                _controller.SetSelectByToOff();
-                _controller.Selection.SelectItem = vtkSelectItem.None;
-                //
-                propertyGrid.Refresh();
-                //
-                _propertyItemChanged = true;
-                //
-                _controller.ClearSelectionHistory();
-                //
-                Highlight();
+                _translateParameters.X2 = point.X;
+                _translateParameters.Y2 = point.Y;
+                _translateParameters.Z2 = point.Z;
             }
         }
-        public void Highlight()
+        protected override void HighlightTransform()
         {
             _startPoint[0] = _translateParameters.X1;
             _startPoint[1] = _translateParameters.Y1;
@@ -291,12 +174,6 @@ namespace PrePoMax.Forms
             _endPoint[1] = _translateParameters.Y2;
             _endPoint[2] = _translateParameters.Z2;
             //
-            _controller.ClearAllSelection();
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                _controller.HighlightGeometryParts(_partNames);
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                _controller.HighlightModelParts(_partNames, false, false);
-            //
             double[] translateVector = _translateParameters.TranslateVector;
             if (translateVector[0] != 0 || translateVector[1] != 0 || translateVector[2] != 0)
             {
@@ -304,18 +181,5 @@ namespace PrePoMax.Forms
                 _controller.HighlightTranslatedEdges(_partNames, translateVector, _translateParameters.NumberOfCopies, true);
             }
         }
-        //
-        private FeMesh GetMesh()
-        {
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                return _controller.Model.Geometry;
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                return _controller.Model.Mesh;
-            else if (_controller.CurrentView == ViewGeometryModelResults.Results)
-                return _controller.AllResults.CurrentResult.Mesh;
-            else throw new NotSupportedException();
-        }
-
-        
     }
 }

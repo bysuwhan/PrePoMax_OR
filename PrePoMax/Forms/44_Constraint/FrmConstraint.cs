@@ -988,6 +988,8 @@ namespace PrePoMax.Forms
                 if (_viewConstraint != null) _controller.HighlightEditedConstraint(Constraint);
             }
             catch { }
+            // The next pick is a node of the point
+            if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
         }
         private void HighlightRegion(RegionTypeEnum regionType, string regionName, Selection creationData,
                                      bool clear, bool useSecondaryHighlightColor)
@@ -1090,6 +1092,7 @@ namespace PrePoMax.Forms
             string property = propertyGrid.SelectedGridItem.PropertyDescriptor?.Name;
             //
             if (Constraint == null) { }
+            else if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
             else if (Constraint is PointSpring)
             {
                 if (_viewConstraint.IsMasterRegionPickedInView()) _controller.SetSelectItemToNode();
@@ -1312,7 +1315,8 @@ namespace PrePoMax.Forms
                     //
                     _propertyItemChanged = true;
                     // Symbols
-                    if (!(Constraint is Tie) && !(Constraint is Joint)) Highlight();
+                    if (SinglePointDataEditor.IsPointRowSelected(propertyGrid) ||
+                        !(Constraint is Tie) && !(Constraint is Joint)) Highlight();
                 }
             }
         }

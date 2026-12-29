@@ -26976,6 +26976,32 @@ namespace PrePoMax
             }
             else AddSelectionNodeInternally(node, highlight, callSelectionChanged);
         }
+        // Selects on whole parts whatever the selection collects, as the pick of a part in the 3D view does
+        public void SelectOnParts(string[] partNames, vtkSelectOperation selectOperation)
+        {
+            FeMesh mesh = DisplayedMesh;
+            HashSet<int> partIds = new HashSet<int>();
+            foreach (string partName in partNames)
+            {
+                if (!mesh.Parts.TryGetValue(partName, out BasePart part)) continue;
+                //
+                if (part is CompoundGeometryPart cgp)
+                {
+                    foreach (string subPartName in cgp.SubPartNames) partIds.Add(mesh.Parts[subPartName].PartId);
+                }
+                else partIds.Add(part.PartId);
+            }
+            if (partIds.Count == 0) return;
+            //
+            int[] geometryIds = partIds.Select(id => FeMesh.GetGeometryId(0, (int)GeometryType.Part, id)).ToArray();
+            if (_currentView == ViewGeometryModelResults.Geometry && _selection.SelectItem == vtkSelectItem.Part &&
+                !_pickCompoundSubPartsSeparately)
+            {
+                int[] ids = mesh.GetGeometryPartIdsForSubPartsFromGeometryIds(geometryIds);
+                geometryIds = ids;
+            }
+            AddSelectionNode(new SelectionNodeIds(selectOperation, false, geometryIds, true), true, true);
+        }
         private void AddSelectionNodeInternally(SelectionNode node, bool highlight, bool callSelectionChanged)
         {
             // Set the current view for the selection;
@@ -27263,9 +27289,11 @@ namespace PrePoMax
                 mesh = DisplayedMesh;
                 if (mesh == null) return new int[0];
                 //
-                if (!onlyVisible) partsToShow = mesh.GetHiddenActivePartNames();
+                // Hiding a part is a view action, so a stored selection stays on the hidden parts it was made on
+                if (onlyVisible) partsToShow = GetHiddenPartNamesOfSelection(selectionCopy, mesh);
+                else partsToShow = mesh.GetHiddenActivePartNames();
                 HashSet<int> inactivePartIds = mesh.GetInactivePartIds();
-                // If not only visible - show hidden parts
+                // Show hidden parts
                 if (partsToShow != null && partsToShow.Length > 0)
                 {
                     mesh.SetPartVisibilities(partsToShow, true);
@@ -27294,13 +27322,27 @@ namespace PrePoMax
             catch { return new int[0]; }
             finally
             {
-                // If not only visible - hide hidden parts
+                // Hide hidden parts
                 if (mesh != null && partsToShow != null && partsToShow.Length > 0)
                 {
                     mesh.SetPartVisibilities(partsToShow, false);
                     _form.HideActors(partsToShow, false);
                 }
             }
+        }
+        private static string[] GetHiddenPartNamesOfSelection(Selection selection, FeMesh mesh)
+        {
+            string[] hiddenPartNames = mesh.GetHiddenActivePartNames();
+            if (hiddenPartNames.Length == 0) return hiddenPartNames;
+            //
+            HashSet<int> partIds = new HashSet<int>();
+            foreach (SelectionNode node in selection.Nodes)
+            {
+                if (node is SelectionNodeMouse snm && snm.PartIds != null) partIds.UnionWith(snm.PartIds);
+                else if (node is SelectionNodeIds sni && sni.IsGeometryBased && sni.ItemIds != null)
+                    partIds.UnionWith(sni.ItemIds.Select(id => FeMesh.GetPartIdFromGeometryId(id)));
+            }
+            return hiddenPartNames.Where(name => partIds.Contains(mesh.Parts[name].PartId)).ToArray();
         }
         private int[] GetIdsFromSelectionNode(SelectionNode selectionNode, ref HashSet<int> selectedIds)
         {

@@ -28,6 +28,8 @@ namespace UserControls
     public class TabEnabledPropertyGrid : PropertyGrid
     {
         // Variables                                                                                                                
+        private const long PreviousKeyStateDown = 0x40000000;
+        //
         [DllImport("user32.dll")]
         private static extern short GetKeyState(int virtualKey);
         [DllImport("user32.dll")]
@@ -320,6 +322,8 @@ namespace UserControls
             if (keyData == (Keys.Tab | Keys.Shift) && !_readOnly && !autocompleteMenu.Visible &&
                 SelectPreviousGridItem()) return true;
             //
+            if (keyData == Keys.Enter && !autocompleteMenu.Visible && ConfirmFormByEnter(msg)) return true;
+            //
             return base.ProcessCmdKey(ref msg, keyData);
         }
         // The grid finds the selected row again by its label, which repeats in the categories of the
@@ -405,6 +409,27 @@ namespace UserControls
         
         
         // Methods                                                                                                                  
+        // Enter accepts the typed value first and only the next Enter confirms the form
+        private bool ConfirmFormByEnter(Message msg)
+        {
+            Form form = FindForm();
+            if (form == null || form.AcceptButton == null) return false;
+            // A held key must not accept the value and confirm the form at once
+            if (((long)msg.LParam & PreviousKeyStateDown) != 0) return true;
+            //
+            TextBox editTextBox = FindPropertyGridTextBox();
+            if (editTextBox != null && editTextBox.Focused && editTextBox.Text != GetGridItemText(SelectedGridItem)) return false;
+            //
+            form.AcceptButton.PerformClick();
+            return true;
+        }
+        private static string GetGridItemText(GridItem gridItem)
+        {
+            MethodInfo getText = gridItem?.GetType().GetMethod("GetPropertyTextValue", BindingFlags.Instance |
+                                                               BindingFlags.Public | BindingFlags.NonPublic, null,
+                                                               Type.EmptyTypes, null);
+            return getText?.Invoke(gridItem, null) as string;
+        }
         public void SetLabelColumnWidth(double labelRatio)
         {
             // get the grid view

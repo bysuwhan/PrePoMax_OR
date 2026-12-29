@@ -718,7 +718,14 @@ namespace vtkControl
         private void style_RightButtonPressEvent(object sender, MouseEventArgs e)
         {
             // Off
-            if (_selectBy == vtkSelectBy.Off) return;
+            if (_selectBy == vtkSelectBy.Off)
+            {
+                // The menu of a part hides and shows it also when an open dialog picks nothing
+                if (sender is vtkMaxBorderWidget || sender is VtkNativeScalarBar) return;
+                string actorName = NativeMirrorPickPoint(e.Location.X, e.Location.Y, out _, out _);
+                if (actorName != null) Controller_ActorsPicked?.Invoke(e, ModifierKeys, new string[] { actorName });
+                return;
+            }
             else if (_selectBy == vtkSelectBy.Widget) return;
             else if (!_widgetInteractionEnabled && (sender is vtkMaxBorderWidget || sender is VtkNativeScalarBar)) return;
             //

@@ -65,6 +65,7 @@ namespace PrePoMax.Forms
         public Action<string, string> OneEntitySelectedInStep { get; set; }
         public Action<string[]> MultipleEntitiesSelected { get; set; }
         public Action<string, string[]> MultipleEntitiesSelectedInStep { get; set; }
+        public bool PicksParts { get { return _entitiesToSelect != null && _entitiesToSelect.Any(e => e is BasePart); } }
         public int MinNumberOfEntities
         { 
             get { return _minNumOfEntities; }
@@ -199,6 +200,56 @@ namespace PrePoMax.Forms
             //
             _minNumOfEntities = 1;
             _maxNumOfEntities = int.MaxValue;
+            // Parts can also be picked in the 3D view
+            if (PicksParts) _controller.SetSelectByToDefault();
+        }
+        // Parts picked in the 3D view or in the tree are selected in the list; parts that are not in the list are ignored
+        public void PickParts(string[] partNames, Keys modifierKeys)
+        {
+            HashSet<string> pickedNames = new HashSet<string>(partNames);
+            HashSet<string> selectedNames = new HashSet<string>(GetSelectedEntityNames());
+            string[] names = _entitiesToSelect.Where(e => pickedNames.Contains(e.Name)).Select(e => e.Name).ToArray();
+            //
+            if (partNames.Length == 0 && modifierKeys == Keys.None) selectedNames.Clear();
+            else if (names.Length == 0) return;
+            else if (!MultiSelect) selectedNames = new HashSet<string> { names[0] };
+            else if (modifierKeys == Keys.Shift) selectedNames.UnionWith(names);
+            else if (modifierKeys == Keys.Control) selectedNames.ExceptWith(names);
+            else if (modifierKeys == (Keys.Shift | Keys.Control)) selectedNames.IntersectWith(names);
+            else selectedNames = new HashSet<string>(names);
+            //
+            SelectEntityNames(selectedNames);
+        }
+        private void SelectEntityNames(HashSet<string> names)
+        {
+            dgvNames.SelectionChanged -= dgvNames_SelectionChanged;
+            try
+            {
+                dgvNames.ClearSelection();
+                foreach (DataGridViewRow row in dgvNames.Rows)
+                {
+                    if (!names.Contains(((NamedClass)row.Cells[0].Tag).Name)) continue;
+                    //
+                    row.Selected = true;
+                    if (!row.Displayed) dgvNames.FirstDisplayedScrollingRowIndex = row.Index;
+                    if (!MultiSelect) break;
+                }
+            }
+            finally
+            {
+                dgvNames.SelectionChanged += dgvNames_SelectionChanged;
+            }
+            dgvNames_SelectionChanged(null, null);
+        }
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            // The list would take Enter to move to the next row
+            if (keyData == Keys.Enter && dgvNames.Focused)
+            {
+                btnContinue.PerformClick();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
         private void PreSelectEntityNames()
         {

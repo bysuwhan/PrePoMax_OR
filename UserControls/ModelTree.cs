@@ -152,6 +152,7 @@ namespace UserControls
         private Dictionary<TreeNode, OrderedDictionaryGroupInfo> _orderedDictionaryGroups;
         private Dictionary<TreeNode, string> _splitSubPartNodes;
         private TreeNode[] _contextMenuNodes;
+        private bool _partsEnabledWhenDisabled;
         // Geometry
         private TreeNode _geomParts;                // 1
         private TreeNode _meshSetupItems;           // 1
@@ -263,6 +264,18 @@ namespace UserControls
                 stbResults.Enabled = !value;
             }
         }
+        // While a dialog has the tree locked, a clicked part goes to the dialog and parts can be hidden and shown
+        public bool PartsEnabledWhenDisabled
+        {
+            get { return _partsEnabledWhenDisabled; }
+            set
+            {
+                _partsEnabledWhenDisabled = value;
+                cltvGeometry.ClicksWhenDisabled = value;
+                cltvModel.ClicksWhenDisabled = value;
+                cltvResults.ClicksWhenDisabled = value;
+            }
+        }
         public bool DisableGeometryAndModelTreeMouse
         {
             set
@@ -337,6 +350,8 @@ namespace UserControls
         public event Action<NamedClass[], bool> SelectEvent;
         public event Action ClearSelectionEvent;
         public event Action ContextMenuForPartsClosedEvent;
+        public event Action<BasePart[], Keys> PartsPickedWhenDisabledEvent;
+        public event Action ConfirmWhenDisabledEvent;
         //
         public event Action<string, string> CreateEvent;
         public event Action<NamedClass, string> EditEvent;
@@ -984,10 +999,14 @@ namespace UserControls
             return subPartNode.Nodes.Cast<TreeNode>().Select(cellNode => cellNode.Tag as NamedClass)
                               .Where(cell => cell != null).ToArray();
         }
+        private bool AreContextMenuNodesGiven(CodersLabTreeView tree)
+        {
+            return _contextMenuNodes != null && _contextMenuNodes.Length > 0 && _contextMenuNodes[0].TreeView == tree;
+        }
         private TreeNode[] GetSelectedNodesIncludingGroupItems(CodersLabTreeView tree)
         {
             // The context menu can be shown for nodes that are not the selected ones
-            if (_contextMenuNodes != null && tree == cltvGeometry) return _contextMenuNodes;
+            if (AreContextMenuNodesGiven(tree)) return _contextMenuNodes;
             //
             List<TreeNode> nodes = new List<TreeNode>();
             HashSet<TreeNode> addedNodes = new HashSet<TreeNode>();
@@ -2393,6 +2412,36 @@ namespace UserControls
             catch
             { }
         }
+        private void cltv_NodeClickedWhenDisabled(object sender, TreeNodeMouseClickEventArgs e)
+        {
+            try
+            {
+                CodersLabTreeView tree = (CodersLabTreeView)sender;
+                List<TreeNode> nodes = new List<TreeNode>();
+                if (_splitSubPartNodes.ContainsKey(e.Node)) nodes.AddRange(e.Node.Nodes.Cast<TreeNode>());
+                else AddSelectedNodeIncludingGroupItems(e.Node, nodes, new HashSet<TreeNode>());
+                //
+                BasePart[] parts = nodes.Select(node => node.Tag as BasePart).Where(part => part != null).ToArray();
+                if (parts.Length == 0) return;
+                //
+                if (e.Button == MouseButtons.Right)
+                    ShowContextMenuForParts(tree, e.X, e.Y, parts.Select(part => part.Name).ToArray());
+                else if (tree.HitTest(e.Location).Location == TreeViewHitTestLocations.Image && parts.Length == 1 &&
+                         !parts[0].Visible && CanHide(parts[0]))
+                {
+                    RenderingOff?.Invoke();
+                    HideShowEvent?.Invoke(parts, HideShowOperation.Show, new string[] { GetStepNameFromNode(e.Node) });
+                    RenderingOn?.Invoke();
+                    // The dialog draws its highlight again
+                    ContextMenuForPartsClosedEvent?.Invoke();
+                }
+                else PartsPickedWhenDisabledEvent?.Invoke(parts, ModifierKeys);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+            }
+        }
         private void cltv_SelectionsChanged(object sender, EventArgs e)
         {
             if (_disableSelectionsChanged) return;
@@ -2515,6 +2564,13 @@ namespace UserControls
                 (e.KeyCode == Keys.Delete || e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter))
             {
                 e.SuppressKeyPress = true;
+                return;
+            }
+            // An open dialog leaves only the visibility to the tree
+            if (_disableMouse && (e.KeyCode == Keys.Delete || e.KeyCode == Keys.Enter))
+            {
+                e.SuppressKeyPress = true;
+                if (e.KeyCode == Keys.Enter && _partsEnabledWhenDisabled) ConfirmWhenDisabledEvent?.Invoke();
                 return;
             }
             //if (tree.Focused) // Disable since called from FrmMain.KeyboardHook_KeyDown
@@ -5837,7 +5893,7 @@ namespace UserControls
         {
             CodersLabTreeView tree = GetActiveTree();
             // A menu shown for given parts acts on them and needs nothing selected in the tree
-            bool nodesGiven = _contextMenuNodes != null && tree == cltvGeometry;
+            bool nodesGiven = AreContextMenuNodesGiven(tree);
             if (tree.SelectedNodes.Count > 0 || nodesGiven)
             {
                 PrepareToolStripItem(tree);
@@ -5845,21 +5901,27 @@ namespace UserControls
                 tsmiSpaceExpandColapse.Visible = false;
                 tsmiExpandAll.Visible = false;
                 tsmiCollapseAll.Visible = false;
+                // The commands of mesh and result parts change what the open dialog works on, so only the visibility is left
+                if (nodesGiven && _disableMouse && tree != cltvGeometry)
+                {
+                    foreach (ToolStripItem item in cmsTree.Items)
+                        if (item != tsmiHide && item != tsmiShow && item != tsmiShowOnly) item.Visible = false;
+                }
                 //
                 cmsTree.Show(control, x, y);
             }
         }
-        // Shows the context menu of the given geometry parts without selecting them in the tree. The 3D view
+        // Shows the context menu of the given parts without selecting them in the tree. The 3D view
         // uses it for a right click on a part that a selected mesh setup item highlights: the menu is the one
         // of the parts the item is defined on, while the item itself stays selected
-        public void ShowContextMenuForGeometryParts(Control control, int x, int y, string[] partNames)
+        public void ShowContextMenuForParts(Control control, int x, int y, string[] partNames)
         {
             if (partNames == null || partNames.Length == 0) return;
             //
             List<TreeNode> partNodes = new List<TreeNode>();
             foreach (string partName in partNames)
             {
-                TreeNode[] foundNodes = cltvGeometry.Nodes.Find(partName, true);
+                TreeNode[] foundNodes = GetActiveTree().Nodes.Find(partName, true);
                 foreach (TreeNode foundNode in foundNodes)
                     if (foundNode.Tag is BasePart) partNodes.Add(foundNode);
             }

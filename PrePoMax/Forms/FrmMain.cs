@@ -483,6 +483,8 @@ namespace PrePoMax
                 _modelTree.SelectEvent += ModelTree_SelectEvent;
                 _modelTree.ClearSelectionEvent += Clear3DSelection;
                 _modelTree.ContextMenuForPartsClosedEvent += UpdateHighlight;
+                _modelTree.PartsPickedWhenDisabledEvent += ModelTree_PartsPickedWhenDisabledEvent;
+                _modelTree.ConfirmWhenDisabledEvent += () => ConfirmVisibleForm();
                 _modelTree.CreateEvent += ModelTree_CreateEvent;
                 _modelTree.EditEvent += ModelTree_EditEvent;
                 _modelTree.RenameEvent += ModelTree_RenameEvent;
@@ -1882,6 +1884,7 @@ namespace PrePoMax
             BeginInvoke((System.Windows.Forms.MethodInvoker)(() =>
             {
                 if (IsMenuActive()) return;
+                if (key == Keys.Enter && ConfirmVisibleForm()) return;
                 EnsureDialogsCreated();
                 _modelTree.cltv_KeyDown(this, new KeyEventArgs(key));
             }));
@@ -2206,6 +2209,58 @@ namespace PrePoMax
         }
         //
         // Hiding or showing items of several kinds, or showing only some of them, is painted in the tree once
+        // A part clicked in the tree while a dialog is open goes to the dialog
+        private void ModelTree_PartsPickedWhenDisabledEvent(BasePart[] parts, Keys modifierKeys)
+        {
+            string[] partNames = parts.Select(part => part.Name).ToArray();
+            //
+            if (_frmSelectEntity != null && _frmSelectEntity.Visible)
+            {
+                if (_frmSelectEntity.PicksParts) _frmSelectEntity.PickParts(partNames, modifierKeys);
+            }
+            else if (IsSelectionOfVisibleFormActive())
+            {
+                vtkSelectOperation selectOperation = vtkSelectOperation.None;
+                if (modifierKeys == (Keys.Shift | Keys.Control)) selectOperation = vtkSelectOperation.Intersect;
+                else if (modifierKeys == Keys.Shift) selectOperation = vtkSelectOperation.Add;
+                else if (modifierKeys == Keys.Control) selectOperation = vtkSelectOperation.Subtract;
+                //
+                _controller.SelectOnParts(partNames, selectOperation);
+            }
+            else
+            {
+                UpdateHighlight();
+                _controller.Highlight3DObjects(GetCurrentView(), parts, false, false);
+            }
+        }
+        private bool IsSelectionOfVisibleFormActive()
+        {
+            if (_controller.SelectBy == vtkSelectBy.Off || _controller.SelectBy == vtkSelectBy.Default ||
+                _controller.SelectBy == vtkSelectBy.Widget || _controller.SelectItem == vtkSelectItem.None) return false;
+            //
+            foreach (Form form in _allForms)
+            {
+                if (form.Visible && form is IFormItemSetDataParent)
+                    return !(form is FrmProperties formProperties &&
+                             SinglePointDataEditor.IsPointRowSelected(formProperties.PropertyGrid));
+            }
+            return false;
+        }
+        // Enter confirms the open dialog also from the 3D view and the tree
+        private bool ConfirmVisibleForm()
+        {
+            if (_allForms == null) return false;
+            //
+            foreach (Form form in _allForms)
+            {
+                if (form.Visible && form.AcceptButton != null)
+                {
+                    form.AcceptButton.PerformClick();
+                    return true;
+                }
+            }
+            return false;
+        }
         private void ModelTree_HideShowEvent(NamedClass[] items, HideShowOperation operation, string[] stepNames)
         {
             BeginTreeUpdateBatch();
@@ -2606,6 +2661,7 @@ namespace PrePoMax
         private void SetMenuAndToolStripVisibilityByItemForm(bool menusActive)
         {
             _modelTree.DisableMouse = !menusActive;
+            _modelTree.PartsEnabledWhenDisabled = !menusActive;
             menuStripMain.DisableMouseButtons = !menusActive;
             tsFile.DisableMouseButtons = !menusActive;
             tsSymbols.Enabled = menusActive; // changing the symbols clears the selection - unwanted during selection
@@ -2613,7 +2669,10 @@ namespace PrePoMax
         private void SetMenuAndToolStripVisibilityBySetState(bool menusActive, bool keepDropDowns)
         {
             // Do not use Enable here - use DisableMouseButtons
-            _modelTree.DisableMouse = !menusActive;
+            // A dialog that stays open after its command, as a transformation, goes on picking parts in the tree
+            bool selectionFormVisible = menusActive && IsSelectionFormVisible();
+            _modelTree.DisableMouse = !menusActive || selectionFormVisible;
+            _modelTree.PartsEnabledWhenDisabled = selectionFormVisible;
             menuStripMain.DisableMouseButtons = !menusActive;
             tsFile.DisableMouseButtons = !menusActive;
             tsViews.DisableMouseButtons = !menusActive;
@@ -2627,6 +2686,12 @@ namespace PrePoMax
                 SetDropDownsEnabled(menuStripMain.Items, menusActive);
                 _menuDropDownsDisabled = !menusActive;
             }
+        }
+        private bool IsSelectionFormVisible()
+        {
+            if (_allForms == null) return false;
+            //
+            return _allForms.Any(form => form.Visible && form is IFormItemSetDataParent);
         }
         private static bool IsStateOfUserInterfaceThreadOnly(string stateText)
         {
@@ -2655,6 +2720,7 @@ namespace PrePoMax
             _vtk.SetWidgetInteractionEnabled(menusActive);
             //
             _modelTree.DisableMouse = !menusActive;
+            _modelTree.PartsEnabledWhenDisabled = false;
             menuStripMain.DisableMouseButtons = !menusActive;
             // DisableMouseButtons does not work for combo boxes so use .Enabled
             tsFile.Enabled = menusActive;
@@ -2687,6 +2753,7 @@ namespace PrePoMax
             states.Add(tsResultDeformation.DisableMouseButtons);    // SetMenuAndToolStripVisibilityBySetState
             states.Add(tsResults.DisableMouseButtons);              // SetMenuAndToolStripVisibilityBySetState
             states.Add(tsSymbols.Enabled);                          // SetMenuAndToolStripVisibilityByItemForm
+            states.Add(_modelTree.PartsEnabledWhenDisabled);        // SetMenuAndToolStripVisibilityByItemForm
             //
             _prevMenuStates.Push(states.ToArray());
         }
@@ -2704,6 +2771,7 @@ namespace PrePoMax
                 tsResultDeformation.DisableMouseButtons = states[n++];
                 tsResults.DisableMouseButtons = states[n++];
                 tsSymbols.Enabled = states[n++];
+                _modelTree.PartsEnabledWhenDisabled = states[n++];
             }
             //else throw new NotSupportedException();
         }
@@ -4807,7 +4875,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), TranslateGeometryParts);
+                TranslateGeometryParts();
             }
             catch (Exception ex)
             {
@@ -4818,7 +4886,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), RotateGeometryParts);
+                RotateGeometryParts();
             }
             catch (Exception ex)
             {
@@ -4829,7 +4897,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), MirrorGeometryParts);
+                MirrorGeometryParts();
             }
             catch (Exception ex)
             {
@@ -4840,7 +4908,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), ScaleGeometryParts);
+                ScaleGeometryParts();
             }
             catch (Exception ex)
             {
@@ -5015,15 +5083,27 @@ namespace PrePoMax
             ShowForm(_frmPartProperties, "Edit Part", partName);
         }
         // Transform
-        private void TranslateGeometryParts(string[] partNames)
+        private void ShowTransformPartsForm(FrmTransformParts form, string text)
+        {
+            NamedClass[] parts;
+            bool geometryView = _controller.CurrentView == ViewGeometryModelResults.Geometry;
+            if (geometryView) parts = _controller.GetGeometryPartsWithoutSubParts();
+            else parts = _controller.GetModelParts();
+            if (parts == null || parts.Length == 0) return;
+            // The parts selected in the tree are the parts to start with, and a single part needs no selection
+            if (parts.Length == 1) form.PartNames = parts.GetNames();
+            else form.PartNames = _modelTree.IntersectSelectionWithList(parts);
+            // Data editors
+            ItemSetDataEditor.SetForms(_frmSelectItemSet, geometryView, form);
+            SinglePointDataEditor.ParentForm = form;
+            SinglePointDataEditor.Controller = _controller;
+            //
+            ShowForm(form, text, null);
+        }
+        private void TranslateGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmTranslate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for translation
-            _frmTranslate.PartNames = partNames;
-            //
-            ShowForm(_frmTranslate, "Translate parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmTranslate, "Translate Parts");
         }
         public async Task TranslateGeometryPartsAsync(string[] partNames, double[] translateVector, int numberOfCopies)
         {
@@ -5031,15 +5111,10 @@ namespace PrePoMax
                                                                                                       translateVector,
                                                                                                       numberOfCopies));
         }
-        private void RotateGeometryParts(string[] partNames)
+        private void RotateGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmRotate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for rotation
-            _frmRotate.PartNames = partNames;
-            //
-            ShowForm(_frmRotate, "Rotate parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmRotate, "Rotate Parts");
         }
         public async Task RotateGeometryPartsAsync(string[] partNames, double[] rotateCenter, double[] rotateAxis,
                                                    double rotateAngle, int numberOfCopies)
@@ -5048,15 +5123,10 @@ namespace PrePoMax
                                                                                                    rotateAxis, rotateAngle,
                                                                                                    numberOfCopies));
         }
-        private void MirrorGeometryParts(string[] partNames)
+        private void MirrorGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmMirror;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for mirror
-            _frmMirror.PartNames = partNames;
-            //
-            ShowForm(_frmMirror, "Mirror parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmMirror, "Mirror Parts");
         }
         public async Task MirrorGeometryPartsAsync(string[] partNames, double[] mirrorPoint, double[] mirrorDirection,
                                                    bool copy)
@@ -5086,15 +5156,10 @@ namespace PrePoMax
                 if (stateSet) SetStateReady(Globals.TransformingText);
             }
         }
-        private void ScaleGeometryParts(string[] partNames)
+        private void ScaleGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmScale;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for scaling
-            _frmScale.PartNames = partNames;
-            //
-            ShowForm(_frmScale, "Scale parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmScale, "Scale Parts");
         }
         public async Task ScaleGeometryPartsAsync(string[] partNames, double[] scaleCenter, double[] scaleFactors, bool copy)
         {
@@ -6334,7 +6399,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), TranslateModelParts);
+                TranslateModelParts();
             }
             catch (Exception ex)
             {
@@ -6345,7 +6410,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), RotateModelParts);
+                RotateModelParts();
             }
             catch (Exception ex)
             {
@@ -6356,7 +6421,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), MirrorModelParts);
+                MirrorModelParts();
             }
             catch (Exception ex)
             {
@@ -6367,7 +6432,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), ScaleModelParts);
+                ScaleModelParts();
             }
             catch (Exception ex)
             {
@@ -6472,45 +6537,25 @@ namespace PrePoMax
             ShowForm(_frmPartProperties, "Edit Part", partName);
         }
         // Transform
-        private void TranslateModelParts(string[] partNames)
+        private void TranslateModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmTranslate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for translation
-            _frmTranslate.PartNames = partNames;    
-            //
-            ShowForm(_frmTranslate, "Translate Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmTranslate, "Translate Parts");
         }
-        private void RotateModelParts(string[] partNames)
+        private void RotateModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmRotate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for rotation
-            _frmRotate.PartNames = partNames;
-            //
-            ShowForm(_frmRotate, "Rotate Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmRotate, "Rotate Parts");
         }
-        private void MirrorModelParts(string[] partNames)
+        private void MirrorModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmMirror;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for mirror
-            _frmMirror.PartNames = partNames;    
-            //
-            ShowForm(_frmMirror, "Mirror Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmMirror, "Mirror Parts");
         }
-        private void ScaleModelParts(string[] partNames)
+        private void ScaleModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmScale;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for scaling
-            _frmScale.PartNames = partNames;
-            //
-            ShowForm(_frmScale, "Scale Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmScale, "Scale Parts");
         }
         //
         private void MergeModelParts(string[] partNames)
@@ -11971,6 +12016,10 @@ namespace PrePoMax
             //
             if (ids == null) ids = _controller.GetSelectionIds();
             //
+            if (_frmTranslate != null && _frmTranslate.Visible) _frmTranslate.SelectionChanged(ids);
+            if (_frmRotate != null && _frmRotate.Visible) _frmRotate.SelectionChanged(ids);
+            if (_frmMirror != null && _frmMirror.Visible) _frmMirror.SelectionChanged(ids);
+            if (_frmScale != null && _frmScale.Visible) _frmScale.SelectionChanged(ids);
             if (_frmMeshSetupItem != null && _frmMeshSetupItem.Visible) _frmMeshSetupItem.SelectionChanged(ids);
             if (_frmSplitSolid != null && _frmSplitSolid.Visible) _frmSplitSolid.SelectionChanged(ids);
             if (_frmSplitShell != null && _frmSplitShell.Visible) _frmSplitShell.SelectionChanged(ids);
@@ -14471,7 +14520,22 @@ namespace PrePoMax
         {
             // While a dialog picks the sub-parts of a compound one by one, a right click on one acts on that
             // sub-part too, and not on the compound it belongs to
+            if (_modelTree.DisableMouse && _frmSelectEntity != null && _frmSelectEntity.Visible && e.Button == MouseButtons.Left)
+            {
+                if (_frmSelectEntity.PicksParts) _frmSelectEntity.PickParts(GetPartNamesForList(partNames), modifierKeys);
+                return;
+            }
             SelectBaseParts(e, modifierKeys, partNames, !_controller.PickCompoundSubPartsSeparately);
+        }
+        // A list can hold a compound or its sub parts, so a picked sub part is given with its compound
+        private string[] GetPartNamesForList(string[] actorNames)
+        {
+            if (actorNames == null || actorNames.Any(name => name == null)) return new string[0];
+            if (GetCurrentView() != ViewGeometryModelResults.Geometry) return actorNames;
+            //
+            string[] partNames = _controller.GetPartNamesOfActors(actorNames);
+            return partNames.Concat(_controller.GetGeometryPartsForSelection(partNames).Where(part => part != null)
+                                               .Select(part => part.Name)).Distinct().ToArray();
         }
         // A pick in the viewport selects the whole compound of a picked sub-part unless a dialog picks sub-parts
         // one by one, while parts named in a list are
@@ -14491,7 +14555,7 @@ namespace PrePoMax
             else
             {
                 //
-                if (e.Clicks == 2) _modelTree.EditSelectedPart();
+                if (e.Clicks == 2 && !_modelTree.DisableMouse) _modelTree.EditSelectedPart();
                 else
                 {
                     int count = 0;
@@ -14511,14 +14575,16 @@ namespace PrePoMax
                     else throw new NotSupportedException();
                     // While a dialog has the tree locked, the picking belongs to the dialog, and the menu of a
                     // part is shown without selecting it in the tree
-                    if (e.Button == MouseButtons.Right && parts.Length > 0 && _modelTree.DisableMouse &&
-                        GetCurrentView() == ViewGeometryModelResults.Geometry)
+                    if (e.Button == MouseButtons.Right && parts.Length > 0 && _modelTree.DisableMouse)
                     {
+                        if (!_modelTree.PartsEnabledWhenDisabled) return;
+                        //
                         string[] menuPartNames = parts.Select(p => p.Name).ToArray();
                         // A dialog that picks parts treats a right click the way the parts are treated without
                         // one: a part that is not selected is picked as a left click would pick it, and a
                         // selected one keeps the selection, so the menu acts on all of it
-                        if (_controller.Selection.SelectItem == vtkSelectItem.Part)
+                        if (_controller.Selection.SelectItem == vtkSelectItem.Part &&
+                            GetCurrentView() == ViewGeometryModelResults.Geometry)
                         {
                             string[] selectedPartNames = GetSelectedGeometryPartNames();
                             if (!menuPartNames.All(selectedPartNames.Contains))
@@ -14534,9 +14600,9 @@ namespace PrePoMax
                         else
                         {
                             UpdateHighlight();
-                            _controller.Highlight3DObjects(ViewGeometryModelResults.Geometry, parts, false, false);
+                            _controller.Highlight3DObjects(GetCurrentView(), parts, false, false);
                         }
-                        _modelTree.ShowContextMenuForGeometryParts(_vtk, e.X, _vtk.Height - e.Y, menuPartNames);
+                        _modelTree.ShowContextMenuForParts(_vtk, e.X, _vtk.Height - e.Y, menuPartNames);
                         return;
                     }
                     // A selected mesh setup item highlights the parts it is defined on, so a right click on
@@ -14548,8 +14614,8 @@ namespace PrePoMax
                             GetSelectedMeshSetupItemPartNames(parts.Cast<BasePart>().ToArray()) : null;
                         if (meshSetupItemPartNames != null)
                         {
-                            _modelTree.ShowContextMenuForGeometryParts(_vtk, e.X, _vtk.Height - e.Y,
-                                                                       meshSetupItemPartNames);
+                            _modelTree.ShowContextMenuForParts(_vtk, e.X, _vtk.Height - e.Y,
+                                                               meshSetupItemPartNames);
                             return;
                         }
                     }

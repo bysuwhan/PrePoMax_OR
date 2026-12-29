@@ -98,6 +98,20 @@ namespace UserControls
         }
 
 
+        // Overrides                                                                                                                
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            // Enter accepts the typed value first and only the next Enter confirms the form
+            if (keyData == Keys.Enter && Modified)
+            {
+                Modified = false;
+                TryConvertText();
+                return true;
+            }
+            return base.ProcessDialogKey(keyData);
+        }
+
+
         // Methods                                                                                                                  
         private void TryConvertText()
         {

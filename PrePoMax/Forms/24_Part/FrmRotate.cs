@@ -19,12 +19,10 @@ using System.Drawing;
 
 namespace PrePoMax.Forms
 {
-    class FrmRotate : UserControls.FrmProperties, IFormBase, IFormHighlight
+    class FrmRotate : FrmTransformParts
     {
         // Variables                                                                                                                
         private RotateParameters _rotateParameters;
-        private Controller _controller;
-        private string[] _partNames;
         private double[] _startPoint;
         private double[] _endPoint;
         private ContextMenuStrip cmsPropertyGrid;
@@ -36,17 +34,11 @@ namespace PrePoMax.Forms
         public Func<string[], double[], double[], double, int, Task> RotateGeometryPartsAsync;
 
 
-        // Properties
-        public string[] PartNames { get { return _partNames; } set { _partNames = value; } }
-
-
         // Constructors                                                                                                             
         public FrmRotate(Controller controller) 
-            : base(1.7)
+            : base(controller)
         {
             InitializeComponent();
-            //
-            _controller = controller;
             //
             _startPoint = new double[3];
             _endPoint = new double[3];
@@ -117,160 +109,56 @@ namespace PrePoMax.Forms
         }
 
 
-        // Event handlers                                                                                                           
-        protected override void OnPropertyGridPropertyValueChanged()
-        {
-            Highlight();
-            //
-            base.OnPropertyGridPropertyValueChanged();
-        }
-        protected override void OnApply(bool onOkAddNew)
-        {
-            double angle = _rotateParameters.AngleDeg * Math.PI / 180;
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                RotateGeometryParts(angle);
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                _controller.RotateModelPartsCommand(_partNames, _rotateParameters.RotateCenter,
-                                                    _rotateParameters.RotateAxis, angle, _rotateParameters.NumberOfCopies);
-            else throw new NotSupportedException();
-            //
-            Highlight();
-        }
-        async private void RotateGeometryParts(double angle)
-        {
-            try
-            {
-                Enabled = false;
-                await RotateGeometryPartsAsync?.Invoke(_partNames, _rotateParameters.RotateCenter,
-                                                       _rotateParameters.RotateAxis, angle,
-                                                       _rotateParameters.NumberOfCopies);
-                Highlight(); // must be here to start after await
-            }
-            catch (Exception ex)
-            {
-                ExceptionTools.Show(this, ex);
-            }
-            finally
-            {
-                Enabled = true;
-            }
-        }
+        // Event handlers                                                                                                            
         protected override bool OnPrepareForm(string stepName, string itemToEditName)
         {
-            // Clear
-            tsmiResetAll_Click(null, null);
-            _controller.ClearSelectionHistoryAndCallSelectionChanged();
-            _rotateParameters.Clear();
-            // Disable selection
-            _controller.SetSelectByToOff();
-            //
-            propertyGrid.Refresh();
-            //
-            Highlight();
-            //
-            propertyGrid.BuildAutocompleteMenu(_controller.GetAllParameterNames());
+            _rotateParameters = new RotateParameters(_controller.Model.Properties.ModelSpace);
+            PrepareParameters(_rotateParameters);
             //
             return true;
         }
         private void tsmiResetAll_Click(object sender, EventArgs e)
         {
             _rotateParameters = new RotateParameters(_controller.Model.Properties.ModelSpace);
-            propertyGrid.SelectedObject = _rotateParameters;
-            _controller.ClearAllSelection();
+            PrepareParameters(_rotateParameters);
         }
 
 
-        // Methods                                                                                                                  
-        public void PickedIds(int[] ids)
+        // Methods                                                                                                                   
+        protected override async Task TransformGeometryPartsAsync()
         {
-            Vec3D point = null;
-            FeMesh mesh = GetMesh();
-            //
-            bool finished = false;
-            string propertyName = propertyGrid.SelectedGridItem.PropertyDescriptor.Name;
+            await RotateGeometryPartsAsync(_partNames, _rotateParameters.RotateCenter, _rotateParameters.RotateAxis,
+                                           _rotateParameters.AngleDeg * Math.PI / 180,
+                                           _rotateParameters.NumberOfCopies);
+        }
+        protected override void TransformModelParts()
+        {
+            _controller.RotateModelPartsCommand(_partNames, _rotateParameters.RotateCenter, _rotateParameters.RotateAxis,
+                                                _rotateParameters.AngleDeg * Math.PI / 180,
+                                                _rotateParameters.NumberOfCopies);
+        }
+        protected override PointSelectionMethodEnum GetPointSelectionMethod(string propertyName)
+        {
+            if (propertyName == nameof(_rotateParameters.StartPointItemSet)) return _rotateParameters.StartPointSelectionMethod;
+            else if (propertyName == nameof(_rotateParameters.EndPointItemSet)) return _rotateParameters.EndPointSelectionMethod;
+            else throw new NotSupportedException();
+        }
+        protected override void SetPoint(string propertyName, Vec3D point)
+        {
             if (propertyName == nameof(_rotateParameters.StartPointItemSet))
             {
-                if (_rotateParameters.StartPointSelectionMethod == PointSelectionMethodEnum.OnPoint &&
-                    ids.Length == 1)
-                {
-                    point = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    finished = true;
-                }
-                else if (_rotateParameters.StartPointSelectionMethod == PointSelectionMethodEnum.BetweenTwoPoints &&
-                         ids.Length == 2)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    point = (v1 + v2) * 0.5;
-                    finished = true;
-                }
-                else if (_rotateParameters.StartPointSelectionMethod == PointSelectionMethodEnum.CircleCenter &&
-                         ids.Length == 3)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    Vec3D v3 = new Vec3D(mesh.Nodes[ids[2]].Coor);
-                    Vec3D.GetCircle(v1, v2, v3, out double r, out point, out Vec3D axis);
-                    finished = true;
-                }
-                //
-                if (finished)
-                {
-                    _rotateParameters.X1 = point.X;
-                    _rotateParameters.Y1 = point.Y;
-                    _rotateParameters.Z1 = point.Z;
-                }
+                _rotateParameters.X1 = point.X;
+                _rotateParameters.Y1 = point.Y;
+                _rotateParameters.Z1 = point.Z;
             }
             else if (propertyName == nameof(_rotateParameters.EndPointItemSet))
             {
-                if (_rotateParameters.EndPointSelectionMethod == PointSelectionMethodEnum.OnPoint &&
-                    ids.Length == 1)
-                {
-                    point = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    finished = true;
-                }
-                else if (_rotateParameters.EndPointSelectionMethod == PointSelectionMethodEnum.BetweenTwoPoints &&
-                         ids.Length == 2)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    point = (v1 + v2) * 0.5;
-                    finished = true;
-                }
-                else if (_rotateParameters.EndPointSelectionMethod == PointSelectionMethodEnum.CircleCenter &&
-                         ids.Length == 3)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    Vec3D v3 = new Vec3D(mesh.Nodes[ids[2]].Coor);
-                    Vec3D.GetCircle(v1, v2, v3, out double r, out point, out Vec3D axis);
-                    finished = true;
-                }
-                //
-                if (finished)
-                {
-                    _rotateParameters.X2 = point.X;
-                    _rotateParameters.Y2 = point.Y;
-                    _rotateParameters.Z2 = point.Z;
-                }
-            }
-            if (finished)
-            {
-                // Disable selection
-                this.Enabled = true;
-                _controller.SetSelectByToOff();
-                _controller.Selection.SelectItem = vtkSelectItem.None;
-                //
-                propertyGrid.Refresh();
-                //
-                _propertyItemChanged = true;
-                //
-                _controller.ClearSelectionHistory();
-                //
-                Highlight();
+                _rotateParameters.X2 = point.X;
+                _rotateParameters.Y2 = point.Y;
+                _rotateParameters.Z2 = point.Z;
             }
         }
-        public void Highlight()
+        protected override void HighlightTransform()
         {
             _startPoint[0] = _rotateParameters.X1;
             _startPoint[1] = _rotateParameters.Y1;
@@ -280,12 +168,6 @@ namespace PrePoMax.Forms
             _endPoint[1] = _rotateParameters.Y2;
             _endPoint[2] = _rotateParameters.Z2;
             //
-            _controller.ClearAllSelection();
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                _controller.HighlightGeometryParts(_partNames);
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                _controller.HighlightModelParts(_partNames, false, false);
-            //
             double[] rotateAxis = _rotateParameters.RotateAxis;
             if (rotateAxis[0] != 0 || rotateAxis[1] != 0 || rotateAxis[2] != 0)
             {
@@ -293,17 +175,6 @@ namespace PrePoMax.Forms
                 _controller.HighlightRotatedEdges(_partNames, _rotateParameters.RotateCenter, _rotateParameters.RotateAxis,
                                                   _rotateParameters.AngleRad, _rotateParameters.NumberOfCopies, true);
             }
-        }
-        //
-        private FeMesh GetMesh()
-        {
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                return _controller.Model.Geometry;
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                return _controller.Model.Mesh;
-            else if (_controller.CurrentView == ViewGeometryModelResults.Results)
-                return _controller.AllResults.CurrentResult.Mesh;
-            else throw new NotSupportedException();
         }
     }
 }

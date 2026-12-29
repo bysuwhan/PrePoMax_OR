@@ -893,6 +893,7 @@ namespace UserControls
             this.cltvGeometry.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDoubleClick);
             this.cltvGeometry.MouseDown += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDown);
             this.cltvGeometry.MouseUp += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseUp);
+            this.cltvGeometry.NodeClickedWhenDisabled += new System.Windows.Forms.TreeNodeMouseClickEventHandler(this.cltv_NodeClickedWhenDisabled);
             // 
             // tpModel
             // 
@@ -1059,6 +1060,7 @@ namespace UserControls
             this.cltvModel.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDoubleClick);
             this.cltvModel.MouseDown += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDown);
             this.cltvModel.MouseUp += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseUp);
+            this.cltvModel.NodeClickedWhenDisabled += new System.Windows.Forms.TreeNodeMouseClickEventHandler(this.cltv_NodeClickedWhenDisabled);
             // 
             // tpResults
             // 
@@ -1181,6 +1183,7 @@ namespace UserControls
             this.cltvResults.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDoubleClick);
             this.cltvResults.MouseDown += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDown);
             this.cltvResults.MouseUp += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseUp);
+            this.cltvResults.NodeClickedWhenDisabled += new System.Windows.Forms.TreeNodeMouseClickEventHandler(this.cltv_NodeClickedWhenDisabled);
             // 
             // timerMouseMove
             // 

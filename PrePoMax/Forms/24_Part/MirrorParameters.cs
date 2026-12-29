@@ -23,7 +23,7 @@ using System.Threading.Tasks;
 namespace PrePoMax.Forms
 {
     [PmxType(10349)]
-    public class MirrorParameters
+    public class MirrorParameters : ITransformPartsParameters
     {
         // Variables                                                                                                                      
         [PmxKey(0)] private DynamicCustomTypeDescriptor _dctd = null;
@@ -38,13 +38,21 @@ namespace PrePoMax.Forms
         [PmxKey(9)] private double[] _endPoint;
         [PmxKey(10)] private bool _mirrorOnly;
         [PmxKey(11)] private bool _twoD;
+        [NonSerialized] private string[] _partNames;
 
 
         // Properties                                                                                                               
         [Category("Data")]
-        [OrderedDisplayName(0, 10, "Operation")]
-        [DescriptionAttribute("Select the mirror operation.")]
+        [OrderedDisplayName(0, 10, "Parts")]
+        [DescriptionAttribute("Select the parts to mirror in the 3D view or in the model tree. " +
+                              "Hold the Shift key to add a part and the Ctrl key to remove it.")]
         [Id(1, 1)]
+        public string Parts { get { return FrmTransformParts.GetPartsText(_partNames); } set { } }
+        //
+        [Category("Data")]
+        [OrderedDisplayName(1, 10, "Operation")]
+        [DescriptionAttribute("Select the mirror operation.")]
+        [Id(2, 1)]
         public bool MirrorOnly { get { return _mirrorOnly; } set { _mirrorOnly = value; } }
         //                                                          
         [Category("Mirror point coordinates")]
@@ -295,6 +303,14 @@ namespace PrePoMax.Forms
 
 
         // Methods                                                                                                                  
+        public void SetPartNames(string[] partNames)
+        {
+            _partNames = partNames;
+        }
+        public bool IsPropertyValueMissing(string propertyName)
+        {
+            return propertyName == nameof(Parts) && (_partNames == null || _partNames.Length == 0);
+        }
         public void Clear()
         {
             _mirrorOnly = false;

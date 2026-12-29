@@ -22,7 +22,7 @@ using System.Drawing.Design;
 namespace PrePoMax.Forms
 {
     [PmxType(10351)]
-    public class ScaleParameters
+    public class ScaleParameters : ITransformPartsParameters
     {
         // Variables                                                                                                                      
         [PmxKey(0)] private DynamicCustomTypeDescriptor _dctd = null;
@@ -32,13 +32,21 @@ namespace PrePoMax.Forms
         [PmxKey(4)] private double[] _scaleFactors;
         [PmxKey(5)] private bool _scaleOnly;
         [PmxKey(6)] private bool _twoD;
+        [NonSerialized] private string[] _partNames;
 
 
         // Properties                                                                                                               
         [Category("Data")]
-        [OrderedDisplayName(0, 10, "Operation")]
-        [DescriptionAttribute("Select the scale operation.")]
+        [OrderedDisplayName(0, 10, "Parts")]
+        [DescriptionAttribute("Select the parts to scale in the 3D view or in the model tree. " +
+                              "Hold the Shift key to add a part and the Ctrl key to remove it.")]
         [Id(1, 1)]
+        public string Parts { get { return FrmTransformParts.GetPartsText(_partNames); } set { } }
+        //
+        [Category("Data")]
+        [OrderedDisplayName(1, 10, "Operation")]
+        [DescriptionAttribute("Select the scale operation.")]
+        [Id(2, 1)]
         public bool ScaleOnly { get { return _scaleOnly; } set { _scaleOnly = value; } }
         //
         [Category("Center point coordinates")]
@@ -187,6 +195,14 @@ namespace PrePoMax.Forms
 
 
         // Methods                                                                                                                  
+        public void SetPartNames(string[] partNames)
+        {
+            _partNames = partNames;
+        }
+        public bool IsPropertyValueMissing(string propertyName)
+        {
+            return propertyName == nameof(Parts) && (_partNames == null || _partNames.Length == 0);
+        }
         public void Clear()
         {
             _scaleOnly = true;

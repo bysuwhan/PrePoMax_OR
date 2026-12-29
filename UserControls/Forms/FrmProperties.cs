@@ -34,6 +34,7 @@ namespace UserControls
 
 
         // Properties                                                                                                               
+        public PropertyGrid PropertyGrid { get { return propertyGrid; } }
         public Action SelectionClear { get { return _controller_SelectionClear; } set { _controller_SelectionClear = value; } }
 
 
