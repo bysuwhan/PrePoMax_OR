@@ -15,6 +15,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using FastColoredTextBoxNS;
+using Microsoft.Win32;
 
 namespace UserControls
 {
@@ -52,6 +53,15 @@ namespace UserControls
 
         // Properties                                                                                                               
         public static bool Enabled { get; private set; }
+        public static bool IsSystemDark
+        {
+            get
+            {
+                object light = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                                                 "AppsUseLightTheme", 1);
+                return light is int value && value == 0;
+            }
+        }
         internal static Color HiddenText { get { return Enabled ? Muted : Color.Gray; } }
         public static Color Ink { get { return Enabled ? Text : Color.Black; } }
 

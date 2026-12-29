@@ -31,6 +31,7 @@ namespace PrePoMax.Forms
         // Variables                                                                                                                
         private string _previousSettings;
         private bool _draftDarkMode;
+        private ThemeEnum _draftTheme;
         private Dictionary<string, IViewSettings> _viewSettings;
         private double _labelRatio = 2.3;
         private Func<string> _getRunningAutomationEndpointUrl;
@@ -119,7 +120,8 @@ namespace PrePoMax.Forms
         private void propertyGrid_PropertyValueChanged(object s, PropertyValueChangedEventArgs e)
         {
             if (propertyGrid.SelectedObject is ViewGeneralSettings &&
-                e.ChangedItem.PropertyDescriptor?.Name == nameof(ViewGeneralSettings.DarkMode))
+                e.ChangedItem.PropertyDescriptor?.Name == nameof(ViewGeneralSettings.Theme) &&
+                ((ViewGeneralSettings)propertyGrid.SelectedObject).DarkMode != _draftDarkMode)
             {
                 SetThemeBackground();
                 SetThemeTextShadow();
@@ -256,6 +258,7 @@ namespace PrePoMax.Forms
             {
                 Settings = controller.Settings.ToDictionary();
                 _draftDarkMode = ((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).DarkMode;
+                _draftTheme = ((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).Theme;
                 ((ViewGraphicsSettings)_viewSettings[Globals.GraphicsSettingsName]).SetDarkMode(_draftDarkMode);
                 //
                 ListViewItem lvi;
@@ -301,11 +304,17 @@ namespace PrePoMax.Forms
                 SetThemeTextShadow();
                 _propertyItemChanged = true;
             }
+            if (((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).Theme != _draftTheme)
+            {
+                _draftTheme = ((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).Theme;
+                _propertyItemChanged = true;
+            }
             Dictionary<string, ISettings> settings = Settings;
             //
             foreach (var entry in settings) entry.Value.CheckValues();
             //
             SettingsContainer settingsContainer = new SettingsContainer(settings);
+            if (settingsContainer.UpdateTheme()) _propertyItemChanged = true;
             string workDirectory = settingsContainer.GetWorkDirectory();
             if (workDirectory != null && workDirectory.ContainsNonEnglishCharacters())
             {

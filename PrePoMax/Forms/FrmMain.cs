@@ -473,8 +473,20 @@ namespace PrePoMax
             if (IsBusyForUserInput()) e.Cancel = true;
         }
         // Event handling                                                                                                           
+        private void SystemEvents_UserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != Microsoft.Win32.UserPreferenceCategory.General || IsDisposed) return;
+            if (InvokeRequired) BeginInvoke(new Action(FollowSystemTheme));
+            else FollowSystemTheme();
+        }
+        private void FrmMain_Disposed(object sender, EventArgs e)
+        {
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+        }
         private void FrmMain_Load(object sender, EventArgs e)
         {
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
+            Disposed += FrmMain_Disposed;
             if (TestWriteAccess() == false)
             {
                 CloseSplash();
@@ -10505,6 +10517,23 @@ namespace PrePoMax
             }
         }
         // Settings
+        private void FollowSystemTheme()
+        {
+            try
+            {
+                if (_controller == null || (_frmSettings != null && _frmSettings.Visible)) return;
+                //
+                SettingsContainer settings = _controller.Settings;
+                if (settings == null || !settings.UpdateTheme()) return;
+                //
+                UpdateSettings(settings);
+                DarkTheme.Switch(settings.General.DarkMode);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+            }
+        }
         private void UpdateSettings(SettingsContainer settings)
         {
             int previousAutomationPort = _controller.AutomationSettings.Port;

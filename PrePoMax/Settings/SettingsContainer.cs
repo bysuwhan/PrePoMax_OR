@@ -299,8 +299,19 @@ namespace PrePoMax
                 Dictionary<string, ISettings> items = Tools.LoadDumpFromFile<Dictionary<string, ISettings>>(fileName);
                 FromDictionary(items);
             }
+            UpdateTheme();
         }
         //
+        public bool UpdateTheme()
+        {
+            bool dark = _general.IsThemeDark();
+            if (dark == _general.DarkMode) return false;
+            //
+            _general.DarkMode = dark;
+            _graphics.ResetBackground(dark);
+            _widgets.ResetTextShadow(dark);
+            return true;
+        }
         public void SetRegenerationWorkDirectory(string workDirectory)
         {
             _regenerationWorkDirectory = workDirectory;

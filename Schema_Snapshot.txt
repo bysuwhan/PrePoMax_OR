@@ -4803,6 +4803,7 @@ F 10529.17 #10555 _dateFormat
 F 10529.18 System.String _customDateFormat
 F 10529.19 #10556 _timeFormat
 F 10529.20 System.Boolean _darkMode
+F 10529.21 #10561 _theme
 T 10530 enum PrePoMax.BackgroundType
 E 10530.0 member White
 E 10530.1 member Solid
@@ -4973,6 +4974,10 @@ F 10559.0 #2159 _faceMeshing
 T 10560 class PrePoMax.Commands.CExportFrd
 F 10560.0 System.String _fileName
 F 10560.1 System.String _resultName
+T 10561 enum PrePoMax.ThemeEnum
+E 10561.0 member Light
+E 10561.1 member Dark
+E 10561.2 member System
 R F 10318.2 PrePoMax.ItemSetData _normalItemSetData
 R F 10398.0 System.Double _conductance
 R F 10398.1 System.Double _pressure

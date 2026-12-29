@@ -60,6 +60,18 @@ namespace PrePoMax
         [StandardValue("Custom", DisplayName = "Custom", Description = "A custom .NET date format.")]
         Custom,
     }
+    [PmxType(10561)]
+    public enum ThemeEnum
+    {
+        [StandardValue("Light", DisplayName = "Light", Description = "Light windows, icons and 3D background.")]
+        Light,
+        //
+        [StandardValue("Dark", DisplayName = "Dark", Description = "Dark windows, icons and 3D background.")]
+        Dark,
+        //
+        [StandardValue("System", DisplayName = "System", Description = "Light or dark, as the app mode of Windows.")]
+        System,
+    }
     [PmxType(10556)]
     public enum TimeFormatEnum
     {
@@ -93,6 +105,7 @@ namespace PrePoMax
         // Property editor
         [PmxKey(8)] private bool _showAllProperties;
         [PmxKey(20)] private bool _darkMode;
+        [PmxKey(21)] private ThemeEnum _theme;
         //
         [PmxKey(9)] private LinkedList<string> _recentFiles;
         [PmxKey(10)] private List<string> _materialLibraryFiles;
@@ -104,6 +117,15 @@ namespace PrePoMax
 
 
         // Properties                                                                                                               
+        public ThemeEnum Theme
+        {
+            get { return _theme; }
+            set
+            {
+                _theme = value;
+                _darkMode = IsThemeDark();
+            }
+        }
         public bool DarkMode { get { return _darkMode; } set { _darkMode = value; } }
         public bool OpenLastFile { get { return _openLastFile; } set { _openLastFile = value; } }
         public string LastFileName { get { return _lastFileName; } set { _lastFileName = value; } }
@@ -157,11 +179,16 @@ namespace PrePoMax
 
 
         // Methods                                                                                                                  
+        public bool IsThemeDark()
+        {
+            return _theme == ThemeEnum.Dark || (_theme == ThemeEnum.System && UserControls.DarkTheme.IsSystemDark);
+        }
         public void CheckValues()
         {
         }
         public void Reset()
         {
+            _theme = ThemeEnum.Light;
             _darkMode = false;
             _openLastFile = false;
             _lastFileName = null;

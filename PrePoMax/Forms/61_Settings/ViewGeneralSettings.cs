@@ -177,14 +177,18 @@ namespace PrePoMax.Settings
         }
         //
         [Category("Appearance")]
-        [OrderedDisplayName(0, 10, "Dark mode")]
-        [Description("Apply the theme to windows, icons and the 3D background. Customize the background under Graphics.")]
+        [OrderedDisplayName(0, 10, "Theme")]
+        [Description("Apply the theme to windows, icons and the 3D background. System follows the app mode of Windows. " +
+                     "Customize the background under Graphics.")]
         [Id(1, 6)]
-        public bool DarkMode
+        public ThemeEnum Theme
         {
-            get { return _generalSettings.DarkMode; }
-            set { _generalSettings.DarkMode = value; }
+            get { return _generalSettings.Theme; }
+            set { _generalSettings.Theme = value; }
         }
+        //
+        [Browsable(false)]
+        public bool DarkMode { get { return _generalSettings.DarkMode; } }
         //
         [Category("Property editor")]
         [OrderedDisplayName(0, 10, "Show all properties")]
@@ -204,7 +208,6 @@ namespace PrePoMax.Settings
             //
             _dctd = ProviderInstaller.Install(this);
             // Now lets display Yes/No instead of True/False
-            _dctd.RenameBooleanPropertyToYesNo(nameof(DarkMode));
             _dctd.RenameBooleanPropertyToYesNo(nameof(OpenLastFile));
             _dctd.RenameBooleanPropertyToYesNo(nameof(SaveResultsInPmx));
             _dctd.RenameBooleanPropertyToYesNo(nameof(ShowAllProperties));
