@@ -27,6 +27,7 @@ namespace UserControls
         public static readonly Color Muted = Color.FromArgb(155, 164, 176);
         public static readonly Color Border = Color.FromArgb(69, 69, 69);
         public static readonly Color GridLine = Color.FromArgb(56, 56, 56);
+        public static readonly Color CurrentHeader = Color.FromArgb(62, 62, 62);
         public static readonly Color DeleteColor = Color.FromArgb(255, 107, 102);
         private static readonly ConditionalWeakTable<TextStyle, Action> _editorStyles =
             new ConditionalWeakTable<TextStyle, Action>();
@@ -211,8 +212,8 @@ namespace UserControls
                 DataGridViewCellStyle alternating = grid.AlternatingRowsDefaultCellStyle;
                 if (!alternating.BackColor.IsEmpty)
                     alternating.BackColor = Themed(grid, "AlternatingBackColor", alternating.BackColor, Surface);
-                ApplyCells(grid, "ColumnHeaders", grid.ColumnHeadersDefaultCellStyle, Surface, Surface, Text);
-                ApplyCells(grid, "RowHeaders", grid.RowHeadersDefaultCellStyle, Surface, Surface, Text);
+                ApplyCells(grid, "ColumnHeaders", grid.ColumnHeadersDefaultCellStyle, Surface, CurrentHeader, Text);
+                ApplyCells(grid, "RowHeaders", grid.RowHeadersDefaultCellStyle, Surface, CurrentHeader, Text);
                 return;
             }
             if (control is StatusStrip status)
