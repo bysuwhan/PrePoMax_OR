@@ -87,6 +87,10 @@ namespace CaeMesh
         // Variables                                                                                                                
         private const int MinTrianglesForParallelPairing = 1024;
         private const int MaxNumOfPairingRounds = 100;
+        private const int MinWalkForLookahead = 512;
+        private const int MaxCachedStarts = 128;
+        private const int MaxPathsPerStart = 8;
+        private const int MaxCachedPathLength = 1024;
         private const int MaxNumOfTopologyPasses = 8;
         private const int NumOfLocalSweeps = 3;
         private const int NumOfFinalSweeps = 8;
@@ -125,6 +129,7 @@ namespace CaeMesh
         // The elements beside every element, edge by edge, as they were at the revision
         private int[] _neighbours;
         private int _neighboursRevision;
+        private readonly Dictionary<int, Queue<List<int>>> _pairPaths;
         private int _stamp;
         private int _numOfUsedNodes;
         // The operation being tried, which is undone when it is not kept
@@ -191,6 +196,7 @@ namespace CaeMesh
             _visitStamps = new List<int>();
             _parents = new List<int>();
             _queue = new List<int>();
+            _pairPaths = new Dictionary<int, Queue<List<int>>>();
             _removedIds = new List<int>();
             _removedElements = new List<int[]>();
             _movedNodes = new List<int>();
@@ -786,9 +792,9 @@ namespace CaeMesh
             return nodes;
         }
         /// <summary>
-        /// The elements of the given nodes, in ascending order of their ids.
+        /// The elements of the given nodes, sorted by id unless only a quality threshold or minimum is needed.
         /// </summary>
-        private List<int> GetNodesElements(List<int> nodes)
+        private List<int> GetNodesElements(List<int> nodes, bool sort = true)
         {
             List<int> ids = new List<int>();
             int stamp = NextStamp(_elements.Count);
@@ -801,7 +807,7 @@ namespace CaeMesh
                     ids.Add(id);
                 }
             }
-            ids.Sort();
+            if (sort) ids.Sort();
             return ids;
         }
         private int NextStamp(int size)
@@ -811,9 +817,21 @@ namespace CaeMesh
         }
         private double GetRegionQuality(List<int> seedNodes, int numOfRings)
         {
+            return GetRegionQuality(GetRegionNodes(seedNodes, numOfRings));
+        }
+        private double GetRegionQuality(List<int> regionNodes)
+        {
             double min = 1;
-            foreach (var id in GetNodesElements(GetRegionNodes(seedNodes, numOfRings)))
-                min = Math.Min(min, GetMinCorner(_elements[id]));
+            int stamp = NextStamp(_elements.Count);
+            foreach (int node in regionNodes)
+            {
+                foreach (int id in _nodeElements[node])
+                {
+                    if (_visitStamps[id] == stamp) continue;
+                    _visitStamps[id] = stamp;
+                    min = Math.Min(min, GetMinCorner(_elements[id]));
+                }
+            }
             return min;
         }
         /// <summary>
@@ -822,11 +840,11 @@ namespace CaeMesh
         /// region is the given number of rings of elements around the seed nodes, smoothed for as many times the sweeps
         /// of one ring.
         /// </summary>
-        private bool SmoothAndCheck(List<int> seedNodes, double before, int numOfRings)
+        private bool SmoothAndCheck(List<int> seedNodes, double before, int numOfRings, List<int> regionNodes = null)
         {
             double threshold = Math.Min(_acceptance, before);
-            List<int> regionNodes = GetRegionNodes(seedNodes, numOfRings);
-            List<int> regionElementIds = GetNodesElements(regionNodes);
+            if (regionNodes == null) regionNodes = GetRegionNodes(seedNodes, numOfRings);
+            List<int> regionElementIds = GetNodesElements(regionNodes, false);
             if (MeetsThreshold(regionElementIds, threshold)) return true;
             // Smoothed only when the operation is not good enough as it is; the final smoothing evens out the rest
             if (HasStuckCorner(regionNodes, regionElementIds, threshold)) return false;
@@ -940,9 +958,9 @@ namespace CaeMesh
             }
             return min;
         }
-        private bool Finish(List<int> seedNodes, double before, int numOfRings)
+        private bool Finish(List<int> seedNodes, double before, int numOfRings, List<int> regionNodes = null)
         {
-            if (SmoothAndCheck(seedNodes, before, numOfRings))
+            if (SmoothAndCheck(seedNodes, before, numOfRings, regionNodes))
             {
                 Commit(seedNodes);
                 return true;
@@ -958,6 +976,7 @@ namespace CaeMesh
         /// </summary>
         private void PairTriangles(int numOfRings)
         {
+            _pairPaths.Clear();
             HashSet<long> failedPairs = new HashSet<long>();
             for (int round = 0; round < MaxNumOfPairingRounds; round++)
             {
@@ -1016,12 +1035,16 @@ namespace CaeMesh
                     // the other way round; then the same with every other choice of the splits along a short path
                     bool paired = false;
                     List<int> backwardsPath = null;
+                    List<int> seedNodes = null;
+                    List<int> regionNodes = null;
+                    double before = 0;
                     for (int pass = 0; pass < (_extendedPairing ? 2 : 1) && !paired; pass++)
                     {
                         for (int option = 0; option < (numOfRings > 1 ? 4 : 2) && !paired; option++)
                         {
                             // A path that is not kept leaves the mesh, and so the path backwards, as they were
                             if (option == 2 && pass == 0) backwardsPath = FindPath(first, failedPairs, true);
+                            if (option % 2 == 0) seedNodes = null;
                             if (option >= 2 && backwardsPath == null) break;
                             List<int> optionPath = new List<int>(option < 2 ? path : backwardsPath);
                             // The triangle on the boundary stays, the other one moves to it
@@ -1033,17 +1056,23 @@ namespace CaeMesh
                                            BitConverter.DoubleToInt64Bits(_acceptance) + "/" +
                                            string.Join(",", optionPath);
                             if (_failedTrials.Contains(trial)) continue;
-                            List<int> seedNodes = new List<int>();
-                            foreach (var id in optionPath) seedNodes.AddRange(_elements[id]);
-                            double before = GetRegionQuality(seedNodes, numOfRings);
+                            // Both directions use the same nodes. Splitting and merging along the path only
+                            // changes edges between seed nodes, so the surrounding rings stay the same too.
+                            if (seedNodes == null)
+                            {
+                                seedNodes = new List<int>(4 * optionPath.Count);
+                                foreach (var id in optionPath) seedNodes.AddRange(_elements[id]);
+                                regionNodes = GetRegionNodes(seedNodes, numOfRings);
+                                before = GetRegionQuality(regionNodes);
+                            }
                             if (pass == 0)
                             {
                                 Begin();
-                                paired = MoveTriangle(optionPath, -1) && Finish(seedNodes, before, numOfRings);
+                                paired = MoveTriangle(optionPath, -1) && Finish(seedNodes, before, numOfRings, regionNodes);
                                 if (!paired) Rollback();
                             }
                             else if (_extendedPairing)
-                                paired = MoveTriangleByChoices(optionPath, seedNodes, before, numOfRings);
+                                paired = MoveTriangleByChoices(optionPath, seedNodes, before, numOfRings, regionNodes);
                             if (!paired) _failedTrials.Add(trial);
                         }
                     }
@@ -1093,6 +1122,7 @@ namespace CaeMesh
         /// </summary>
         private void PairRegions(bool split)
         {
+            _pairPaths.Clear();
             HashSet<long> failedPairs = new HashSet<long>();
             bool changed = true;
             while (changed)
@@ -1849,6 +1879,21 @@ namespace CaeMesh
         {
             bool startOnBoundary = IsOnBoundary(start);
             SetNeighbours();
+            // The walk stops at a triangle even when its pair failed. Within a pass the set of failures
+            // only grows, so the remaining paths keep their breadth-first order until the mesh changes.
+            int key = backwards ? ~start : start;
+            if (_pairPaths.TryGetValue(key, out Queue<List<int>> paths))
+            {
+                while (paths.Count > 0)
+                {
+                    List<int> path = paths.Peek();
+                    if (path == null) return null;
+                    if (!failedPairs.Contains(((long)start << 32) | (uint)path[path.Count - 1])) return path;
+                    paths.Dequeue();
+                }
+            }
+            List<int> first = null;
+            int lastHead = int.MaxValue;
             int stamp = NextStamp(_elements.Count);
             while (_parents.Count < _visitStamps.Count) _parents.Add(-1);
             List<int> queue = _queue;
@@ -1857,6 +1902,7 @@ namespace CaeMesh
             _visitStamps[start] = stamp;
             for (int head = 0; head < queue.Count; head++)
             {
+                if (head > lastHead) return first;
                 int id = queue[head];
                 int n = _elements[id].Length;
                 for (int c = 0; c < n; c++)
@@ -1878,17 +1924,34 @@ namespace CaeMesh
                         }
                         path.Add(start);
                         path.Reverse();
-                        return path;
+                        if (first == null)
+                        {
+                            // Look ahead only on long walks. Bound the number of paths kept per mesh and per start.
+                            if (head < MinWalkForLookahead || failedPairs.Count == 0 ||
+                                paths == null && _pairPaths.Count >= MaxCachedStarts)
+                                return path;
+                            if (paths == null) _pairPaths.Add(key, paths = new Queue<List<int>>());
+                            first = path;
+                            // Spend at most one third of the original walk looking for later partners.
+                            lastHead = head + head / 3;
+                        }
+                        if (path.Count > MaxCachedPathLength) return first;
+                        paths.Enqueue(path);
+                        if (paths.Count == MaxPathsPerStart) return first;
+                        continue;
                     }
                     _parents[neighbour] = id;
                     queue.Add(neighbour);
                 }
             }
-            return null;
+            // A complete walk also proves there are no other reachable partners.
+            if (paths != null) paths.Enqueue(null);
+            return first;
         }
         private void SetNeighbours()
         {
             if (_neighbours != null && _neighboursRevision == _revision) return;
+            _pairPaths.Clear();
             _neighboursRevision = _revision;
             if (_neighbours == null || _neighbours.Length < 4 * _elements.Count) _neighbours = new int[8 * _elements.Count];
             for (int id = 0; id < _elements.Count; id++)
@@ -1930,14 +1993,15 @@ namespace CaeMesh
         /// for a path whose better splits were not kept: a split that looks worse at its step may be the one that lets
         /// the last merge be good. Returns whether a choice was kept.
         /// </summary>
-        private bool MoveTriangleByChoices(List<int> path, List<int> seedNodes, double before, int numOfRings)
+        private bool MoveTriangleByChoices(List<int> path, List<int> seedNodes, double before, int numOfRings,
+                                           List<int> regionNodes = null)
         {
             int numOfSteps = path.Count - 2;
             if (numOfSteps < 1 || numOfSteps > MaxNumOfChosenSteps) return false;
             for (int choices = 0; choices < 1 << numOfSteps; choices++)
             {
                 Begin();
-                if (MoveTriangle(path, choices) && Finish(seedNodes, before, numOfRings)) return true;
+                if (MoveTriangle(path, choices) && Finish(seedNodes, before, numOfRings, regionNodes)) return true;
                 Rollback();
             }
             return false;

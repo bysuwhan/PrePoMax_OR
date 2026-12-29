@@ -34,12 +34,14 @@ namespace CaeMesh
         private const double ParameterStep = 1E-6;
         private const double MaxPlacedDistance = 0.02;
         private const int NumOfPlaneSamples = 5;
+        private const int MaxFailedProjections = 1024;
         private const double PlaneTolerance = 1E-9;
         private readonly int _surfaceId;
         private readonly double[][] _uv;
         private readonly double _size;
         private GmshSurfaceProjector _projector;
         private bool _hasExactProjection;
+        private HashSet<(long, long, long)> _failedProjections;
 
 
         // Properties                                                                                                   
@@ -477,10 +479,29 @@ namespace CaeMesh
             left.Sort();
             return left;
         }
+        private static (long, long, long) GetProjectionKey(double[] point)
+        {
+            return (BitConverter.DoubleToInt64Bits(point[0]), BitConverter.DoubleToInt64Bits(point[1]),
+                    BitConverter.DoubleToInt64Bits(point[2]));
+        }
         public void Project(double[][] xyz, double[][] normals, IList<int> nodes, double[][] previousXyz)
         {
             if (nodes.Count == 0) return;
             List<int> left = ProjectBySteps(xyz, normals, nodes, previousXyz);
+            // A rejected move can leave the same tangent trial for the next smoothing sweep.
+            // Avoid asking gmsh to find parameters again for the exact same point on this face.
+            if (_failedProjections != null)
+            {
+                int count = 0;
+                for (int i = 0; i < left.Count; i++)
+                {
+                    int index = left[i];
+                    int node = nodes[index];
+                    if (!_failedProjections.Contains(GetProjectionKey(xyz[node]))) left[count++] = index;
+                    else if (previousXyz != null) xyz[node] = previousXyz[index];
+                }
+                left.RemoveRange(count, left.Count - count);
+            }
             if (left.Count == 0) return;
             nodes = left.Select(i => nodes[i]).ToArray();
             if (previousXyz != null) previousXyz = left.Select(i => previousXyz[i]).ToArray();
@@ -537,6 +558,14 @@ namespace CaeMesh
                 }
                 if (!taken || (previousXyz != null && distance2 > move2) || !(normal2 > 0) || !(error2 <= tolerance2))
                 {
+                    // A distance rejection depends on the previous position. Only a failed round trip
+                    // from the closest point to its surface parameters and back is independent of it.
+                    if (taken && error2 > tolerance2 && _hasExactProjection)
+                    {
+                        if (_failedProjections == null) _failedProjections = new HashSet<(long, long, long)>();
+                        if (_failedProjections.Count < MaxFailedProjections)
+                            _failedProjections.Add(GetProjectionKey(xyz[node]));
+                    }
                     if (previousXyz != null) xyz[node] = previousXyz[i];
                     continue;
                 }

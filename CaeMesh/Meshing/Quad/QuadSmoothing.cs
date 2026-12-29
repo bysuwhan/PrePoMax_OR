@@ -1031,45 +1031,24 @@ namespace CaeMesh
             return length / neighbours.Length;
         }
         /// <summary>
-        /// The scaled Jacobian of corner c of a quad or a triangle and its condition energy, infinite where the corner
-        /// turns against the orientation or has no area.
-        /// </summary>
-        private static double GetCornerQuality(double[][] points, int[] element, int c, double orientation,
-                                               out double energy)
-        {
-            int n = element.Length;
-            double[] p = points[element[c]];
-            double[] next = points[element[(c + 1) % n]];
-            double[] previous = points[element[(c + n - 1) % n]];
-            double ax = next[0] - p[0];
-            double ay = next[1] - p[1];
-            double bx = previous[0] - p[0];
-            double by = previous[1] - p[1];
-            double cross = orientation * (ax * by - ay * bx);
-            double aa = ax * ax + ay * ay;
-            double bb = bx * bx + by * by;
-            double lengths = Math.Sqrt(aa * bb);
-            if (!(cross > 0) || !(lengths > 0))
-            {
-                energy = double.PositiveInfinity;
-                return lengths > 0 ? cross / lengths * (n == 3 ? TriangleScale : 1) : -1;
-            }
-            if (n == 3)
-            {
-                energy = (aa + bb - (ax * bx + ay * by)) / (SqrtThree * cross);
-                return TriangleScale * cross / lengths;
-            }
-            energy = (aa + bb) / (2 * cross);
-            return cross / lengths;
-        }
-        /// <summary>
         /// The scaled Jacobian of corner c of a quad or a triangle, a triangle scaled so that its corner of 60 degrees
         /// counts as 1.
         /// </summary>
         public static double GetElementScaledJacobian(double[][] points, int[] element, int c, double orientation)
         {
-            double energy;
-            return GetCornerQuality(points, element, c, orientation, out energy);
+            int n = element.Length;
+            double[] p = points[element[c]];
+            double[] next = points[element[c + 1 == n ? 0 : c + 1]];
+            double[] previous = points[element[c == 0 ? n - 1 : c - 1]];
+            double ax = next[0] - p[0];
+            double ay = next[1] - p[1];
+            double bx = previous[0] - p[0];
+            double by = previous[1] - p[1];
+            double cross = orientation * (ax * by - ay * bx);
+            double lengths = Math.Sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+            if (!(lengths > 0)) return -1;
+            if (n != 3) return cross / lengths;
+            return cross > 0 ? TriangleScale * cross / lengths : cross / lengths * TriangleScale;
         }
         /// <summary>
         /// The worst scaled Jacobian of the corners of the quads and triangles, 1 for none.
