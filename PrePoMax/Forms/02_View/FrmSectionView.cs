@@ -123,6 +123,10 @@ namespace PrePoMax.Forms
 
         private void propertyGrid_PropertyValueChanged(object s, PropertyValueChangedEventArgs e)
         {
+            string propertyName = e.ChangedItem?.PropertyDescriptor?.Name;
+            // A single point picked before the direction was chosen from the list
+            if (propertyName == nameof(_sectionViewParameters.NormalDirection)) _controller.ClearSelectionHistory();
+            //
             PointOrNormalChanged();
         }
 
@@ -134,32 +138,6 @@ namespace PrePoMax.Forms
         {
             _sectionViewParameters.Clear();
             _sectionViewParameters.Point = _controller.GetSectionViewBBCenter().Coor;
-            //
-            PointOrNormalChanged();
-        }
-        private void xDirectionToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            _sectionViewParameters.Normal = new double[] { 1, 0, 0 };
-            //
-            PointOrNormalChanged();
-        }
-        private void yDirectionToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            _sectionViewParameters.Normal = new double[] { 0, 1, 0 };
-            //
-            PointOrNormalChanged();
-        }
-        private void zDirectionToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            _sectionViewParameters.Normal = new double[] { 0, 0, 1 };
-            //
-            PointOrNormalChanged();
-        }
-        private void reverseDirectionToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            _sectionViewParameters.Normal[0] = -_sectionViewParameters.Normal[0];
-            _sectionViewParameters.Normal[1] = -_sectionViewParameters.Normal[1];
-            _sectionViewParameters.Normal[2] = -_sectionViewParameters.Normal[2];
             //
             PointOrNormalChanged();
         }
@@ -245,7 +223,7 @@ namespace PrePoMax.Forms
                         selectionFinished = true;
                     }
                 }
-                else if (propertyName == nameof(_sectionViewParameters.NormalItemSet)) 
+                else if (propertyName == nameof(_sectionViewParameters.NormalDirection)) 
                 {
                     if (ids.Length == 2)
                     {

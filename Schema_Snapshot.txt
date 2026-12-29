@@ -4048,7 +4048,6 @@ F 10317.3 System.Int32 _direction2NodeId
 T 10318 class PrePoMax.Forms.SectionViewParameters
 F 10318.0 DynamicTypeDescriptor.DynamicCustomTypeDescriptor _dctd
 F 10318.1 PrePoMax.ItemSetData _pointItemSetData
-F 10318.2 PrePoMax.ItemSetData _normalItemSetData
 F 10318.3 System.Double[] _point
 F 10318.4 System.Double[] _normal
 F 10318.5 System.Boolean _lightenColors
@@ -4974,6 +4973,7 @@ F 10559.0 #2159 _faceMeshing
 T 10560 class PrePoMax.Commands.CExportFrd
 F 10560.0 System.String _fileName
 F 10560.1 System.String _resultName
+R F 10318.2 PrePoMax.ItemSetData _normalItemSetData
 R F 10398.0 System.Double _conductance
 R F 10398.1 System.Double _pressure
 R F 10399.0 System.Double _pressure
