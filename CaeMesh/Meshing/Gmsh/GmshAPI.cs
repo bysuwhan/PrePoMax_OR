@@ -1225,23 +1225,36 @@ namespace CaeMesh
                 foreach (int id in parents.Distinct())
                     if (!children.Contains(id)) cornerPlans[id] = GmshBoundaryRows.PlanCorners(id);
             }
+            bool cleanPatchFaces = _isOCC && gmshSetupItem.AlgorithmRecombine == GmshAlgorithmRecombineEnum.QuadDominant;
             bool keepExistingMesh = movedEdgeNodes || laidSurfaceIds.Count > 0 || trialGrids.Count > 0;
             // The faces split into patches get their free mesh only when the patches are measured against it or refused. Till
             // then a flat one is left empty and a curved one gets the triangles its patches are charted on, which take gmsh a
             // tenth of the time of the free mesh. A full-quad recombination and the optimization go over all the faces at once
-            HashSet<int> unmeshedPatchSurfaceIds = new HashSet<int>();
+            HashSet<int> unmeshedSurfaceIds = new HashSet<int>();
             if (!fullQuad && !quasiStructured &&
                 gmshSetupItem.OptimizeFirstOrderShell == GmshOptimizeFirstOrderShellEnum.None)
             {
-                unmeshedPatchSurfaceIds.UnionWith(_patchFaces.Select(face => face.FaceId));
-                unmeshedPatchSurfaceIds.ExceptWith(laidSurfaceIds);
-                unmeshedPatchSurfaceIds.ExceptWith(_transfiniteSurfaceIds);
-                unmeshedPatchSurfaceIds.ExceptWith(_threeBlockFaces.Select(face => face.FaceId));
-                unmeshedPatchSurfaceIds.ExceptWith(_submapFaces.Select(face => face.FaceId));
-                unmeshedPatchSurfaceIds.ExceptWith(trialGrids.Select(grid => grid.FaceId));
+                unmeshedSurfaceIds.UnionWith(_patchFaces.Select(face => face.FaceId));
+                unmeshedSurfaceIds.ExceptWith(_submapFaces.Select(face => face.FaceId));
+                // A planar submap can be laid on the meshed edges alone. Build its free alternative
+                // only on refusal. Islands compare against a free mesh and need it up front.
+                if (cleanPatchFaces)
+                {
+                    foreach (var face in _submapFaces)
+                    {
+                        if (!face.HasHoles || face.HasSearchedTurns || _lensFallbackFaces.ContainsKey(face.FaceId) ||
+                            _patchRegions.Any(group => group.Parent == face.FaceId || group.Surfaces.Contains(face.FaceId)) ||
+                            !GmshQuadSurface.IsPlane(face.FaceId) || GmshInternalEdgeGrid.HasCurves(face.FaceId)) continue;
+                        unmeshedSurfaceIds.Add(face.FaceId);
+                    }
+                }
+                unmeshedSurfaceIds.ExceptWith(laidSurfaceIds);
+                unmeshedSurfaceIds.ExceptWith(_transfiniteSurfaceIds);
+                unmeshedSurfaceIds.ExceptWith(_threeBlockFaces.Select(face => face.FaceId));
+                unmeshedSurfaceIds.ExceptWith(trialGrids.Select(grid => grid.FaceId));
             }
             int[] chartedSurfaceIds = _patchFaces.Where(face => face.IsCharted).Select(face => face.FaceId)
-                                                 .Where(unmeshedPatchSurfaceIds.Contains).ToArray();
+                                                 .Where(unmeshedSurfaceIds.Contains).ToArray();
             try
             {
                 if (keepExistingMesh) Gmsh.Option.SetNumber("Mesh.MeshOnlyEmpty", 1);
@@ -1254,7 +1267,7 @@ namespace CaeMesh
                     if (recombine) SetSurfaceRecombination(unrecombinedSurfaceIds.Concat(chartedSurfaceIds).ToHashSet());
                     SetSurfaceAlgorithm(chartedSurfaceIds, (int)GmshAlgorithmMesh2DEnum.FrontalDelaunayQuads);
                 }
-                GenerateSurfaceMesh(unmeshedPatchSurfaceIds.Except(chartedSurfaceIds).ToHashSet());
+                GenerateSurfaceMesh(unmeshedSurfaceIds.Except(chartedSurfaceIds).ToHashSet());
             }
             finally
             {
@@ -1280,12 +1293,10 @@ namespace CaeMesh
                 if (laid) structuredSurfaceIds.Add(face.FaceId);
                 else WriteTransfiniteFreeMessage(face.FaceId, reason);
             }
-            bool cleanPatchFaces = _isOCC && gmshSetupItem.AlgorithmRecombine == GmshAlgorithmRecombineEnum.QuadDominant;
             // A mirror plane couples the topology on its two sides. Keep the shared counts until
             // the patch transitions can be applied in mirrored pairs.
             bool adaptRows = cleanPatchFaces && _mirrorPlanes.Count == 0;
-            // The submapped faces likewise, each left as gmsh meshed it when its grid folds or is poor, or meshed as a
-            // lens face when it is one
+            // A refused submap keeps its free mesh or receives one below, unless a lens takes its place.
             LensFace lensFace;
             string lensReason = null;
             var patchInterfaces = new Dictionary<int, (IntPtr Start, IntPtr End, int NumOfIntervals)[]>();
@@ -1312,6 +1323,7 @@ namespace CaeMesh
                                           out var interfaces, island))
                 {
                     structuredSurfaceIds.Add(face.FaceId);
+                    unmeshedSurfaceIds.Remove(face.FaceId);
                     if (adaptRows && interfaces.Length > 0) patchInterfaces.Add(face.FaceId, interfaces);
                 }
                 else if (_lensFallbackFaces.TryGetValue(face.FaceId, out lensFace) &&
@@ -1345,7 +1357,7 @@ namespace CaeMesh
                 Lazy<double> minScaledJacobian = new Lazy<double>(() =>
                 {
                     if (!recombine) return GmshPatchMesher.MinScaledJacobian;
-                    if (unmeshedPatchSurfaceIds.Remove(face.FaceId)) RemeshShellSurfaceFreely(face.FaceId);
+                    if (unmeshedSurfaceIds.Remove(face.FaceId)) RemeshShellSurfaceFreely(face.FaceId);
                     return GetPatchMinScaledJacobian(face.FaceId, cleanPatchFaces);
                 });
                 try
@@ -1371,7 +1383,7 @@ namespace CaeMesh
                 }
                 if (laid)
                 {
-                    unmeshedPatchSurfaceIds.Remove(face.FaceId);
+                    unmeshedSurfaceIds.Remove(face.FaceId);
                     structuredSurfaceIds.Add(face.FaceId);
                     if (face.HasSmoothOpenings && !face.IsLaidAsStrip) checkedOpenings.Add(face.FaceId);
                     if (face.IsCharted && !face.IsLaidAsStrip)
@@ -1384,7 +1396,7 @@ namespace CaeMesh
                     WritePatchFreeMessage(face.FaceId, reason);
                 }
             }
-            foreach (int surfaceId in unmeshedPatchSurfaceIds) RemeshShellSurfaceFreely(surfaceId);
+            foreach (int surfaceId in unmeshedSurfaceIds) RemeshShellSurfaceFreely(surfaceId);
             structuredSurfaceIds.UnionWith(laidSurfaceIds);
             Dictionary<int, string> trialQuadMessages = null;
             // The quad-dominant recombination turns every face meshed free into quads but where they would be worse
@@ -4734,13 +4746,31 @@ namespace CaeMesh
             if (setTransfiniteWalls) SetTransfiniteWalls(walls);
             SetTetrahedralStructuredFaces();
             CheckSweepTransfiniteSurfaces(blocks);
+            // On a single sweep the target mesh is cleared before the layers are built. A planar
+            // submap needs only its meshed edges, so its free mesh can wait until the grid is refused.
+            HashSet<int> unmeshedSurfaceIds = new HashSet<int>();
+            if (_isOCC && _sweepQuadDominant && _quadWildSourceIds.Count == 0 &&
+                blocks.Count == 1 && !blocks[0].IsRevolved && !blocks[0].ClosesRing &&
+                sweepMesh.OptimizeFirstOrderShell == GmshOptimizeFirstOrderShellEnum.None &&
+                GetAlgorithmMesh2D(sweepMesh) != GmshAlgorithmMesh2DEnum.QuasiStructuredQuad &&
+                GetTetrahedralVolumeIds(blocks).Length == 0)
+            {
+                unmeshedSurfaceIds.UnionWith(targetSurfaceIds);
+                foreach (var face in _sources.Submaps.Values)
+                {
+                    if (!face.HasHoles || face.HasSearchedTurns || _sources.FallbackLenses.ContainsKey(face.FaceId) ||
+                        !GmshQuadSurface.IsPlane(face.FaceId) || GmshInternalEdgeGrid.HasCurves(face.FaceId)) continue;
+                    unmeshedSurfaceIds.Add(face.FaceId);
+                }
+                unmeshedSurfaceIds.ExceptWith(blocks[0].WallSurfaceIds);
+            }
             // gmsh reports a wall it could not mesh with a structured grid, meshes it free and carries on, so
             // its log is read for the report. A surface whose corners were nominated it refuses with an exception
             // instead, which is caught for the same report
             int logLength = Gmsh.Logger.Get().Length;
             try
             {
-                GenerateMesh(2);
+                GenerateSurfaceMesh(unmeshedSurfaceIds);
             }
             catch (Exception ex) when (!(ex is CaeException))
             {
@@ -4774,8 +4804,7 @@ namespace CaeMesh
                 RefuseTrianglePattern(face.FaceId, _sweepRecombine);
                 GmshThreeBlockMesher.Mesh(face, GetAlgorithmRecombine(sweepMesh) != GmshAlgorithmRecombineEnum.None);
             }
-            // The submapped sources likewise; one whose grid folds or is poor keeps the free mesh gmsh laid over it, or
-            // the lens grid on the counts it has when it is a lens face as well
+            // A refused submap gets a free mesh or the lens grid on the counts it has.
             string reason;
             string lensReason;
             bool sourceQuads = GetAlgorithmRecombine(sweepMesh) != GmshAlgorithmRecombineEnum.None;
@@ -4796,6 +4825,7 @@ namespace CaeMesh
                     }
                 }
                 if (GmshSubmapMesher.Mesh(face, sourceQuads, out reason, keepOrthogonal)) continue;
+                if (unmeshedSurfaceIds.Contains(face.FaceId)) RemeshShellSurfaceFreely(face.FaceId);
                 if (!_sources.FallbackLenses.TryGetValue(face.FaceId, out fallbackLensFace))
                     FreeSubmapSource(face.FaceId, reason);
                 else if (GmshLensMesher.Mesh(fallbackLensFace, sourceQuads, out lensReason, _mirrorPlanes)) continue;
@@ -11522,13 +11552,16 @@ namespace CaeMesh
             if (!face.HasHoles || !face.Holes.Any(hole => hole.IsRound)) return false;
             Dictionary<int, int> counts = GetSubmapTrialCounts(face, naturalCounts, pinnedEdgeIds, maxSizeCounts, fullQuad,
                                                                getEdgeLength, true);
-            if (counts != null && IsSubmapGridKept(face, counts, trialEdgeIds)) return false;
+            // Keep the trial edge spacing for the next count calculation. Only lay the grid if
+            // raising the minimum can actually change the number of elements around a hole.
+            if (counts != null) MeshTrialEdges(counts, trialEdgeIds);
             Dictionary<int, int> raisedCounts = GetSubmapTrialCounts(face, naturalCounts, pinnedEdgeIds, maxSizeCounts,
                                                                      fullQuad, getEdgeLength, true, true);
             if (raisedCounts == null || (counts != null && face.Holes.Where(hole => hole.IsRound)
                                                                      .All(hole => hole.EdgeIds.Sum(id => raisedCounts[id]) ==
                                                                                   hole.EdgeIds.Sum(id => counts[id]))))
                 return false;
+            if (counts != null && GmshSubmapMesher.Evaluate(face, out _, out _)) return false;
             return IsSubmapGridKept(face, raisedCounts, trialEdgeIds);
         }
         /// <summary>

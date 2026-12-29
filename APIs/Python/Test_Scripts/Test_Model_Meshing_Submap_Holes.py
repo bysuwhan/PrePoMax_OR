@@ -20,6 +20,7 @@
 #    and the border, so the wall of 1 mm is one element thick.
 #  - The off-centre hole at size 5 and the two-hole plate at size 5.7 have right-angled lattices after matching.
 #  - 8 elements pinned on an edge of the centred hole are carried to the opposite edge of the hole.
+#  - Simple and QuadDominant keep all four pinned counts when there is no room to submap the hole.
 #  - A full-quad recombination meshes the centred and the filleted hole submapped, and second order elements keep the
 #    centred hole submapped.
 #  - submap_holes_sweep.brep: a rectangular tube 60 x 40 with walls 10 and with walls 2, a box section with a web (two
@@ -391,13 +392,16 @@ def check_pinned_hole_edge(parts):
          " quads", face.elements, face.uv)
     # As many elements on the hole edges as on the outer edges along them leave no room for the hole
     outer = edges_by_length(part)[60.0]
-    mesh(part, pins=[(e, 12) for e, g in edges + outer])
-    face = FaceMesh(part.name)
-    messages = submapping_messages(part.name)
-    print("centred hole with 12 elements on the hole edges and on the outer edges along them:", face.kinds(), messages)
-    check(is_free(face) and len(messages) == 1 and "is meshed free" in messages[0] and
-          "no room for the hole of Edge" in messages[0],
-          "the centred hole without room for its hole must be meshed free with a message: " + str(messages))
+    for recombine in ("Simple", "QuadDominant"):
+        mesh(part, recombine=recombine, pins=[(e, 12) for e, g in edges + outer])
+        face = FaceMesh(part.name)
+        messages = submapping_messages(part.name)
+        print("centred hole with 12 elements on the hole and outer edges:", recombine, face.kinds(), messages)
+        check(face.elements and is_free(face) and len(messages) == 1 and "is meshed free" in messages[0] and
+              "no room for the hole of Edge" in messages[0],
+              recombine + " must mesh the centred hole free when the pins leave no room for it: " + str(messages))
+        check(all(edge_count(g) == 12 for e, g in edges + outer),
+              recombine + " changed a pinned count when falling back to a free mesh")
 
 
 def check_variants(parts):

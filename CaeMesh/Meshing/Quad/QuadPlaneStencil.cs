@@ -13,7 +13,7 @@ using System.Runtime.Intrinsics;
 namespace CaeMesh
 {
     /// <summary>
-    /// The corners of quads and triangles in a plane that one node changes, measured for four positions of the node at once
+    /// The corners of quads and triangles in a plane that one node changes, measured for four or eight positions at once
     /// as QuadSmoothing measures them for one. Both sides of a corner are kept as a constant part and the sign the position
     /// of the node takes in them, 0 for a side the node does not change.
     /// </summary>
@@ -142,20 +142,37 @@ namespace CaeMesh
             }
             return min;
         }
-        /// <summary>The condition energy alone, of quads only, infinite when a corner folds.</summary>
-        public Vector256<double> MeasureEnergy(Vector256<double> x, Vector256<double> y)
+        /// <summary>The current quad energy, evaluated once before trying the eight directions.</summary>
+        public double MeasureEnergy(double x, double y)
         {
             double[] values = _values;
-            Vector256<double> infinity = Vector256.Create(double.PositiveInfinity);
-            Vector256<double> energy = Vector256<double>.Zero;
+            double energy = 0;
             for (int v = 0; v < NumOfValues * _numOfCorners; v += NumOfValues)
             {
-                Vector256<double> ax = Vector256.Create(values[v]) + values[v + 2] * x;
-                Vector256<double> ay = Vector256.Create(values[v + 1]) + values[v + 2] * y;
-                Vector256<double> bx = Vector256.Create(values[v + 3]) + values[v + 5] * x;
-                Vector256<double> by = Vector256.Create(values[v + 4]) + values[v + 5] * y;
-                Vector256<double> cross = _orientation * (ax * by - ay * bx);
-                energy += Vector256.ConditionalSelect(Vector256.GreaterThan(cross, Vector256<double>.Zero),
+                double ax = values[v] + values[v + 2] * x;
+                double ay = values[v + 1] + values[v + 2] * y;
+                double bx = values[v + 3] + values[v + 5] * x;
+                double by = values[v + 4] + values[v + 5] * y;
+                double cross = _orientation * (ax * by - ay * bx);
+                if (!(cross > 0)) return double.PositiveInfinity;
+                energy += (ax * ax + ay * ay + bx * bx + by * by) / (2 * cross);
+            }
+            return energy;
+        }
+        /// <summary>The condition energy alone, of quads only, infinite when a corner folds.</summary>
+        public Vector512<double> MeasureEnergy(Vector512<double> x, Vector512<double> y)
+        {
+            double[] values = _values;
+            Vector512<double> infinity = Vector512.Create(double.PositiveInfinity);
+            Vector512<double> energy = Vector512<double>.Zero;
+            for (int v = 0; v < NumOfValues * _numOfCorners; v += NumOfValues)
+            {
+                Vector512<double> ax = Vector512.Create(values[v]) + values[v + 2] * x;
+                Vector512<double> ay = Vector512.Create(values[v + 1]) + values[v + 2] * y;
+                Vector512<double> bx = Vector512.Create(values[v + 3]) + values[v + 5] * x;
+                Vector512<double> by = Vector512.Create(values[v + 4]) + values[v + 5] * y;
+                Vector512<double> cross = _orientation * (ax * by - ay * bx);
+                energy += Vector512.ConditionalSelect(Vector512.GreaterThan(cross, Vector512<double>.Zero),
                                                       (ax * ax + ay * ay + bx * bx + by * by) / (2 * cross), infinity);
             }
             return energy;

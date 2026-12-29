@@ -54,6 +54,7 @@ namespace CaeMesh.Sweep
             // allocated once so that every layer warm starts from the previous one.
             double[] displacement = new double[3 * n];
             double[] prediction = new double[3 * n];
+            var workspace = laplacian.CreateWorkspace();
             SweepLocalFits fits = localFits ? SweepLocalFits.Create(data) : null;
             //
             for (int layer = 1; layer < data.NumLayers; layer++)
@@ -73,7 +74,7 @@ namespace CaeMesh.Sweep
                     displacement[s + 2] = coords[t + 2] - prediction[s + 2];
                 }
                 //
-                laplacian.SolveHarmonic(displacement, isBoundary, maxIterations, tolerance);
+                laplacian.SolveHarmonic(displacement, isBoundary, maxIterations, tolerance, workspace);
                 // Affine prediction plus the harmonic correction
                 for (int k = 0; k < interior.Length; k++)
                 {

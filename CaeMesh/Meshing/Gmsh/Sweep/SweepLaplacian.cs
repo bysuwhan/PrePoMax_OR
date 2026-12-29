@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.Intrinsics;
+using System.Threading.Tasks;
 
 namespace CaeMesh.Sweep
 {
@@ -249,14 +250,27 @@ namespace CaeMesh.Sweep
         /// </summary>
         public int SolveHarmonic(double[] values, bool[] isBoundaryNode, int maxIterations, double tolerance)
         {
+            return SolveHarmonic(values, isBoundaryNode, maxIterations, tolerance, CreateWorkspace());
+        }
+        // Each fit keeps its own workspace across layers with the same boundary. Boundary entries of x
+        // and p start at zero and the solver writes only to the interior entries.
+        internal Vector256<double>[][] CreateWorkspace()
+        {
+            Vector256<double>[][] workspace = new Vector256<double>[4][];
+            for (int i = 0; i < workspace.Length; i++) workspace[i] = new Vector256<double>[_numNodes];
+            return workspace;
+        }
+        internal int SolveHarmonic(double[] values, bool[] isBoundaryNode, int maxIterations, double tolerance,
+                                  Vector256<double>[][] workspace)
+        {
             int n = _numNodes;
             // Keep each node's three components together. The fourth lane is padding, and the dot products
             // still sum x, y and z in node order so the iteration and stopping decisions stay the same.
-            Vector256<double>[] x = new Vector256<double>[n];
-            Vector256<double>[] r = new Vector256<double>[n];
-            Vector256<double>[] p = new Vector256<double>[n];
+            Vector256<double>[] x = workspace[0];
+            Vector256<double>[] r = workspace[1];
+            Vector256<double>[] p = workspace[2];
             // The matrix product and preconditioned residual are never needed at the same time.
-            Vector256<double>[] work = new Vector256<double>[n];
+            Vector256<double>[] work = workspace[3];
             double normSquared = 0;
             for (int i = 0; i < n; i++)
             {
@@ -296,17 +310,26 @@ namespace CaeMesh.Sweep
                 rz = Accumulate(rz, r[i] * p[i]);
                 normSquared = Accumulate(normSquared, r[i] * r[i]);
             }
+            // The two fits can run together already. Split the matrix product of each fit only
+            // when the rows are numerous enough to cover the cost of synchronizing the workers.
+            const int minParallelNodes = 28000;
+            Func<double> parallelProduct = n >= minParallelNodes && Environment.ProcessorCount >= 8 ?
+                                           CreateParallelProduct(p, work, isBoundaryNode) : null;
             int iteration = 0;
             double target = tolerance * normB;
             for (; iteration < maxIterations; iteration++)
             {
                 if (Math.Sqrt(normSquared) <= target) break;
                 double pap = 0;
-                for (int i = 0; i < n; i++)
+                if (parallelProduct != null) pap = parallelProduct();
+                else
                 {
-                    if (isBoundaryNode[i]) continue;
-                    work[i] = MultiplyRow(i, p);
-                    pap = Accumulate(pap, p[i] * work[i]);
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (isBoundaryNode[i]) continue;
+                        work[i] = MultiplyRow(i, p);
+                        pap = Accumulate(pap, p[i] * work[i]);
+                    }
                 }
                 if (Math.Abs(pap) < 1E-300) break;
                 double alpha = rz / pap;
@@ -337,6 +360,44 @@ namespace CaeMesh.Sweep
                 values[3 * i + 2] = x[i][2];
             }
             return iteration;
+        }
+        private Func<double> CreateParallelProduct(Vector256<double>[] p, Vector256<double>[] work, bool[] isBoundaryNode)
+        {
+            const int blocks = 4;
+            int blockSize = _numNodes / blocks;
+            // Each worker writes independent rows. Only the first one can also start the dot product,
+            // which must accumulate in the original node order to preserve convergence and rounding.
+            double firstProduct = 0;
+            Action<int> multiply = block =>
+            {
+                if (block == 0)
+                {
+                    double sum = 0;
+                    for (int i = 0; i < blockSize; i++)
+                    {
+                        if (isBoundaryNode[i]) continue;
+                        work[i] = MultiplyRow(i, p);
+                        sum = Accumulate(sum, p[i] * work[i]);
+                    }
+                    firstProduct = sum;
+                    return;
+                }
+                int end = block == blocks - 1 ? _numNodes : (block + 1) * blockSize;
+                for (int i = block * blockSize; i < end; i++)
+                {
+                    if (!isBoundaryNode[i]) work[i] = MultiplyRow(i, p);
+                }
+            };
+            return () =>
+            {
+                Parallel.For(0, blocks, multiply);
+                double sum = firstProduct;
+                for (int i = blockSize; i < _numNodes; i++)
+                {
+                    if (!isBoundaryNode[i]) sum = Accumulate(sum, p[i] * work[i]);
+                }
+                return sum;
+            };
         }
         // Boundary entries of the solution and the search direction are zero. The prescribed values
         // have already been included in the right hand side.
