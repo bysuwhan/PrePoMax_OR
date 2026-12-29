@@ -225,7 +225,7 @@ namespace PrePoMax
         }
         internal void GetAnnotationStyle(out bool background, out bool border, out string format, out bool showMin, out bool showMax)
         {
-            background = _settings.Annotations.BackgroundType == AnnotationBackgroundType.White;
+            background = _settings.Annotations.BackgroundType == AnnotationBackgroundType.Filled;
             border = _settings.Annotations.DrawBorder;
             format = _settings.General.GetNumberFormat();
             showMin = _settings.Post.ShowMinValueLocation;
@@ -23672,7 +23672,7 @@ namespace PrePoMax
             _form.SetScaleWidgetVisibility(ws.ScaleWidgetVisibility);
             _form.SetWidgetHighlightEnabled(ws.WidgetHighlightEnabled);
             _form.SetTextFont(ws.TextFontFamily, ws.TextFontSize, ws.TextShadow);
-            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.White);
+            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.Filled);
             _form.DrawColorBarBorder(ws.ColorBarDrawBorder);
             // Navigation settings
             NavigationSettings ns = _settings.Navigation;
@@ -30864,7 +30864,7 @@ namespace PrePoMax
             _form.SetColorBarTitle(GetColorBarTitle());
             // Widget settings
             WidgetSettings ws = _settings.Widgets;
-            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.White);
+            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.Filled);
             _form.DrawColorBarBorder(ws.ColorBarDrawBorder);
             //
         }
@@ -38848,12 +38848,12 @@ namespace PrePoMax
                                        colorSpectrum.MinMaxType.ToString());
                 //
                 _form.SetScalarBarNumberFormat(numberFormat);
-                _form.DrawLegendBackground(widgetSettings.LegendBackgroundType == AnnotationBackgroundType.White);
+                _form.DrawLegendBackground(widgetSettings.LegendBackgroundType == AnnotationBackgroundType.Filled);
                 _form.DrawLegendBorder(widgetSettings.LegendDrawBorder);
                 // Status block
                 _form.SetStatusBlockNumberFormat(numberFormat);
                 _form.SetStatusBlockVisibility(widgetSettings.StatusBlockVisibility);
-                _form.DrawStatusBlockBackground(widgetSettings.StatusBlockBackgroundType == AnnotationBackgroundType.White);
+                _form.DrawStatusBlockBackground(widgetSettings.StatusBlockBackgroundType == AnnotationBackgroundType.Filled);
                 _form.DrawStatusBlockBorder(widgetSettings.StatusBlockDrawBorder);
             }
         }

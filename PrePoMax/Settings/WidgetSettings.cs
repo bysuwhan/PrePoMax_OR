@@ -16,7 +16,8 @@ namespace PrePoMax
     public enum AnnotationBackgroundType
     {
         None,
-        White
+        [PmxFormerName("White")]
+        Filled
     }
 
     [PmxType(10557)]
@@ -76,7 +77,7 @@ namespace PrePoMax
                 if (value != _statusBlockBackgroundType)
                 {
                     _statusBlockBackgroundType = value;
-                    if (_statusBlockBackgroundType == AnnotationBackgroundType.White) _statusBlockDrawBorder = true;
+                    if (_statusBlockBackgroundType == AnnotationBackgroundType.Filled) _statusBlockDrawBorder = true;
                 }
             }
         }
@@ -90,7 +91,7 @@ namespace PrePoMax
                 if (value != _legendBackgroundType)
                 {
                     _legendBackgroundType = value;
-                    if (_legendBackgroundType == AnnotationBackgroundType.White) _legendDrawBorder = true;
+                    if (_legendBackgroundType == AnnotationBackgroundType.Filled) _legendDrawBorder = true;
                 }
             }
         }
@@ -104,7 +105,7 @@ namespace PrePoMax
                 if (value != _colorBarBackgroundType)
                 {
                     _colorBarBackgroundType = value;
-                    if (_colorBarBackgroundType == AnnotationBackgroundType.White) _colorBarDrawBorder = true;
+                    if (_colorBarBackgroundType == AnnotationBackgroundType.Filled) _colorBarDrawBorder = true;
                 }
             }
         }

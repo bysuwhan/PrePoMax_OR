@@ -100,7 +100,7 @@ namespace PrePoMax.Settings
         //
         [CategoryAttribute("Status block")]
         [OrderedDisplayName(1, 10, "Background type")]
-        [DescriptionAttribute("Select the background type of the status block.")]
+        [DescriptionAttribute("Select the background type of the status block. Filled takes the color of the theme.")]
         [Id(2, 4)]
         public AnnotationBackgroundType StatusBlockBackgroundType
         {
@@ -120,7 +120,7 @@ namespace PrePoMax.Settings
         // Legend
         [CategoryAttribute("Legend")]
         [OrderedDisplayName(0, 10, "Background type")]
-        [DescriptionAttribute("Select the background type of the results legend.")]
+        [DescriptionAttribute("Select the background type of the results legend. Filled takes the color of the theme.")]
         [Id(1, 5)]
         public AnnotationBackgroundType LegendBackgroundType
         {
@@ -140,7 +140,7 @@ namespace PrePoMax.Settings
         // Color bar
         [CategoryAttribute("Color bar")]
         [OrderedDisplayName(0, 10, "Background type")]
-        [DescriptionAttribute("Select the background type of the color bar.")]
+        [DescriptionAttribute("Select the background type of the color bar. Filled takes the color of the theme.")]
         [Id(1, 6)]
         public AnnotationBackgroundType ColorBarBackgroundType
         {
