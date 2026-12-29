@@ -459,7 +459,7 @@ namespace UserControls
             if (button.Image == null && button.TextAlign == ContentAlignment.MiddleCenter)
             {
                 backColor = GetCurrentBackColor(button);
-                if (backColor != button.BackColor) PaintCenteredText(button, e.Graphics, backColor);
+                if (!button.Enabled || backColor != button.BackColor) PaintCenteredText(button, e.Graphics, backColor);
             }
             else if (button.Image != null && button.Text.Length == 0 && button.ImageAlign == ContentAlignment.MiddleCenter)
             {
@@ -487,7 +487,7 @@ namespace UserControls
             else if (button.Enabled && IsMouseOver(button)) return button.FlatAppearance.MouseOverBackColor;
             else return button.BackColor;
         }
-        // The dark flat button of Windows Forms does not show the colors of the mouse
+        // The dark flat button of Windows Forms does not show the colors of the mouse and draws a disabled text almost black
         private static void PaintCenteredText(Button button, Graphics graphics, Color backColor)
         {
             using (Brush fill = new SolidBrush(backColor)) graphics.FillRectangle(fill, button.ClientRectangle);
@@ -496,7 +496,8 @@ namespace UserControls
                                     TextFormatFlags.TextBoxControl;
             if (!button.UseMnemonic) flags |= TextFormatFlags.NoPrefix;
             else if (!ShowKeyboardCues(button)) flags |= TextFormatFlags.HidePrefix;
-            TextRenderer.DrawText(graphics, button.Text, button.Font, button.ClientRectangle, button.ForeColor, flags);
+            Color textColor = button.Enabled ? button.ForeColor : Muted;
+            TextRenderer.DrawText(graphics, button.Text, button.Font, button.ClientRectangle, textColor, flags);
         }
         // The dark flat button of Windows Forms draws its image up to two pixels to the right of and below the center
         private static void PaintCenteredImage(Button button, Graphics graphics, Color backColor)
