@@ -484,6 +484,7 @@ namespace PrePoMax
                 _modelTree.ClearSelectionEvent += Clear3DSelection;
                 _modelTree.ContextMenuForPartsClosedEvent += UpdateHighlight;
                 _modelTree.PartsPickedWhenDisabledEvent += ModelTree_PartsPickedWhenDisabledEvent;
+                _modelTree.MouseOverPartsWhenDisabledEvent += ModelTree_MouseOverPartsWhenDisabledEvent;
                 _modelTree.ConfirmWhenDisabledEvent += () => ConfirmVisibleForm();
                 _modelTree.CreateEvent += ModelTree_CreateEvent;
                 _modelTree.EditEvent += ModelTree_EditEvent;
@@ -2232,6 +2233,16 @@ namespace PrePoMax
                 UpdateHighlight();
                 _controller.Highlight3DObjects(GetCurrentView(), parts, false, false);
             }
+        }
+        private void ModelTree_MouseOverPartsWhenDisabledEvent(BasePart[] parts)
+        {
+            HashSet<string> partNames = new HashSet<string>();
+            foreach (BasePart part in parts)
+            {
+                if (part is CompoundGeometryPart compoundPart) partNames.UnionWith(compoundPart.SubPartNames);
+                else partNames.Add(part.Name);
+            }
+            _vtk.HighlightPartsUnderMouse(partNames.ToArray());
         }
         private bool IsSelectionOfVisibleFormActive()
         {

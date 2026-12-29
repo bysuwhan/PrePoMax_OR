@@ -363,6 +363,10 @@ namespace UserControls
         private static extern bool ShouldSerializeForeColor(ToolStripItem item);
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_cachedAdapterType")]
         private static extern ref FlatStyle CachedAdapterType(ButtonBase button);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_MouseIsDown")]
+        private static extern bool IsMouseDown(ButtonBase button);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_MouseIsOver")]
+        private static extern bool IsMouseOver(ButtonBase button);
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "RecreateHandle")]
         private static extern void RecreateHandle(Control control);
         // Windows 11 takes a color for the title bar. The dark one of the system is darker than the menu below it.
@@ -449,6 +453,7 @@ namespace UserControls
             int height = button.Height;
             int radius = Math.Min(button.LogicalToDeviceUnits(6), Math.Min(width, height) / 2);
             if (radius < 2) return;
+            PaintCenteredImage(button, e.Graphics);
             using (Brush fill = new SolidBrush(button.BackColor))
             {
                 int inset = Math.Min(button.LogicalToDeviceUnits(3), radius);
@@ -463,6 +468,22 @@ namespace UserControls
             }
             using (Pen border = new Pen(button.Focused ? Accent : Border))
                 e.Graphics.DrawRectangle(border, 0, 0, width - 1, height - 1);
+        }
+        // The dark flat button of Windows Forms draws its image up to two pixels to the right of and below the center
+        private static void PaintCenteredImage(Button button, Graphics graphics)
+        {
+            Image image = button.Image;
+            if (image == null || button.Text.Length > 0 || button.ImageAlign != ContentAlignment.MiddleCenter) return;
+            //
+            Color backColor = button.BackColor;
+            if (button.Enabled && IsMouseDown(button)) backColor = button.FlatAppearance.MouseDownBackColor;
+            else if (button.Enabled && IsMouseOver(button)) backColor = button.FlatAppearance.MouseOverBackColor;
+            using (Brush fill = new SolidBrush(backColor)) graphics.FillRectangle(fill, button.ClientRectangle);
+            //
+            int x = (button.Width - image.Width) / 2;
+            int y = (button.Height - image.Height) / 2;
+            if (button.Enabled) graphics.DrawImage(image, x, y, image.Width, image.Height);
+            else ControlPaint.DrawImageDisabled(graphics, image, x, y, backColor);
         }
         private static void DrawToolbarItem(object sender, DrawItemEventArgs e)
         {

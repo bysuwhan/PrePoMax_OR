@@ -156,6 +156,17 @@ namespace vtkControl
                 if (render) _nativeMirror.Render();
             }
         }
+        // The parts under the mouse in the model tree
+        public void HighlightPartsUnderMouse(string[] partNames)
+        {
+            if (_nativeMirror == null || (_nativeAreas & VtkNativeArea.Selection) == 0) return;
+            //
+            ClearNativeMouseSelection();
+            foreach (string partName in partNames) AddNativePartMouseHighlight(partName);
+            // The parts are not under the mouse in the view
+            _hoverItem = default;
+            _nativeMirror.Render();
+        }
         // The hover of a point: the node, element, edge, surface, part or geometry entity under it
         private void NativeHoverPoint(int x, int y, ref bool render)
         {

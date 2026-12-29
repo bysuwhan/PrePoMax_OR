@@ -420,6 +420,7 @@ namespace PrePoMax.Forms
             ItemSetDataEditor.SelectionForm.Hide();
             // Deactivate selection limits
             _controller.Selection.EnableShellEdgeFaceSelection = false;
+            _controller.Selection.MaxNumberOfItemIds = -1;
             // Convert the constraint from internal to show it
             ConstraintInternal(false);
             //
@@ -990,6 +991,17 @@ namespace PrePoMax.Forms
             catch { }
             // The next pick is a node of the point
             if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
+            else if (IsJointCenterSelectedForSelection()) StartPickingJointCenter((Joint)Constraint);
+        }
+        // Highlighting the regions leaves the selection of a region active, so the next pick would select surfaces
+        private void StartPickingJointCenter(Joint joint)
+        {
+            if (joint.CenterCreationData == null) _controller.Selection.Clear();
+            else _controller.Selection = joint.CenterCreationData.DeepCopy(true, false);
+            //
+            SetSelectItem();
+            //
+            if (joint.CenterCreationData != null) _controller.HighlightSelection(false);
         }
         private void HighlightRegion(RegionTypeEnum regionType, string regionName, Selection creationData,
                                      bool clear, bool useSecondaryHighlightColor)
@@ -1315,7 +1327,7 @@ namespace PrePoMax.Forms
                     //
                     _propertyItemChanged = true;
                     // Symbols
-                    if (SinglePointDataEditor.IsPointRowSelected(propertyGrid) ||
+                    if (SinglePointDataEditor.IsPointRowSelected(propertyGrid) || IsJointCenterSelectedForSelection() ||
                         !(Constraint is Tie) && !(Constraint is Joint)) Highlight();
                 }
             }

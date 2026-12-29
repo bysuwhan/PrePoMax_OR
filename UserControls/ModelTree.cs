@@ -351,6 +351,7 @@ namespace UserControls
         public event Action ClearSelectionEvent;
         public event Action ContextMenuForPartsClosedEvent;
         public event Action<BasePart[], Keys> PartsPickedWhenDisabledEvent;
+        public event Action<BasePart[]> MouseOverPartsWhenDisabledEvent;
         public event Action ConfirmWhenDisabledEvent;
         //
         public event Action<string, string> CreateEvent;
@@ -593,6 +594,10 @@ namespace UserControls
             _orderedDictionaryContexts = new Dictionary<TreeNode, OrderedDictionaryTreeContext>();
             _orderedDictionaryGroups = new Dictionary<TreeNode, OrderedDictionaryGroupInfo>();
             _splitSubPartNodes = new Dictionary<TreeNode, string>();
+            //
+            cltvGeometry.IsNodeClickableWhenDisabled = node => GetPartsOfNode(node).Length > 0;
+            cltvModel.IsNodeClickableWhenDisabled = node => GetPartsOfNode(node).Length > 0;
+            cltvResults.IsNodeClickableWhenDisabled = node => GetPartsOfNode(node).Length > 0;
             InitializeOrderedDictionaryDragDrop(cltvGeometry);
             InitializeOrderedDictionaryDragDrop(cltvModel);
             InitializeOrderedDictionaryDragDrop(cltvResults);
@@ -2412,16 +2417,20 @@ namespace UserControls
             catch
             { }
         }
+        private BasePart[] GetPartsOfNode(TreeNode node)
+        {
+            List<TreeNode> nodes = new List<TreeNode>();
+            if (_splitSubPartNodes.ContainsKey(node)) nodes.AddRange(node.Nodes.Cast<TreeNode>());
+            else AddSelectedNodeIncludingGroupItems(node, nodes, new HashSet<TreeNode>());
+            //
+            return nodes.Select(partNode => partNode.Tag as BasePart).Where(part => part != null).ToArray();
+        }
         private void cltv_NodeClickedWhenDisabled(object sender, TreeNodeMouseClickEventArgs e)
         {
             try
             {
                 CodersLabTreeView tree = (CodersLabTreeView)sender;
-                List<TreeNode> nodes = new List<TreeNode>();
-                if (_splitSubPartNodes.ContainsKey(e.Node)) nodes.AddRange(e.Node.Nodes.Cast<TreeNode>());
-                else AddSelectedNodeIncludingGroupItems(e.Node, nodes, new HashSet<TreeNode>());
-                //
-                BasePart[] parts = nodes.Select(node => node.Tag as BasePart).Where(part => part != null).ToArray();
+                BasePart[] parts = GetPartsOfNode(e.Node);
                 if (parts.Length == 0) return;
                 //
                 if (e.Button == MouseButtons.Right)
@@ -2699,6 +2708,15 @@ namespace UserControls
         private void timerMouseMove_Tick(object sender, EventArgs e)
         {
             CodersLabTreeView tree = GetActiveTree();
+            // The highlight of an open dialog stays under the highlight of the mouse
+            if (tree.DisableMouse)
+            {
+                timerMouseMove.Stop();
+                TreeNode overNode = tree.MouseOverNode;
+                MouseOverPartsWhenDisabledEvent?.Invoke(overNode == null ? new BasePart[0] : GetPartsOfNode(overNode));
+                return;
+            }
+            //
             List<NamedClass> items = new List<NamedClass>();
             // Select
             foreach (TreeNode selectedNode in tree.SelectedNodes)

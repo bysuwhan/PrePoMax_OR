@@ -28,6 +28,7 @@ namespace UserControls
         private DarkBorder(Control control)
         {
             _control = control;
+            if (control is NumericUpDown) foreach (Control child in control.Controls) BufferSpinner(child);
             control.HandleCreated += (sender, e) => AssignHandle(control.Handle);
             control.HandleDestroyed += (sender, e) => ReleaseHandle();
             if (control.IsHandleCreated) AssignHandle(control.Handle);
@@ -52,6 +53,18 @@ namespace UserControls
         private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(IntPtr handle);
+        [DllImport("user32.dll")]
+        private static extern bool InvalidateRect(IntPtr window, IntPtr rectangle, bool erase);
+        [DllImport("user32.dll")]
+        private static extern bool ValidateRect(IntPtr window, IntPtr rectangle);
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "SetStyle")]
+        private static extern void SetStyle(Control control, ControlStyles styles, bool value);
+        // The buttons of a spinner are painted by Windows Forms first and by the theme afterwards
+        private static void BufferSpinner(Control child)
+        {
+            if (child is TextBoxBase) return;
+            SetStyle(child, ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        }
         [StructLayout(LayoutKind.Sequential)]
         private struct NativeRectangle
         {
@@ -65,11 +78,16 @@ namespace UserControls
         // Overrides                                                                                                                
         protected override void WndProc(ref Message m)
         {
+            const int WM_PAINT = 0x0F;
             const int WM_NCPAINT = 0x85;
+            if (m.Msg == WM_PAINT && m.WParam == IntPtr.Zero && DarkTheme.Enabled && _control is ComboBox)
+            {
+                PaintBuffered(ref m);
+                return;
+            }
             if (m.Msg == WM_NCPAINT && DarkTheme.Enabled && GetBorderStyle() != BorderStyle.None) PaintInsideFrame(ref m);
             else base.WndProc(ref m);
             if (!DarkTheme.Enabled || Handle == IntPtr.Zero) return;
-            const int WM_PAINT = 0x0F;
             const int WM_PRINT = 0x317;
             const int WM_PRINTCLIENT = 0x318;
             // Spinners and toolbar combos paint their frames inside the client rectangle.
@@ -128,6 +146,33 @@ namespace UserControls
             {
                 m.WParam = updateRegion;
                 DeleteObject(region);
+            }
+        }
+        // Windows Forms paints a light frame and arrow before the dark ones. It paints only the update region, so the whole
+        // combo box is invalid until the buffer is on the screen.
+        private void PaintBuffered(ref Message m)
+        {
+            Rectangle bounds = _control.ClientRectangle;
+            if (bounds.IsEmpty)
+            {
+                base.WndProc(ref m);
+                return;
+            }
+            InvalidateRect(Handle, IntPtr.Zero, false);
+            using (Graphics graphics = Graphics.FromHwnd(Handle))
+            using (BufferedGraphics buffer = BufferedGraphicsManager.Current.Allocate(graphics, bounds))
+            {
+                buffer.Graphics.Clear(DarkTheme.Input);
+                m.WParam = buffer.Graphics.GetHdc();
+                try { base.WndProc(ref m); }
+                finally
+                {
+                    buffer.Graphics.ReleaseHdc();
+                    m.WParam = IntPtr.Zero;
+                    ValidateRect(Handle, IntPtr.Zero);
+                }
+                PaintInputFrame(buffer.Graphics);
+                buffer.Render(graphics);
             }
         }
         private void PaintInputFrame(Graphics graphics)

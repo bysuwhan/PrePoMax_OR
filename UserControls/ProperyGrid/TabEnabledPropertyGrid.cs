@@ -34,6 +34,8 @@ namespace UserControls
         private static extern short GetKeyState(int virtualKey);
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hWnd, string theme, string classes);
         private const int EM_SETMARGINS = 0x00D3;
         private const int EM_GETMARGINS = 0x00D4;
         private const int EC_LEFTMARGIN = 0x0001;
@@ -51,6 +53,7 @@ namespace UserControls
         private bool _refreshingRows;
         private bool _selectionChangedWhileRefreshingRows;
         private PropertyGridMissingValuePainter _missingValuePainter;
+        private Control _toolTip;
 
 
         // Variables                                                                                                                
@@ -84,7 +87,8 @@ namespace UserControls
             //
             Control gridView = GetGridView();
             gridView.ControlAdded += GridView_ControlAdded;
-            foreach (Control control in gridView.Controls) AlignEditBoxTextOnChange(control as TextBox);
+            gridView.MouseEnter += GridView_MouseEnter;
+            foreach (Control control in gridView.Controls) PrepareEditBox(control as TextBox);
         }
         private void InitializeComponent()
         {
@@ -108,7 +112,20 @@ namespace UserControls
         // Event handlers                                                                                                           
         private void GridView_ControlAdded(object sender, ControlEventArgs e)
         {
-            AlignEditBoxTextOnChange(e.Control as TextBox);
+            PrepareEditBox(e.Control as TextBox);
+        }
+        private void GridView_MouseEnter(object sender, EventArgs e)
+        {
+            ApplyToolTipTheme();
+        }
+        private void EditBox_MouseEnter(object sender, EventArgs e)
+        {
+            ApplyToolTipTheme();
+            ClearToolTip();
+        }
+        private void ToolTip_HandleCreated(object sender, EventArgs e)
+        {
+            SetToolTipTheme();
         }
         private void EditBox_Changed(object sender, EventArgs e)
         {
@@ -506,10 +523,11 @@ namespace UserControls
                                                                    BindingFlags.NonPublic);
             tabSelection?.Invoke(gridView, null);
         }
-        private void AlignEditBoxTextOnChange(TextBox editBox)
+        private void PrepareEditBox(TextBox editBox)
         {
             if (editBox == null) return;
             //
+            editBox.MouseEnter += EditBox_MouseEnter;
             editBox.HandleCreated += EditBox_Changed;
             editBox.FontChanged += EditBox_Changed;
             editBox.VisibleChanged += EditBox_Changed;
@@ -526,6 +544,35 @@ namespace UserControls
             int currentMargin = (int)SendMessage(editBox.Handle, EM_GETMARGINS, IntPtr.Zero, IntPtr.Zero) & 0xFFFF;
             if (currentMargin != margin)
                 SendMessage(editBox.Handle, EM_SETMARGINS, (IntPtr)EC_LEFTMARGIN, (IntPtr)margin);
+        }
+        // The edit box of the selected row shares the tooltip with the rows and sets its text only when its own value is
+        // too long, so without clearing it shows the value of the row the mouse came from. The row of the tooltip is
+        // forgotten too, or the tooltip would not come back when the mouse returns to that row
+        private void ClearToolTip()
+        {
+            if (_toolTip == null) return;
+            //
+            Control gridView = GetGridView();
+            _toolTip.GetType().GetProperty("ToolTip")?.SetValue(_toolTip, string.Empty);
+            gridView.GetType().GetField("_tipInfo", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(gridView, -1);
+        }
+        // The grid makes its tooltip on the first use and does not give it the dark theme
+        private void ApplyToolTipTheme()
+        {
+            Control gridView = GetGridView();
+            Control toolTip = gridView.GetType().GetProperty("ToolTip", BindingFlags.Instance | BindingFlags.NonPublic)
+                                                ?.GetValue(gridView) as Control;
+            if (toolTip != _toolTip)
+            {
+                _toolTip = toolTip;
+                if (_toolTip != null) _toolTip.HandleCreated += ToolTip_HandleCreated;
+            }
+            SetToolTipTheme();
+        }
+        private void SetToolTipTheme()
+        {
+            if (_toolTip != null && _toolTip.IsHandleCreated)
+                SetWindowTheme(_toolTip.Handle, DarkTheme.Enabled ? "DarkMode_Explorer" : null, null);
         }
         private Control GetGridView()
         {
