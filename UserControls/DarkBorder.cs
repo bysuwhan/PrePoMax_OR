@@ -46,15 +46,30 @@ namespace UserControls
         private static extern IntPtr GetWindowDC(IntPtr window);
         [DllImport("user32.dll")]
         private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr window, out NativeRectangle rectangle);
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr handle);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRectangle
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
 
 
         // Overrides                                                                                                                
         protected override void WndProc(ref Message m)
         {
-            base.WndProc(ref m);
+            const int WM_NCPAINT = 0x85;
+            if (m.Msg == WM_NCPAINT && DarkTheme.Enabled && GetBorderStyle() != BorderStyle.None) PaintInsideFrame(ref m);
+            else base.WndProc(ref m);
             if (!DarkTheme.Enabled || Handle == IntPtr.Zero) return;
             const int WM_PAINT = 0x0F;
-            const int WM_NCPAINT = 0x85;
             const int WM_PRINT = 0x317;
             const int WM_PRINTCLIENT = 0x318;
             // Spinners and toolbar combos paint their frames inside the client rectangle.
@@ -69,17 +84,7 @@ namespace UserControls
             }
             if (m.Msg != WM_NCPAINT && m.Msg != WM_PRINT) return;
             if (m.Msg == WM_PRINT && (m.LParam.ToInt64() & 2) == 0) return;
-            BorderStyle border = _control switch
-            {
-                TextBoxBase text => text.BorderStyle,
-                ListBox list => list.BorderStyle,
-                ListView view => view.BorderStyle,
-                TreeView tree => tree.BorderStyle,
-                Panel panel => panel.BorderStyle,
-                FastColoredTextBox editor => editor.BorderStyle,
-                UserControl user => user.BorderStyle,
-                _ => BorderStyle.None
-            };
+            BorderStyle border = GetBorderStyle();
             if (border == BorderStyle.None) return;
             IntPtr dc = m.Msg == WM_PRINT ? m.WParam : GetWindowDC(Handle);
             if (dc == IntPtr.Zero) return;
@@ -94,6 +99,36 @@ namespace UserControls
                 }
             }
             finally { if (m.Msg == WM_NCPAINT) ReleaseDC(Handle, dc); }
+        }
+        private BorderStyle GetBorderStyle()
+        {
+            return _control switch
+            {
+                TextBoxBase text => text.BorderStyle,
+                ListBox list => list.BorderStyle,
+                ListView view => view.BorderStyle,
+                TreeView tree => tree.BorderStyle,
+                Panel panel => panel.BorderStyle,
+                FastColoredTextBox editor => editor.BorderStyle,
+                UserControl user => user.BorderStyle,
+                _ => BorderStyle.None
+            };
+        }
+        // The native frame is light and is painted again at each step of the hover animation, which flashes white. Only the
+        // scroll bars are left to the native painting.
+        private void PaintInsideFrame(ref Message m)
+        {
+            int width = GetBorderStyle() == BorderStyle.Fixed3D ? 2 : 1;
+            GetWindowRect(Handle, out NativeRectangle window);
+            IntPtr region = CreateRectRgn(window.Left + width, window.Top + width, window.Right - width, window.Bottom - width);
+            IntPtr updateRegion = m.WParam;
+            m.WParam = region;
+            try { base.WndProc(ref m); }
+            finally
+            {
+                m.WParam = updateRegion;
+                DeleteObject(region);
+            }
         }
         private void PaintInputFrame(Graphics graphics)
         {
