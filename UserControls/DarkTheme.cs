@@ -37,6 +37,8 @@ namespace UserControls
             new ConditionalWeakTable<TabPage, object>();
         private static readonly ConditionalWeakTable<ToolTip, StrongBox<(IntPtr Handle, bool Dark)>> _toolTipThemes =
             new ConditionalWeakTable<ToolTip, StrongBox<(IntPtr Handle, bool Dark)>>();
+        private const int TVM_GETTOOLTIPS = 0x1119;
+        private const int LVM_GETTOOLTIPS = 0x104E;
         private static bool _switching;
         private static bool _wasDark;
         public static readonly Color ErrorBackground = Color.FromArgb(99, 46, 52);
@@ -159,6 +161,12 @@ namespace UserControls
                 }
             }
             if (control is ContainerControl) ApplyToolTips(control);
+            if (control is TreeView || control is ListView)
+            {
+                control.HandleCreated -= SetNativeToolTipTheme;
+                control.HandleCreated += SetNativeToolTipTheme;
+                if (control.IsHandleCreated) SetNativeToolTipTheme(control, EventArgs.Empty);
+            }
             if (control is GroupBox group)
             {
                 group.Paint -= PaintGroup;
@@ -191,6 +199,9 @@ namespace UserControls
             if (control is DataGridView grid)
             {
                 if (_switching) RefreshScrollBars(grid);
+                grid.HandleCreated -= ApplyCellToolTip;
+                grid.HandleCreated += ApplyCellToolTip;
+                if (grid.IsHandleCreated) ApplyCellToolTip(grid, EventArgs.Empty);
                 grid.Paint -= PaintGridBorder;
                 if (Enabled) grid.Paint += PaintGridBorder;
                 grid.EnableHeadersVisualStyles = !Enabled;
@@ -339,6 +350,30 @@ namespace UserControls
             toolTip.Popup -= SetToolTipTheme;
             toolTip.Popup += SetToolTipTheme;
         }
+        // A grid makes the tooltip of its cells when it is first needed and only with a handle, so it is made here
+        private static void ApplyCellToolTip(object sender, EventArgs e)
+        {
+            object cellToolTip = typeof(DataGridView).GetField("_toolTipControl", BindingFlags.Instance | BindingFlags.NonPublic)
+                                                     ?.GetValue(sender);
+            if (cellToolTip == null) return;
+            //
+            PropertyInfo toolTipProperty = cellToolTip.GetType().GetProperty("ToolTip");
+            if (toolTipProperty?.GetValue(cellToolTip) == null)
+            {
+                MethodInfo activate = cellToolTip.GetType().GetMethod("Activate");
+                activate?.Invoke(cellToolTip, new object[] { true });
+                activate?.Invoke(cellToolTip, new object[] { false });
+            }
+            if (toolTipProperty?.GetValue(cellToolTip) is ToolTip toolTip) ApplyToolTip(toolTip);
+        }
+        // The native tooltip of a tree or a list shows the names that are cut off. It is made with the handle of its control.
+        private static void SetNativeToolTipTheme(object sender, EventArgs e)
+        {
+            Control control = (Control)sender;
+            IntPtr toolTip = SendMessage(control.Handle, control is TreeView ? TVM_GETTOOLTIPS : LVM_GETTOOLTIPS,
+                                         IntPtr.Zero, IntPtr.Zero);
+            if (toolTip != IntPtr.Zero) SetWindowTheme(toolTip, Enabled ? "DarkMode_Explorer" : null, null);
+        }
         private static void SetToolTipTheme(object sender, PopupEventArgs e)
         {
             ToolTip toolTip = (ToolTip)sender;
@@ -424,6 +459,8 @@ namespace UserControls
         }
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr handle, string theme, string classes);
         // The text box of the selected row takes the colors of the grid only when a row is selected. The previous colors

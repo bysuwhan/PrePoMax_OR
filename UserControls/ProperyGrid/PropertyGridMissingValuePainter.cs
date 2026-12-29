@@ -20,9 +20,10 @@ namespace UserControls
 {
     // The property grid cannot color the text of a single row. The grid view is painted into a bitmap, the text of the
     // missing values is recolored there and the bitmap is then copied to the screen, so the uncolored text is never
-    // shown. The grid also grays the selected row out when it loses the focus, so the row is marked as focused while
-    // it is painted and keeps its highlight. The grid view, its row geometry and the focus of a row are internal and
-    // are reached by reflection
+    // shown. The dark category icons are drawn over the icons of the grid in the same bitmap for the same reason. The
+    // grid also grays the selected row out when it loses the focus, so the row is marked as focused while it is painted
+    // and keeps its highlight. The grid view, its row geometry and the focus of a row are internal and are reached by
+    // reflection
     public class PropertyGridMissingValuePainter : NativeWindow
     {
         // Variables
@@ -114,12 +115,16 @@ namespace UserControls
             bool painted = false;
             try
             {
-                if (m.WParam == IntPtr.Zero && GetMissingValueRectangles(missingPropertyValues).Count > 0)
-                    painted = PaintWithMissingValues(ref m, missingPropertyValues);
+                if (m.WParam == IntPtr.Zero &&
+                    (DarkTheme.Enabled || GetMissingValueRectangles(missingPropertyValues).Count > 0))
+                    painted = PaintThroughBitmap(ref m, missingPropertyValues);
             }
             catch { }
-            if (!painted) PaintWithHighlightedRow(ref m);
-            PaintCategoryIcons(m.WParam);
+            if (!painted)
+            {
+                PaintWithHighlightedRow(ref m);
+                PaintCategoryIcons(m.WParam);
+            }
             //
             try { SetEditBoxColor(missingPropertyValues); }
             catch { }
@@ -167,7 +172,7 @@ namespace UserControls
                 if (highlight) _hasFocus.SetValue(gridItem, false);
             }
         }
-        private bool PaintWithMissingValues(ref Message m, IMissingPropertyValues missingPropertyValues)
+        private bool PaintThroughBitmap(ref Message m, IMissingPropertyValues missingPropertyValues)
         {
             Rectangle clientRectangle = _gridView.ClientRectangle;
             if (clientRectangle.Width <= 0 || clientRectangle.Height <= 0) return false;
@@ -186,6 +191,7 @@ namespace UserControls
                         {
                             m.WParam = bitmapHdc;
                             PaintWithHighlightedRow(ref m);
+                            PaintCategoryIcons(bitmapHdc);
                         }
                         finally
                         {

@@ -3380,6 +3380,18 @@ namespace UserControls
             //
             return partNames.ToArray();
         }
+        // Returns nothing when anything else is selected too, as the context menu then does not offer the meshing
+        public string[] GetSelectedPartNamesToMesh()
+        {
+            if (GetActiveTree() != cltvGeometry) return new string[0];
+            //
+            foreach (TreeNode node in GetSelectedNodesIncludingGroupItems(cltvGeometry))
+            {
+                if (!(node.Tag is GeometryPart && !IsCompoundGeometrySubPartNode(node)) && !(node.Tag is MeshSetupItem))
+                    return new string[0];
+            }
+            return GetPartNamesToMesh();
+        }
         // Returns the names of the selected mesh setup items, but only when every selected item is one
         public string[] GetSelectedMeshSetupItemNames()
         {
@@ -3646,6 +3658,14 @@ namespace UserControls
         // Activate/Deactivate
         private void ActivateDeactivate_Click(object sender, EventArgs e)
         {
+            ActivateDeactivateSelection(sender == tsmiActivate);
+        }
+        public void InvertActivationOfSelection()
+        {
+            ActivateDeactivateSelection(null);
+        }
+        private void ActivateDeactivateSelection(bool? activate)
+        {
             try
             {
                 List<NamedClass> items = new List<NamedClass>();
@@ -3665,9 +3685,11 @@ namespace UserControls
                     }
                 }
                 //
+                if (items.Count == 0) return;
+                //
+                if (activate == null) activate = !items.Any(item => item.Active);
                 RenderingOff?.Invoke();
-                bool activate = (sender == tsmiActivate);
-                ActivateDeactivateEvent?.Invoke(items.ToArray(), activate, stepNames.ToArray());
+                ActivateDeactivateEvent?.Invoke(items.ToArray(), activate.Value, stepNames.ToArray());
                 RenderingOn?.Invoke();
             }
             catch (Exception ex)

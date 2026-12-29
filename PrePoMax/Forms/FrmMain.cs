@@ -406,8 +406,65 @@ namespace PrePoMax
                 tsmiFind_Click(this, EventArgs.Empty);
                 return true;
             }
+            if (IsShortcutOfUnavailableMenu(keyData)) return true;
+            if (!IsBusyForUserInput() && ProcessShortcutOfTreeSelection(keyData)) return true;
+            if (keyData == (Keys.Control | Keys.D) && CanInvertActivationOfTreeSelection())
+            {
+                _modelTree.InvertActivationOfSelection();
+                return true;
+            }
 
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+        // A menu is not available in every view, and an open dialog leaves only the view and the file to the shortcuts
+        private bool IsShortcutOfUnavailableMenu(Keys keyData)
+        {
+            foreach (ToolStripItem item in menuStripMain.Items)
+            {
+                if (item is ToolStripMenuItem menu && IsMenuShortcut(menu.DropDownItems, keyData))
+                    return !menu.Enabled ||
+                           (menuStripMain.DisableMouseButtons && (menu == tsmiMesh || menu == tsmiAnalysis));
+            }
+            return false;
+        }
+        // Mesh and analysis shortcuts work on the selected items without the selection form
+        private bool ProcessShortcutOfTreeSelection(Keys keyData)
+        {
+            try
+            {
+                if (keyData == tsmiCreateMesh.ShortcutKeys)
+                {
+                    string[] partNames = _modelTree.GetSelectedPartNamesToMesh();
+                    if (partNames.Length == 0) return false;
+                    //
+                    EnsureDialogsCreated();
+                    CreatePartMeshes(partNames);
+                    return true;
+                }
+                //
+                Action<string> operateOnJob = null;
+                if (keyData == tsmiRunAnalysis.ShortcutKeys) operateOnJob = RunAnalysis;
+                else if (keyData == tsmiMonitorAnalysis.ShortcutKeys) operateOnJob = MonitorAnalysis;
+                else if (keyData == tsmiResultsAnalysis.ShortcutKeys) operateOnJob = ResultsAnalysis;
+                if (operateOnJob == null) return false;
+                //
+                string[] jobNames = _modelTree.IntersectSelectionWithList(_controller.GetAllJobs());
+                if (jobNames.Length != 1) return false;
+                //
+                EnsureDialogsCreated();
+                operateOnJob(jobNames[0]);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+            }
+            return true;
+        }
+        private bool CanInvertActivationOfTreeSelection()
+        {
+            return !IsBusyForUserInput() && !IsMenuActive() && !menuStripMain.DisableMouseButtons &&
+                   !_modelTree.EditModeActive && !viewportTextEditor.Visible && !tbOutput.Focused &&
+                   !(_visibleSidePanel != null && _visibleSidePanel.ContainsFocus);
         }
         // The busy state disables the mouse on the menus, but Alt and the arrows still open one. Its dialogs would then be
         // shown on a view that takes no pick until the operation ends, so the menus stay closed as they do for the mouse
