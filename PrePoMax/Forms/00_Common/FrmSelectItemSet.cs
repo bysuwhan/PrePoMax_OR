@@ -33,6 +33,19 @@ namespace PrePoMax
         }
 
 
+        [DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hWnd, int attribute, ref int value, int size);
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out int value, int size);
+        private const uint RDW_INVALIDATE = 0x0001;
+        private const uint RDW_ALLCHILDREN = 0x0080;
+        private const uint RDW_UPDATENOW = 0x0100;
+        private const int DWMWA_CLOAK = 13;
+        private const int DWMWA_CLOAKED = 14;
+
+
         // Variables                                                                                                                
         private bool _checkBoxEventRunning;
         private ItemSetData _itemSetData;
@@ -364,6 +377,33 @@ namespace PrePoMax
         }
 
         // Methods                                                                                                                
+        // Shown by itself the form appeared before its controls were painted, as a white rectangle in the dark mode.
+        // Cloaked by the desktop composition it still paints and appears at once when painted. A form that is cloaked
+        // already is uncloaked by the code that cloaked it
+        protected override void SetVisibleCore(bool value)
+        {
+            bool cloaked = value && !Visible && CloakWindow();
+            try
+            {
+                base.SetVisibleCore(value);
+                if (cloaked && Visible)
+                    RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+            }
+            finally
+            {
+                if (cloaked && !IsDisposed && IsHandleCreated)
+                {
+                    int cloak = 0;
+                    DwmSetWindowAttribute(Handle, DWMWA_CLOAK, ref cloak, sizeof(int));
+                }
+            }
+        }
+        private bool CloakWindow()
+        {
+            int cloak = 1;
+            if (DwmGetWindowAttribute(Handle, DWMWA_CLOAKED, out int cloakedBy, sizeof(int)) != 0 || cloakedBy != 0) return false;
+            return DwmSetWindowAttribute(Handle, DWMWA_CLOAK, ref cloak, sizeof(int)) == 0;
+        }
         public void ShowIfHidden(IWin32Window owner)
         {
             if (!this.Visible)
