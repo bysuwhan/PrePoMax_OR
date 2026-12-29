@@ -14558,9 +14558,7 @@ namespace PrePoMax
                 if (e.Clicks == 2 && !_modelTree.DisableMouse) _modelTree.EditSelectedPart();
                 else
                 {
-                    int count = 0;
                     NamedClass[] parts;
-                    int numOfSelectedTreeNodes = 0;
                     //
                     if (GetCurrentView() == ViewGeometryModelResults.Geometry)
                     {
@@ -14620,14 +14618,7 @@ namespace PrePoMax
                         }
                     }
                     //
-                    foreach (var part in parts)
-                    {
-                        numOfSelectedTreeNodes = _modelTree.SelectBasePart(e, modifierKeys, part, false);
-                        count++;
-                        //
-                        if (count == 1 && modifierKeys == Keys.None) modifierKeys |= Keys.Shift;
-                    }
-                    _modelTree.UpdateHighlight();
+                    int numOfSelectedTreeNodes = _modelTree.SelectBaseParts(e, modifierKeys, parts);
                     //
                     if (numOfSelectedTreeNodes > 0 && e.Button == MouseButtons.Right)
                     {

@@ -4003,8 +4003,46 @@ namespace UserControls
         {
             cltv_SelectionsChanged(null, null);
         }
+        // A box selection picks its parts again at every move of the mouse, so the tree scrolls once for all of them, and
+        // only when none of them is in view; scrolling to every part on the way moves the scroll bar up and down
+        public int SelectBaseParts(MouseEventArgs e, Keys modifierKeys, NamedClass[] parts)
+        {
+            int numOfSelectedTreeNodes = 0;
+            List<TreeNode> partNodes = new List<TreeNode>();
+            CodersLabTreeView tree = GetActiveTree();
+            bool selectingNodeRange = tree.SelectingNodeRange;
+            tree.SelectingNodeRange = true;
+            try
+            {
+                foreach (NamedClass part in parts)
+                {
+                    numOfSelectedTreeNodes = SelectBasePart(e, modifierKeys, part, false, out TreeNode partNode);
+                    if (partNode != null) partNodes.Add(partNode);
+                    // The first part starts a new selection and the others are added to it
+                    if (modifierKeys == Keys.None) modifierKeys = Keys.Shift;
+                }
+                UpdateHighlight();
+            }
+            finally
+            {
+                tree.SelectingNodeRange = selectingNodeRange;
+            }
+            //
+            HashSet<TreeNode> selectedNodes = new HashSet<TreeNode>(tree.SelectedNodes.Cast<TreeNode>());
+            partNodes.RemoveAll(node => node.TreeView != tree || !selectedNodes.Contains(node));
+            if (partNodes.Count == 1 || (partNodes.Count > 1 && !partNodes.Any(node => node.IsVisible)))
+                partNodes[partNodes.Count - 1].EnsureVisible();
+            //
+            return numOfSelectedTreeNodes;
+        }
         public int SelectBasePart(MouseEventArgs e, Keys modifierKeys, NamedClass part, bool highlight)
         {
+            return SelectBasePart(e, modifierKeys, part, highlight, out _);
+        }
+        private int SelectBasePart(MouseEventArgs e, Keys modifierKeys, NamedClass part, bool highlight,
+                                   out TreeNode partNode)
+        {
+            partNode = null;
             if (part == null) return -1;
             //
             try
@@ -4040,6 +4078,7 @@ namespace UserControls
                 if (baseNode.Parent != null) baseNode.Parent.Expand();   // expand if called as function
                 //
                 SelectTreeNodeByMouse(tree, baseNode, e, modifierKeys);
+                partNode = baseNode;
                 //
                 _disableSelectionsChanged = false;
                 if (highlight) UpdateHighlight();

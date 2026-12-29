@@ -551,7 +551,9 @@ namespace UserControls
 		}
         // A range selected by a click or a key ends at the node the user went to, which is the only node the tree
         // scrolls to; scrolling to every node of the range on the way moves the scroll bar up and down
-        public bool SelectingNodeRange { get { return _selectingNodeRange; } }
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool SelectingNodeRange { get { return _selectingNodeRange; } set { _selectingNodeRange = value; } }
 		public bool ChangeHighlightOnFocusLost
 		{
 			get { return _changeHighlightOnFocusLost; }
