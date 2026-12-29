@@ -154,6 +154,10 @@ namespace CaeJob
         // Methods                                                                                                                  
         public void Submit()
         {
+            Submit(CancellationToken.None);
+        }
+        public void Submit(CancellationToken cancellationToken)
+        {
             if (_myLock == null) _myLock = new object();
             lock (_myLock)
             {
@@ -171,11 +175,11 @@ namespace CaeJob
             _watch.Start();
             _updateWatch.Start();
             //
-            Run();
+            Run(cancellationToken);
             //
             RunCompleted();
         }
-        private void Run()
+        private void Run(CancellationToken cancellationToken)
         {
             if (!File.Exists(_executable)) throw new Exception("The file '" + _executable + "' does not exist.");
             if (!_allowConcurrentRuns && !Tools.WaitForFileToUnlock(_executable, 5000))
@@ -217,19 +221,23 @@ namespace CaeJob
                 //
                 int ms = (int)Math.Min(int.MaxValue, _timeLimit.TotalMilliseconds);
                 //
-                if (_exe.WaitForExit(ms) && _outputWaitHandle.WaitOne(ms) && _errorWaitHandle.WaitOne(ms))
+                // Register after starting the process so a cancellation during startup also stops it.
+                using (cancellationToken.Register(() => Kill("Mesh generation canceled.")))
                 {
-                    // Process completed. Check process. ExitCode here. After Kill() _jobStatus is Killed
-                    if (_jobStatus == JobStatus.Running)
+                    if (_exe.WaitForExit(ms) && _outputWaitHandle.WaitOne(ms) && _errorWaitHandle.WaitOne(ms))
                     {
-                        _jobStatus = JobStatus.OK;
-                        if (_exe.ExitCode != 0) _jobStatus = JobStatus.Failed;
+                        // Process completed. Check process. ExitCode here. After Kill() _jobStatus is Killed
+                        if (_jobStatus == JobStatus.Running)
+                        {
+                            _jobStatus = JobStatus.OK;
+                            if (_exe.ExitCode != 0) _jobStatus = JobStatus.Failed;
+                        }
                     }
-                }
-                else
-                {
-                    Kill("The run was stopped after the time limit of " + _timeLimit.TotalMinutes + " min.");
-                    _jobStatus = JobStatus.TimedOut;
+                    else
+                    {
+                        Kill("The run was stopped after the time limit of " + _timeLimit.TotalMinutes + " min.");
+                        _jobStatus = JobStatus.TimedOut;
+                    }
                 }
                 _exe.Close();
             }

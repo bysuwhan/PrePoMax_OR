@@ -14908,6 +14908,10 @@ namespace PrePoMax
             try
             {
                 string[] uniquePartNames = partNames.Where(name => name != null).Distinct().ToArray();
+                Exception[] jobErrors = new Exception[uniquePartNames.Length];
+                Stopwatch generationWatch = Stopwatch.StartNew();
+                ExecutableJob[] jobs = TryRunGmshBatch(uniquePartNames, batchDirectory, jobErrors);
+                performance.Generation += generationWatch.Elapsed.TotalSeconds;
                 for (int i = 0; i < uniquePartNames.Length; i++)
                 {
                     string partName = uniquePartNames[i];
@@ -14917,19 +14921,31 @@ namespace PrePoMax
                         if (!_model.Geometry.Parts.TryGetValue(partName, out BasePart basePart) ||
                             !(basePart is GeometryPart part))
                             throw new CaeException("The geometry part does not exist.");
-                        ShellQuadWild shellQuadWild = GetActiveValidMesherSetupItems(part.Name)
-                                                       .OfType<ShellQuadWild>().FirstOrDefault();
+                        ShellQuadWild shellQuadWild = jobs == null ?
+                            GetActiveValidMesherSetupItems(part.Name).OfType<ShellQuadWild>().FirstOrDefault() : null;
                         keepQuadWildFilesOnFailure = shellQuadWild != null && shellQuadWild.KeepFilesOnFailure;
                         //
                         string partDirectory = Path.Combine(batchDirectory, i.ToString("D4"));
-                        Directory.CreateDirectory(partDirectory);
+                        if (jobs == null) Directory.CreateDirectory(partDirectory);
                         //
                         _jobRunner.ClearLastJob();
                         Stopwatch phaseWatch = Stopwatch.StartNew();
                         GeneratedMeshData generatedMesh;
                         try
                         {
-                            generatedMesh = GenerateMesh(part, partDirectory);
+                            if (jobs == null) generatedMesh = GenerateMesh(part, partDirectory);
+                            else
+                            {
+                                if (jobErrors[i] != null) ExceptionDispatchInfo.Capture(jobErrors[i]).Throw();
+                                ExecutableJob job = jobs[i];
+                                if (job == null || job.JobStatus == JobStatus.Killed || job.JobStatus == JobStatus.None)
+                                {
+                                    errors.Add("Mesh generation canceled.");
+                                    break;
+                                }
+                                if (job.JobStatus == JobStatus.TimedOut) throw new CaeException(GetMesherTimeLimitError());
+                                generatedMesh = _gmshRunner.GetBrepResult(part, job);
+                            }
                         }
                         finally
                         {
@@ -15021,6 +15037,40 @@ namespace PrePoMax
             }
             //
             return generatedMeshes.Count > 0;
+        }
+        /// <summary>
+        /// Only independent CAD parts meshed by GmshCaller can run side by side. Keep mixed batches,
+        /// compounds and in-process debugging on the normal single-part path.
+        /// </summary>
+        private ExecutableJob[] TryRunGmshBatch(string[] names, string batchDirectory, Exception[] errors)
+        {
+            if (names.Length < 2 || Environment.ProcessorCount < 2 || Debugger.IsAttached) return null;
+            GeometryPart[] parts = new GeometryPart[names.Length];
+            MeshSetupItem[][] items = new MeshSetupItem[names.Length][];
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (!_model.Geometry.Parts.TryGetValue(names[i], out BasePart basePart) ||
+                    !(basePart is GeometryPart part) || !part.IsCADPart || part is CompoundGeometryPart) return null;
+                parts[i] = part;
+                try { items[i] = GetActiveValidMesherSetupItems(names[i]); }
+                catch (Exception ex) when (!(ex is OutOfMemoryException)) { return null; }
+                if (_mesherRegistry.GetMesherType(items[i]) != MesherTypeEnum.Gmsh) return null;
+            }
+            // The part defaults and exploded view need an idle runner. Finish all model access first.
+            ExecutableJob[] jobs = new ExecutableJob[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                try
+                {
+                    string directory = Path.Combine(batchDirectory, i.ToString("D4"));
+                    Directory.CreateDirectory(directory);
+                    CheckLocalMeshSizes(names[i], _model.Geometry.MeshSetupItems);
+                    jobs[i] = _gmshRunner.PrepareBrepJob(parts[i], items[i], directory, out _);
+                }
+                catch (Exception ex) { errors[i] = ex; }
+            }
+            _jobRunner.RunMeshBatch(jobs, errors, _form.WriteDataToOutput);
+            return jobs;
         }
         private string GetMesherTimeLimitError()
         {

@@ -545,7 +545,19 @@ namespace PrePoMax
                                                          string workDirectory)
         {
             _controller.Form.WriteDataToOutput("");
-            //
+            ExecutableJob job = PrepareBrepJob(part, meshSetupItems, workDirectory, out GmshData gmshData);
+            if (Debugger.IsAttached)
+            {
+                GmshAPI gmsh = new GmshAPI(gmshData, _controller.Form.WriteDataToOutput);
+                string error = gmsh.CreateMesh();
+                return GetBrepResult(part, workDirectory, error == null, error);
+            }
+            _controller.JobRunner.Run(job, _controller.Form.WriteDataToOutput);
+            return GetBrepResult(part, job);
+        }
+        public ExecutableJob PrepareBrepJob(GeometryPart part, MeshSetupItem[] meshSetupItems, string workDirectory,
+                                            out GmshData gmshData)
+        {
             string executable = Tools.GetStartupPath() + Globals.GmshCaller;
             string brepFileName = Path.Combine(workDirectory, Globals.BrepFileName);
             string inpFileName = Path.Combine(workDirectory, Globals.InpMeshFileName);
@@ -556,7 +568,7 @@ namespace PrePoMax
             if (File.Exists(gmshDataFileName)) File.Delete(gmshDataFileName);
             //
             _controller.SuppressExplodedView(new string[] { part.Name });
-            GmshData gmshData = new GmshData();
+            gmshData = new GmshData();
             try
             {
                 File.WriteAllText(brepFileName, part.CADFileData);
@@ -589,45 +601,28 @@ namespace PrePoMax
             //
             string argument = Globals.GmshDataFileName + " " + CaeMesh.GmshCommandEnum.Mesh;
             //
-            string error = null;
-            bool jobCompleted;
-            if (Debugger.IsAttached)
-            {
-                GmshAPI gmsh = new GmshAPI(gmshData, _controller.Form.WriteDataToOutput);
-                error = gmsh.CreateMesh();
-                jobCompleted = (error == null);
-            }
-            else
-            {
-                JobStatus jobStatus = _controller.JobRunner.Run(part.Name, executable, argument, workDirectory,
-                                                     _controller.Form.WriteDataToOutput);
-                // Job completed
-                jobCompleted = jobStatus == JobStatus.OK;
-                // The mesher writes why it failed to its standard error, and the reason is kept with the part
-                // it failed on, so that the geometry the reason names can be found and shown
-                if (!jobCompleted && jobStatus != JobStatus.Killed)
-                {
-                    error = _controller.JobRunner.ErrorData;
-                    if (error != null) error = error.Trim();
-                    if (error == "") error = null;
-                }
-            }
-            //
-            if (jobCompleted)
-            {
-                return new GeneratedMeshData()
-                {
-                    GeometryPart = part,
-                    MeshFileName = inpFileName,
-                    SmoothShaded = true
-                };
-            }
-            else
+            return new ExecutableJob(part.Name, executable, argument, workDirectory);
+        }
+        public GeneratedMeshData GetBrepResult(GeometryPart part, ExecutableJob job)
+        {
+            // Keep the reason the mesher reported with the part it belongs to.
+            string error = job.JobStatus == JobStatus.Failed ? job.ErrorData : null;
+            return GetBrepResult(part, job.WorkDirectory, job.JobStatus == JobStatus.OK, error);
+        }
+        private static GeneratedMeshData GetBrepResult(GeometryPart part, string workDirectory, bool completed, string error)
+        {
+            if (!completed)
             {
                 string message = "Mesh generation failed.";
-                if (error != null) message += Environment.NewLine + error;
+                if (!string.IsNullOrWhiteSpace(error)) message += Environment.NewLine + error.Trim();
                 throw new CaeException(message);
             }
+            return new GeneratedMeshData()
+            {
+                GeometryPart = part,
+                MeshFileName = Path.Combine(workDirectory, Globals.InpMeshFileName),
+                SmoothShaded = true
+            };
         }
         public Dictionary<int, List<Vec3D>> GeNormalsFromGeometryAtMeshNodes(GeometryPart part, FeMesh mesh)
         {
