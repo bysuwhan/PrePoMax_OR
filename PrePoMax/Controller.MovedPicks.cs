@@ -10,6 +10,7 @@
 using CaeGlobals;
 using CaeMesh;
 using CaeModel;
+using PrePoMax.Commands;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -121,7 +122,8 @@ namespace PrePoMax
             //
             try
             {
-                GetMovedPicks(out _placesBeforeRegeneration);
+                // A pick that is just as far off its region after the regeneration did not move
+                _reportedMovedPicks.UnionWith(GetMovedPicks(out _placesBeforeRegeneration).Keys);
                 _numberedPointsBeforeRegeneration = GetNumberedPoints();
                 _shapesBeforeRegeneration = GetPartShapes();
             }
@@ -136,8 +138,15 @@ namespace PrePoMax
         {
             if (_numberedPointsBeforeRegeneration != null || _model == null || _model.Mesh == null) return;
             //
-            _numberedPointsBeforeRegeneration = GetNumberedPoints();
-            _checkMovedPicks = true;
+            try
+            {
+                _numberedPointsBeforeRegeneration = GetNumberedPoints();
+                _checkMovedPicks = true;
+            }
+            catch (Exception ex)
+            {
+                _form.WriteDataToOutput("Warning: The numbered regions could not be compared: " + ex.Message);
+            }
         }
         private Dictionary<string, string> GetMovedPicks(out Dictionary<string, PickedPlace> places)
         {
@@ -176,7 +185,8 @@ namespace PrePoMax
                     if (place != null) places.Add(key, place);
                     //
                     string reason = null;
-                    if (distance == double.MaxValue) reason = "is on no active part";
+                    if (locator.IsOnInactivePart(pick, distance)) reason = "is on an inactive part";
+                    else if (distance == double.MaxValue) reason = "is on no active part";
                     else if (distance > 0)
                     {
                         reason = "is " + FormatPickValue(distance) + " " + _model.UnitSystem.LengthUnitAbbreviation +
@@ -198,11 +208,11 @@ namespace PrePoMax
             return description;
         }
         // The geometry a command works on is there only until the command changes it
-        internal void CheckPicksOfCommand(string commandName, Selection[] selections)
+        internal void CheckPicksOfCommand(string commandName, ICommandWithSelections command)
         {
             try
             {
-                string description = GetMovedPicksOfItem("Command " + commandName, selections.Where(x => x != null),
+                string description = GetMovedPicksOfItem("Command " + commandName, command.GetSelections().Where(x => x != null),
                                                          new Dictionary<ViewGeometryModelResults, PickedPointLocator>(),
                                                          new Dictionary<string, PickedPlace>());
                 if (description == null) return;
@@ -260,6 +270,11 @@ namespace PrePoMax
             if (place.KindName != placeBefore.KindName)
                 return "was on " + GetWithArticle(placeBefore.KindName) + " and is now on " + GetWithArticle(place.KindName);
             if (place.FacesAnotherWay(placeBefore)) return "is now on a surface that faces another way";
+            if (place.EdgeDistance > placeBefore.EdgeDistance + Math.Max(place.EdgeTolerance, placeBefore.EdgeTolerance))
+            {
+                return "is now " + FormatPickValue(place.EdgeDistance) + " " + _model.UnitSystem.LengthUnitAbbreviation +
+                       " from the closest edge";
+            }
             double nodeShift = place.GetNodeShift(placeBefore);
             if (nodeShift > tolerance)
             {

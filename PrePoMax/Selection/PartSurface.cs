@@ -131,7 +131,9 @@ namespace PrePoMax
                 if (GetLowerBound(point, triangle) > distance + tolerance) continue;
                 if (GetTriangleDistance(point, triangle) > distance + tolerance) continue;
                 //
+                // The chord height is at most this part of the side, so a point far off needs no radius
                 double side = GetLongestSide(triangle);
+                if (distance > tolerance + 2 * Math.Sqrt(maxChordHeightFactor) * side) continue;
                 double radius = GetRadius(i, faceIds, 3 * side);
                 chordHeight = Math.Max(chordHeight, Math.Min(4 * side * side / radius, maxChordHeightFactor * radius));
             }

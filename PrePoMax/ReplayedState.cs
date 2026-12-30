@@ -23,6 +23,7 @@ namespace PrePoMax
         public FeModel Model { get; set; }
         public ResultsCollection AllResults { get; set; }
         public CaeGlobals.OrderedDictionary<string, AnalysisJob> Jobs { get; set; }
+        public AnnotationContainer Annotations { get; set; }
         public ViewGeometryModelResults View { get; set; }
         public string OpenedFileName { get; set; }
         public bool ModelChanged { get; set; }

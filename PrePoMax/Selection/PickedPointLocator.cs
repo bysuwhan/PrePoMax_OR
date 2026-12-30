@@ -31,6 +31,7 @@ namespace PrePoMax
         private readonly FeMesh _mesh;
         private readonly double _size;
         private readonly Dictionary<int, PartSurface> _partSurfaces;
+        private readonly List<PartSurface> _inactiveSurfaces;
 
 
         // Properties                                                                                                               
@@ -42,15 +43,21 @@ namespace PrePoMax
         {
             _mesh = mesh;
             _partSurfaces = new Dictionary<int, PartSurface>();
+            _inactiveSurfaces = new List<PartSurface>();
             //
             BoundingBox box = new BoundingBox();
             foreach (var entry in mesh.Parts)
             {
-                if (!entry.Value.Active || entry.Value is CompoundGeometryPart) continue;
+                if (entry.Value is CompoundGeometryPart) continue;
                 if (entry.Value.Visualization == null || entry.Value.Visualization.Cells == null) continue;
                 //
                 PartSurface surface = new PartSurface(mesh, entry.Value);
                 if (surface.IsEmpty) continue;
+                if (!entry.Value.Active)
+                {
+                    _inactiveSurfaces.Add(surface);
+                    continue;
+                }
                 //
                 _partSurfaces.Add(entry.Value.PartId, surface);
                 box.IncludeBox(surface.Box);
@@ -60,14 +67,26 @@ namespace PrePoMax
 
 
         // Methods                                                                                                                  
+        public bool IsOnInactivePart(SelectionNodeMouse pick, double distance)
+        {
+            if (distance == 0 || _inactiveSurfaces.Count == 0) return false;
+            //
+            double[] point = GetUnexplodedPoint(pick);
+            double tolerance = GetTolerance(pick);
+            return _inactiveSurfaces.Any(surface => surface.GetBoxDistance(point) <= tolerance &&
+                                                    surface.GetDistance(point, tolerance, out _) <= tolerance);
+        }
+        private double GetTolerance(SelectionNodeMouse pick)
+        {
+            return _relativeTolerance * _size + Math.Min(Math.Max(pick.Precision, 0), _maxPrecisionFactor * _size);
+        }
         // The distance to the item the pick asks for, or zero when the point still lies on it, and what it lies on
         public double GetDistance(SelectionNodeMouse pick, vtkSelectItem selectItem, out string itemName,
                                   out PickedPlace place)
         {
             place = null;
             double[] point = GetUnexplodedPoint(pick);
-            double tolerance = _relativeTolerance * _size +
-                               Math.Min(Math.Max(pick.Precision, 0), _maxPrecisionFactor * _size);
+            double tolerance = GetTolerance(pick);
             itemName = "surface";
             //
             double distance = double.MaxValue;
@@ -126,8 +145,11 @@ namespace PrePoMax
             {
                 itemName = "edge";
                 itemDistance = closestSurface.GetEdgeDistance(point);
+                double side = PartSurface.GetLongestSide(closestTriangle);
+                place.EdgeDistance = itemDistance;
+                place.EdgeTolerance = tolerance + _maxChordHeightFactor * side;
                 // An edge is picked by a click near it, which can be anywhere on the element beside the edge
-                return itemDistance > tolerance + PartSurface.GetLongestSide(closestTriangle) ? itemDistance : 0;
+                return itemDistance > tolerance + side ? itemDistance : 0;
             }
             return 0;
         }

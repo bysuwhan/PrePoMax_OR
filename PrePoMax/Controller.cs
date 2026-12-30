@@ -953,6 +953,7 @@ namespace PrePoMax
         }
         public void ClearModel()
         {
+            RemoveExplodedViewOfHeldModel();
             // Section view
             _sectionViews.ClearModelSectionViews();
             // Exploded view
@@ -983,6 +984,7 @@ namespace PrePoMax
         {
             // A failed file read leaves the results collection null; the model is recreated the same way
             if (_allResults == null) _allResults = new ResultsCollection();
+            RemoveExplodedViewOfHeldResults();
             // Section view
             _sectionViews.ClearResultsSectionViews();
             // Exploded view
@@ -5196,8 +5198,15 @@ namespace PrePoMax
         {
             _commands.Redo();
         }
+        // Before anything is closed or cleared for the regeneration
+        public void CheckFilesOfRegeneration(bool showFileDialog, RegenerateTypeEnum regenerateType)
+        {
+            if (!showFileDialog) RefuseReplayWithoutFiles(regenerateType, false, _regenerationRefusal);
+        }
         public void RegenerateHistoryCommands(bool showFileDialog, bool showMeshDialog, RegenerateTypeEnum regenerateType)
         {
+            if (!_batchRegenerationMode) CheckFilesOfRegeneration(showFileDialog, regenerateType);
+            //
             ViewGeometryModelResults prevView = _currentView;
             // The replay empties the trees and opens every node it adds, so what the user opened and closed
             // is taken before it and put back after it
@@ -5209,21 +5218,15 @@ namespace PrePoMax
             if (_batchRegenerationMode) _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
             else
             {
-                const string refusal = "The history was not regenerated.";
                 HoldStateBeforeReplay();
                 try
                 {
-                    if (!showFileDialog && _commands.GetUnreadableInputFiles(regenerateType, false).Length > 0)
-                    {
-                        PutBackStateBeforeReplay();
-                        RefuseReplayWithoutFiles(regenerateType, false, refusal);
-                    }
                     _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
                     string[] unreadableFiles;
                     if (PutBackStateOfFailedReplay(out unreadableFiles))
                     {
                         _form.SetStableTreeExpandCollapseState(treeState);
-                        throw new CaeException(GetReplayRefusal(refusal, unreadableFiles));
+                        throw new CaeException(GetReplayRefusal(_regenerationRefusal, unreadableFiles));
                     }
                 }
                 finally
@@ -23990,10 +23993,9 @@ namespace PrePoMax
         {
             _model.Parameters.AddOverriddenParametersFromString(parametersString, _model.GetPropertyParameters());
         }
-        // An overridden parameter the regenerated model does not have changed nothing
         public string[] GetUnusedOverriddenParameterNames()
         {
-            return _model.Parameters.OverriddenParameters.Keys.Where(name => !_model.Parameters.TryGetValue(name, out _)).ToArray();
+            return _model.Parameters.GetUnusedOverriddenParameterNames();
         }
         public void ReplaceParameter(string oldParameterName, EquationParameter parameter)
         {

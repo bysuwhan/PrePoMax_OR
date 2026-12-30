@@ -78,7 +78,7 @@ def pick(target, point, select_by):
     return pmx.create.selection_by_pick("femodel", target, point, select_by)
 
 
-def build():
+def build(with_job=False):
     """The model on the bracket: regions on the end of the arm, on the hole and on the face at x = 100."""
     model, create = pmx.model, pmx.create
     model.properties.model_space = "ThreeD"
@@ -100,6 +100,8 @@ def build():
     step = model.steps.add_static("Step-1")
     step.bcs.add_fixed("Fix", pick("nodes", [100.0, 10.0, 5.0], "Geometry"))
     step.loads.add_pressure("Press", pick("surfaces", [10.0, 100.0, 5.0], "Geometry"), 1.0)
+    if with_job:
+        pmx.jobs.add("Job", work_directory=pmx.work_directory, number_of_cpus=1)
 
 
 def state():
@@ -113,7 +115,7 @@ def state():
         points = [data.coordinates[at[int(i)]] for i in pmx.model.node_sets[name].get_node_ids() if int(i) in at]
         sets[name] = [len(points)] + [round(float(f(p[k] for p in points)), 3) for k in range(3) for f in (min, max)
                                       if points]
-    return {"parts": [[part.name, part.node_count] for part in pmx.model.parts], "sets": sets}
+    return {"jobs": list(pmx.jobs.get_names()), "parts": [[part.name, part.node_count] for part in pmx.model.parts], "sets": sets}
 
 
 class Session(object):
@@ -177,7 +179,7 @@ def change_in_session(shape):
 def lose_in_session(what, action):
     """The part is taken away or damaged before an undo or a regeneration, and put back after it."""
     session = Session()
-    build()
+    build(True)
     before, position = state(), session.position()
     file_name = os.path.join(pmx.work_directory, PART)
     os.remove(file_name)

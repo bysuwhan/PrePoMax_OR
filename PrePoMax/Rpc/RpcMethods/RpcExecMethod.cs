@@ -51,9 +51,19 @@ namespace PrePoMax.Rpc
                 result = new PythonEngineResult();
                 result.Error = CancelledBeforeStartError;
             }
-            else if (recordMode == "script") result = controller.RunPythonScriptCommand(source);
-            else result = controller.ExecutePythonWithKeywordStateReport(() => PythonEngineManager.ExecuteScript(source));
-            controller.WarnAboutMovedPicks();
+            else
+            {
+                try
+                {
+                    if (recordMode == "script") result = controller.RunPythonScriptCommand(source);
+                    else result = controller.ExecutePythonWithKeywordStateReport(() => PythonEngineManager.ExecuteScript(source));
+                }
+                finally
+                {
+                    // Here a warning is one of the messages of the call, later it would be a box nobody closes
+                    controller.WarnAboutMovedPicks();
+                }
+            }
             double elapsed = (DateTime.Now - started).TotalSeconds;
             List<Command> recorded = GetRecordedCommands(controller, sequenceNumberBefore);
             bool historyReplaced = IsHistoryReplaced(historyGenerationBefore);

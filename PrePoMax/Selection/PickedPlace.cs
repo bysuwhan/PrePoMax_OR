@@ -23,6 +23,9 @@ namespace PrePoMax
         public double[] Point { get; private set; }
         public string KindName { get; private set; }
         public double[] Normal { get; private set; }
+        // The distance of a click beside an edge, and what another mesh of the same edge can change it by
+        public double EdgeDistance { get; set; }
+        public double EdgeTolerance { get; set; }
         public double[] NodePoint { get; set; }
 
 

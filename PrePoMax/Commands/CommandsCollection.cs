@@ -427,7 +427,7 @@ namespace PrePoMax.Commands
                 unitSystemInForce = _controller.PutModelUnitSystemInForce();
             else if (command is PostprocessCommand) unitSystemInForce = _controller.PutCurrentResultUnitSystemInForce();
             if ((IsReplayingHistory || IsCommandRecordingSuppressed) && command is ICommandWithSelections commandWithSelections)
-                _controller.CheckPicksOfCommand(command.Name, commandWithSelections.GetSelections());
+                _controller.CheckPicksOfCommand(command.Name, commandWithSelections);
             // A script changes the model only by the commands it executes, which are changes of their own
             bool modelChange = !(command is CRunPythonScript);
             if (modelChange) _controller.BeginModelChange();
@@ -702,12 +702,15 @@ namespace PrePoMax.Commands
                         {
                             _errors.Add(command.Name + ": " + ex.Message);
                             string inputFileName = GetInputFileName(command);
-                            if (inputFileName != null)
+                            if (inputFileName != null && (command is COpenFile || command is CImportFile ||
+                                                          GetErrorOfReading(inputFileName) != null))
                                 _unreadInputFiles.Add(Tools.GetGlobalPath(inputFileName) + ": " + ex.Message);
                         }
                     }
                     // Check model changed
                     CheckModelChanged(command);
+                    // The state before the replay is put back, so the commands left, which may run a job, are of no use
+                    if (_controller.IsStateHeldForReplay && _unreadInputFiles.Count > 0) break;
                 }
                 else break;
             }
@@ -777,6 +780,9 @@ namespace PrePoMax.Commands
         {
             if (!IsReplayingHistory || command.OnlyMaterials) return false;
             if (command.AddsParts) return true;
+            // A material or parameter file adds no parts, nor does an import of a script have to
+            string extension = Path.GetExtension(command.FileName).ToLower();
+            if (extension == ".inp" || extension == ".pmp" || !_commands.Contains(command)) return false;
             return _controller.HadPartsBeforeReplay && _commands.Count(x => x is CImportFile || x is COpenFile) == 1;
         }
         // The files a replay up to the current position reads and cannot open
@@ -790,6 +796,7 @@ namespace PrePoMax.Commands
             }
             //
             List<string> unreadableFiles = new List<string>();
+            // A file an earlier command writes is there once the replay needs it
             HashSet<string> checkedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = firstCommandIndex; i <= Math.Min(_currPositionIndex, _commands.Count - 1); i++)
             {
@@ -799,21 +806,30 @@ namespace PrePoMax.Commands
                     (regenerateType == RegenerateTypeEnum.PostProcess && !(command is PostprocessCommand)) ||
                     command.IsRecordedAsFailed) continue;
                 //
-                string fileName = GetInputFileName(command);
-                if (string.IsNullOrEmpty(fileName)) continue;
-                fileName = Tools.GetGlobalPath(fileName);
-                if (!checkedFileNames.Add(fileName)) continue;
+                if (command is IExportFileCommand exportCommand && !string.IsNullOrEmpty(exportCommand.FileName))
+                    checkedFileNames.Add(Tools.GetGlobalPath(exportCommand.FileName));
+                // The other commands with a file can be replayed without it
+                if (!(command is COpenFile || command is IImportFileCommand)) continue;
                 //
-                try
-                {
-                    using (File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { }
-                }
-                catch (Exception ex)
-                {
-                    unreadableFiles.Add(fileName + ": " + ex.Message);
-                }
+                string fileName = GetInputFileName(command);
+                if (string.IsNullOrEmpty(fileName) || !checkedFileNames.Add(Tools.GetGlobalPath(fileName))) continue;
+                //
+                string error = GetErrorOfReading(fileName);
+                if (error != null) unreadableFiles.Add(Tools.GetGlobalPath(fileName) + ": " + error);
             }
             return unreadableFiles.ToArray();
+        }
+        private static string GetErrorOfReading(string fileName)
+        {
+            try
+            {
+                using (File.Open(Tools.GetGlobalPath(fileName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { }
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
         }
         private void SetInputFileName(Command command, string fileName)
         {

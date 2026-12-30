@@ -3696,6 +3696,7 @@ namespace PrePoMax
                 _controller.RedoHistory();
                 //
                 SetMenuAndToolStripVisibility();
+                WarnAboutMovedPicksWhenReady();
             }
             catch (Exception ex)
             {
@@ -3760,6 +3761,16 @@ namespace PrePoMax
         //
         public async void RegenerateHistory(bool showFileDialog, bool showMeshDialog, RegenerateTypeEnum regenerateType)
         {
+            try
+            {
+                _controller.CheckFilesOfRegeneration(showFileDialog, regenerateType);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+                return;
+            }
+            //
             try
             {
                 CloseAllForms();
@@ -13255,6 +13266,15 @@ namespace PrePoMax
                 SetMenuAndToolStripVisibilityBySetState(menusActive, IsStateOfUserInterfaceThreadOnly(text));
             });
         }
+        private void WarnAboutMovedPicksWhenReady()
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            BeginInvoke((Action)(() =>
+            {
+                // Another operation that has started meanwhile warns at its end
+                if (tsslState.Text == Globals.ReadyText) _controller.WarnAboutMovedPicks();
+            }));
+        }
         public void SetStateReady(string currentText)
         {
             if (tsslState.Text == currentText) // check that the same command is being canceled
@@ -13262,7 +13282,7 @@ namespace PrePoMax
                 SetState(Globals.ReadyText, false);
                 tsslCancel.Visible = false;
                 // After the operation that ends here has drawn its result
-                if (IsHandleCreated) BeginInvoke((Action)_controller.WarnAboutMovedPicks);
+                WarnAboutMovedPicksWhenReady();
             }
         }
         public bool SetStateWorking(string text, bool showCancelButton = false)

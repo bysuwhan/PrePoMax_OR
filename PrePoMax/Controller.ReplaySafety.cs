@@ -21,6 +21,7 @@ namespace PrePoMax
     public partial class Controller
     {
         // Variables                                                                                                                
+        private const string _regenerationRefusal = "The history was not regenerated.";
         private ReplayedState _stateBeforeReplay;
 
 
@@ -36,6 +37,7 @@ namespace PrePoMax
                        _shapesBeforeRegeneration[ViewGeometryModelResults.Geometry].Count > 0;
             }
         }
+        internal bool IsStateHeldForReplay { get { return _stateBeforeReplay != null; } }
         internal int NumOfParts
         {
             get
@@ -62,10 +64,31 @@ namespace PrePoMax
             _stateBeforeReplay.Model = _model;
             _stateBeforeReplay.AllResults = _allResults;
             _stateBeforeReplay.Jobs = _jobs;
+            _stateBeforeReplay.Annotations = _annotations;
+            _annotations = new AnnotationContainer(_annotations.DeepClone(), this);
             _stateBeforeReplay.View = _currentView;
             _stateBeforeReplay.OpenedFileName = OpenedFileName;
             _stateBeforeReplay.ModelChanged = _modelChanged;
             _stateBeforeReplay.DefaultMeshTypesDisabled = _defaultMeshTypesDisabled;
+        }
+        // The exploded view moves the nodes, and what it moved them by is cleared with the model
+        private void RemoveExplodedViewOfHeldModel()
+        {
+            if (_stateBeforeReplay == null || !ReferenceEquals(_model, _stateBeforeReplay.Model)) return;
+            //
+            if (_model.Geometry != null && _explodedViews.IsGeometryExplodedViewActive()) _model.Geometry.RemoveExplodedView();
+            if (_model.Mesh != null && _explodedViews.IsModelExplodedViewActive()) _model.Mesh.RemoveExplodedView();
+        }
+        private void RemoveExplodedViewOfHeldResults()
+        {
+            if (_stateBeforeReplay == null || !ReferenceEquals(_allResults, _stateBeforeReplay.AllResults)) return;
+            //
+            foreach (var resultName in _allResults.GetResultNames())
+            {
+                if (!_explodedViews.IsResultExplodedViewActive(resultName)) continue;
+                FeResults result = _allResults.GetResult(resultName);
+                if (result != null && result.Mesh != null) result.Mesh.RemoveExplodedView();
+            }
         }
         // The held collections stay as they are, and the replay fills new ones
         private void ClearJobs()
@@ -83,13 +106,15 @@ namespace PrePoMax
         private void PutBackStateBeforeReplay()
         {
             ReplayedState state = _stateBeforeReplay;
-            _stateBeforeReplay = null;
             //
             _form.Open("", (fileName, parameters) =>
             {
+                // Held until here, so the clearing leaves the held jobs and results as they are
                 Clear();
+                _stateBeforeReplay = null;
                 //
                 _model = state.Model;
+                _annotations = state.Annotations;
                 _allResults = state.AllResults;
                 _jobs = state.Jobs;
                 OpenedFileName = state.OpenedFileName;

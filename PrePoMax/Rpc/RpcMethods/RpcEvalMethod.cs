@@ -44,7 +44,17 @@ namespace PrePoMax.Rpc
                 result = new PythonEvalResult();
                 result.Error = RpcExecMethod.CancelledBeforeStartError;
             }
-            else result = PythonEngineManager.Evaluate(expression);
+            else
+            {
+                try
+                {
+                    result = PythonEngineManager.Evaluate(expression);
+                }
+                finally
+                {
+                    controller.WarnAboutMovedPicks();
+                }
+            }
             double elapsed = (DateTime.Now - started).TotalSeconds;
             List<Command> recorded = RpcExecMethod.GetRecordedCommands(controller, sequenceNumberBefore);
             bool historyReplaced = RpcExecMethod.IsHistoryReplaced(historyGenerationBefore);
