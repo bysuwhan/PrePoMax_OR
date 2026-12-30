@@ -350,7 +350,7 @@ namespace APIs.Python
                                              fieldData.Component + ".");
             bool[] computed;
             double[] displacement = GetDisplacement(point, result, stepId, incrementId, displacementFieldName,
-                                                    out computed);
+                                                    out computed, out double all);
             for (int i = 0; i < 3; i++)
             {
                 if ((i == direction || direction < 0) && !computed[i])
@@ -358,9 +358,7 @@ namespace APIs.Python
                                                  (direction < 0 ? " The magnitude ALL is therefore not computed either."
                                                                 : ""));
             }
-            if (direction >= 0) return (float)displacement[direction];
-            return (float)Math.Sqrt(displacement[0] * displacement[0] + displacement[1] * displacement[1] +
-                                    displacement[2] * displacement[2]);
+            return direction >= 0 ? (float)displacement[direction] : (float)all;
         }
         private string GetNotComputedReason(FeReferencePoint point, string componentName)
         {
@@ -377,22 +375,22 @@ namespace APIs.Python
         {
             FeResults result = ResolveResult();
             FeReferencePoint point = ResolveReferencePoint(name);
-            new ResultDataService(_resultResolver).ValidateComponent(_resultName, result, stepId, incrementId,
-                                                                     FOFieldNames.Disp, FOComponentNames.U1);
+            new ResultDataService(_resultResolver).ValidateField(_resultName, result, stepId, incrementId, FOFieldNames.Disp);
             using (result.UnitSystem.PutInForce())
             {
                 double[] coordinates = point.Coor();
-                double[] displacement = GetDisplacement(point, result, stepId, incrementId, FOFieldNames.Disp, out _);
+                string fieldName = result.GetDisplayedDisplacementFieldName(stepId, incrementId);
+                double[] displacement = GetDisplacement(point, result, stepId, incrementId, fieldName, out _, out _);
                 for (int i = 0; i < 3; i++) coordinates[i] += displacement[i];
                 return coordinates;
             }
         }
         private double[] GetDisplacement(FeReferencePoint point, FeResults result, int stepId, int incrementId,
-                                         string fieldName, out bool[] computed)
+                                         string fieldName, out bool[] computed, out double all)
         {
             double[] displacement;
             if (!result.TryGetReferencePointDisplacement(point, fieldName, stepId, incrementId, out displacement,
-                                                         out computed))
+                                                         out computed, out all))
                 throw new PythonAPIException("The result reference point '" + point.Name + "' has no displacement. " +
                                              "A reference point moves with the nodes of the rigid body, the kinematic " +
                                              "coupling or the distributing coupling of the analysed model that uses it, " +

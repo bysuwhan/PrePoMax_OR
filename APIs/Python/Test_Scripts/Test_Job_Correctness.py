@@ -10,12 +10,14 @@
 #renaming a running analysis or replacing the model while it runs. Then it solves the cube with item names
 #too long for CalculiX, which the input file shortens, and reads their history back under the item names.
 #It solves a spinning plate with a frequency and a complex frequency step and checks that the complex modes are
-#read back as increments numbered from 1 that hold their frequencies, with and without fields before them. On the plate
+#read back as increments numbered from 1 that hold their frequencies, with and without fields before them.
+#It checks the modal assurance matrix and the directions of the complex modes against the solver. On the plate
 #and on a 2D ring it checks that the results move a reference point with the nodes it is connected to: a point a rigid
 #body or a kinematic coupling moves by the displacements CalculiX prints for it, also turned by a large angle, and in
 #the directions a kinematic coupling couples, and the point of a distributing coupling, offset and centred, by the
 #weighted mean motion and rotation of the coupled nodes, all without a node or an element of their own in the result
-#mesh. A point mass on a moved point solves a frequency step with one of its directions held, a boundary condition and
+#mesh. A forced plate checks the complex motion of an offset point against its printed displacement.
+#A point mass on a moved point solves a frequency step with one of its directions held, a boundary condition and
 #a point mass on the point of a distributing coupling do not stop the run, and the printed history of the modes of a
 #frequency step after a static step is read back one entry per mode at its frequency.
 #Last, it replaces the cube by an axisymmetric ring and checks that a point spring, a surface spring, the
@@ -471,6 +473,20 @@ def solve_complex_frequency(name, work):
     for step_id in result.steps.get_ids():
         increments = result.steps[step_id].increments
         modes[step_id] = [(increment_id, increments[increment_id].step_time) for increment_id in increments.get_ids()]
+    with open(os.path.join(work, name + ".dat")) as stream:
+        matrix, turning = stream.read().split("Modal Assurance Criterium")[1].split("E I G E N M O D E")
+    values = [float(value) for value in matrix.split()]
+    entries = result.get_history_output_entries("STEP_3", "FACTOR", "MODAL_ASSURANCE_CRITERIUM")
+    width = len(modes[3])
+    check(len(entries) == width and len(values) == 4 * width, "unexpected size of the modal assurance matrix")
+    for i in range(width):
+        column = entries["MODE_" + str(i + 1)].get_data()
+        check(list(column.time) == [1, 2, 3, 4] and list(column.values) == values[i::width],
+              "wrong base mode or coefficient for complex mode " + str(i + 1))
+    directions = [line.split()[-1] for line in turning.splitlines() if line.split() and line.split()[-1] in ("F", "B")]
+    entries = result.get_history_output_entries("STEP_3", "ROTATION", "TURNING_DIRECTION")
+    check(len(directions) == width and list(entries["DIRECTION"].get_data().values) ==
+          [1 if d == "F" else -1 for d in directions], "wrong turning directions after the modal assurance matrix")
     return result, modes
 
 
@@ -665,6 +681,63 @@ def check_reference_point_mesh(result, number_of_nodes):
     check(nodes == number_of_nodes, "the result mesh has " + str(nodes) + " nodes instead of " + str(number_of_nodes))
 
 
+def check_harmonic_reference_point(work, clamp, moved):
+    # With the point off the end face and two out-of-phase forces, the nodes have different phases.
+    # The solver prints the real and imaginary translations of the reference point itself.
+    from CaeResults import ComplexResultTypeEnum as Mode
+    from System.Windows.Forms import Application
+    coordinates = [55, 13, 6]
+    pmx.model.reference_points.replace(moved, coordinates=coordinates)
+    point = pmx.create.region("ReferencePointName", moved)
+    modes = pmx.model.steps.add_frequency(PREFIX + "Modes", number_of_frequencies=12, storage=True)
+    damping = pmx.create.modal_damping("Constant", viscous_damping_ratio=0.03)
+    response = pmx.model.steps.add_steady_state_dynamics(PREFIX + "Response", harmonic=True, lower_frequency=600,
+                                                        upper_frequency=3600, number_of_data_points=5, bias=1,
+                                                        modal_damping=damping, copy_bcs_and_loads=False)
+    for step in (modes, response):
+        step.bcs.add_fixed(PREFIX + "Clamp", pmx.create.region("NodeSetName", clamp))
+    response.loads.add_concentrated_force(PREFIX + "First", point, f1=22, f2=71, f3=-90, phase_deg=15)
+    response.loads.add_concentrated_force(PREFIX + "Second", point, f1=-12, f2=200, f3=14, phase_deg=110)
+    response.history_outputs.add_nodal(PREFIX + "Tip", point, ["U"])
+    name = PREFIX + "Harmonic_Point"
+    result, step_id, _ = run_and_open(name, work)
+    with open(os.path.join(work, name + ".dat")) as dat:
+        pattern = r"displacements .* for set " + re.escape(moved.upper()) + r"_REF_\d+ and time[^\n]*\n\s*\n\s*\d+((?:\s+\S+){3})"
+        printed = [[float(v) for v in group.split()] for group in re.findall(pattern, dat.read())]
+    increments = list(result.steps[step_id].increments.get_ids())
+    check(len(printed) == 2 * len(increments) and len(increments) > 1, "missing harmonic point history")
+    reference = result.mesh.reference_points[moved]
+    # Select the complex views used by the form and read the public Python values in each one.
+    current = next(f for f in Application.OpenForms if f.GetType().Name == "FrmMain").Controller.CurrentResult
+    try:
+        for mode in (Mode.Imaginary, Mode.Magnitude, Mode.Phase, Mode.Max, Mode.Min, Mode.AngleAtMax, Mode.AngleAtMin):
+            current.SetComplexResultTypeAndAngle(mode, 0)
+            for k, inc in enumerate(increments):
+                real, imaginary = printed[2 * k:2 * k + 2]
+                limit = 1e-5 * max(math.hypot(x, y) for x, y in zip(real, imaginary))
+                position = reference.get_deformed_coordinates(step_id, inc)
+                for j, (x, y) in enumerate(zip(real, imaginary)):
+                    check(abs(position[j] - coordinates[j] - x) < limit, "incorrect point position in " + str(mode))
+                    if mode in (Mode.Imaginary, Mode.Magnitude, Mode.Phase):
+                        value = reference.get_nodal_value(step_id, inc, "DISP", "U" + str(j + 1))
+                        if mode == Mode.Phase:
+                            error = math.hypot(x, y) * math.sin((math.radians(value) - math.atan2(y, x)) / 2) * 2
+                        else:
+                            error = value - (y if mode == Mode.Imaginary else math.hypot(x, y))
+                        check(abs(error) < limit, "incorrect point displacement in " + str(mode))
+                if mode in (Mode.Max, Mode.Min, Mode.AngleAtMax, Mode.AngleAtMin):
+                    norms = [math.sqrt(sum((x * math.cos(a) - y * math.sin(a)) ** 2 for x, y in zip(real, imaginary)))
+                             for a in map(math.radians, range(361))]
+                    expected = max(norms) if mode in (Mode.Max, Mode.AngleAtMax) else min(norms)
+                    value = reference.get_nodal_value(step_id, inc, "DISP", "ALL")
+                    if mode in (Mode.AngleAtMax, Mode.AngleAtMin):
+                        check(0 <= value < 180 and value == int(value), "incorrect first point extremum angle")
+                        value = norms[int(value)]
+                    check(abs(value - expected) < limit, "incorrect point extremum in " + str(mode))
+    finally:
+        current.SetComplexResultTypeAndAngle(Mode.Real, 0)
+
+
 def test_reference_point_results(work):
     # The results move a reference point with the nodes it is connected to, computed from their displacements: by the
     # rigid motion of a rigid body or a kinematic coupling, which is the motion CalculiX prints for the point, and by
@@ -772,6 +845,8 @@ def test_reference_point_results(work):
         result, _, _ = run_and_open(name, work)
         check_reference_point_displacements(result, moved, lever, os.path.join(work, name + ".dat"), nodes,
                                             tolerance=1e-4)
+        pmx.model.steps.remove([turn.name])
+        check_harmonic_reference_point(work, clamp, moved)
     finally:
         pmx.model.constraints.remove([name for name in pmx.model.constraints.get_names() if name.startswith(PREFIX)])
         pmx.model.reference_points.remove([moved, free])

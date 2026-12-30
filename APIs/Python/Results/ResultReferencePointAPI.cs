@@ -64,7 +64,9 @@ namespace APIs.Python
                    "connected to: the rigid motion of the region of a rigid body or of the surface of a kinematic " +
                    "coupling, and the weighted mean motion of the surface of a distributing coupling with its " +
                    "rotation times the lever arm of the point. Only the field DISP or DISPR with U1, U2, U3 or ALL " +
-                   "is computed. A direction a kinematic coupling does not couple, or that the coupled nodes do not " +
+                   "is computed, when present in the selected result view. Complex magnitude and phase use the fitted " +
+                   "real and imaginary motions of the point. Extrema of ALL use one-degree samples of that motion. " +
+                   "A direction a kinematic coupling does not couple, or that the coupled nodes do not " +
                    "determine, is refused, and a point nothing moves, or of results opened without the model, has no " +
                    "displacement and is refused.",
                    Arguments = "step_id: int, increment_id: int, field_name: str, component_name: str",
@@ -78,7 +80,8 @@ namespace APIs.Python
                                                   componentName);
         }
         [PythonAPI("Returns the true-scale deformed coordinates [x, y, z] of the result reference point using the " +
-                   "DISP field, as the results view draws the point. A direction get_nodal_value does not compute " +
+                   "DISP field, as the results view draws the point. For complex results the point moves with the real " +
+                   "displacement, evaluated at the selected angle in RealAtAngle. A direction get_nodal_value does not compute " +
                    "stays undeformed. A point that has no displacement is refused, as by get_nodal_value.",
                    Arguments = "step_id: int, increment_id: int", Returns = "list[float]")]
         public object get_deformed_coordinates(object step_id, object increment_id)

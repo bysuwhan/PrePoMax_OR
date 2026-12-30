@@ -26,11 +26,14 @@ namespace APIs.Python
             //
             return FindStoredName(result.GetAllFieldNames(), fieldName);
         }
-        public static string GetStoredComponentName(FeResults result, string storedFieldName, string componentName)
+        public static string GetStoredComponentName(FeResults result, string storedFieldName, string componentName,
+                                                    bool forHistory = false)
         {
             if (storedFieldName == null || componentName == null) return null;
             //
-            return FindStoredName(result.GetFieldComponentNames(storedFieldName), componentName);
+            string[] names = forHistory ? result.GetHistoryComponentNames(storedFieldName, ComplexResultTypeEnum.Real) :
+                                          result.GetFieldComponentNames(storedFieldName);
+            return FindStoredName(names, componentName);
         }
         private static string FindStoredName(string[] storedNames, string name)
         {

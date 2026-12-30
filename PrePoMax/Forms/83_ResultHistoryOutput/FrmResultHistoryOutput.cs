@@ -206,6 +206,12 @@ namespace PrePoMax.Forms
             {
                 HighlightHistoryOutput();
             }
+            else if (_viewResultHistoryOutput is ViewResultHistoryOutputFromField source &&
+                     (property == nameof(source.ComplexResultType) || property == nameof(source.FieldName)))
+            {
+                source.UpdateComplexComponents(_controller.CurrentResult);
+                propertyGrid.Refresh();
+            }
             else if (_viewResultHistoryOutput is ViewResultHistoryOutputFromEquation vrhofe)
             { }
             else if (_viewResultHistoryOutput is ViewResultHistoryOutputFromTable vrhoft &&
@@ -264,7 +270,12 @@ namespace PrePoMax.Forms
             // Check if the name exists
             CheckName(_resultHistoryOutputToEditName, ResultHistoryOutput.Name, _resultHistoryOutputSetNames, "history output");
             // Check that the history set can be created from the currently selected sources
-            if (ResultHistoryOutput is ResultHistoryOutputFromMergedHistories merged)
+            if (ResultHistoryOutput is ResultHistoryOutputFromField fromField)
+            {
+                string error = _controller.CurrentResult.GetComplexHistoryError(fromField);
+                if (error != null) throw new CaeException(error);
+            }
+            else if (ResultHistoryOutput is ResultHistoryOutputFromMergedHistories merged)
                 DerivedHistorySetBuilder.CreateMergedSet(_controller.CurrentResult, merged);
             else if (ResultHistoryOutput is ResultHistoryOutputFromExtractedEntry extracted)
                 DerivedHistorySetBuilder.CreateExtractedSet(_controller.CurrentResult, extracted);
@@ -346,15 +357,17 @@ namespace PrePoMax.Forms
             string[] nodeSetNames = _controller.GetResultUserNodeSetNames();
             string[] elementSetNames = _controller.GetResultUserElementSetNames();
             string[] surfaceNames = _controller.GetResultUserSurfaceNames();
-            Dictionary<string, string[]> filedNameComponentNames =
-                _controller.CurrentResult.GetAllVisibleFiledNameComponentNames();
+            FeResults results = _controller.CurrentResult;
+            Dictionary<string, string[]> filedNameComponentNames = results.GetAllVisibleFiledNameComponentNames();
+            Dictionary<string, string[]> historyComponents = results.ContainsComplexResults() ? results.GetHistoryFieldComponents() :
+                                                             filedNameComponentNames;
             Dictionary<int, int[]> stepIdStepIncrementIds = _controller.CurrentResult.GetAllExistingIncrementIds();
             //
             if (_resultHistoryOutputSetNames == null)
                 throw new CaeException("The history output names must be defined first.");
             // Populate list view
             PopulateListOfHistoryOutputs(nodeSetNames, elementSetNames, surfaceNames, filedNameComponentNames,
-                                         stepIdStepIncrementIds);
+                                         historyComponents, stepIdStepIncrementIds);
             // Create new history output
             if (_resultHistoryOutputToEditName == null)
             {
@@ -376,10 +389,10 @@ namespace PrePoMax.Forms
                 {
                     selectedId = 0;
                     // Check
-                    string[] fieldNames = filedNameComponentNames.Keys.ToArray();
+                    string[] fieldNames = historyComponents.Keys.ToArray();
                     CheckMissingValueRef(ref fieldNames, vrhoff.FieldName, s => { vrhoff.FieldName = s; });
                     //
-                    string[] componentNames = filedNameComponentNames[vrhoff.FieldName];
+                    string[] componentNames = historyComponents[vrhoff.FieldName];
                     ResultHistoryOutputFromField rhoff = (ResultHistoryOutputFromField)vrhoff.GetBase();
                     string[] selectedComponentNames = rhoff.ComponentNames;
                     string[] intersection = componentNames.Intersect(selectedComponentNames).ToArray();
@@ -392,7 +405,8 @@ namespace PrePoMax.Forms
                                                  "changed to existing ones");
                     }
                     // Populate
-                    vrhoff.PopulateDropDownLists(nodeSetNames, surfaceNames, filedNameComponentNames, stepIdStepIncrementIds);
+                    vrhoff.PopulateDropDownLists(nodeSetNames, surfaceNames, historyComponents, stepIdStepIncrementIds);
+                    vrhoff.UpdateComplexComponents(results);
                 }
                 else if (_viewResultHistoryOutput is ViewResultHistoryOutputFromEquation vrhofe)
                 {
@@ -482,6 +496,7 @@ namespace PrePoMax.Forms
         // Methods                                                                                                                  
         private void PopulateListOfHistoryOutputs(string[] nodeSetNames, string[] elementSetNames, string[] surfaceNames,
                                                   Dictionary<string, string[]> filedNameComponentNames,
+                                                  Dictionary<string, string[]> historyComponents,
                                                   Dictionary<int, int[]> stepIdStepIncrementIds)
         {
             ListViewItem item;
@@ -493,7 +508,7 @@ namespace PrePoMax.Forms
                                                  fieldData.Name, null);
             ViewResultHistoryOutputFromField vrhoff =
                 new ViewResultHistoryOutputFromField(rhoff, _controller.CurrentResult.ContainsComplexResults());
-            vrhoff.PopulateDropDownLists(nodeSetNames, surfaceNames, filedNameComponentNames, stepIdStepIncrementIds);
+            vrhoff.PopulateDropDownLists(nodeSetNames, surfaceNames, historyComponents, stepIdStepIncrementIds);
             item.Tag = vrhoff;
             lvTypes.Items.Add(item);
             // History output from equation
