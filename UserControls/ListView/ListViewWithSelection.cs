@@ -244,10 +244,9 @@ namespace UserControls
                     foreach (ListViewItem item in SelectedItems)
                     {
                         _prevSelectedItem = item;
-                        _prevSelectedItemsColors = new Color[] { item.BackColor, item.ForeColor };
+                        _prevSelectedItemsColors = GetOwnColors(item);
                         //
-                        item.BackColor = DarkTheme.Enabled ? DarkTheme.Selection : SystemColors.Highlight;
-                        item.ForeColor = DarkTheme.Enabled ? Color.White : SystemColors.HighlightText;
+                        SetSelectionColors(item);
                         //
                         item.Selected = false;  // calls itself
                     }
@@ -279,6 +278,22 @@ namespace UserControls
             }
             base.OnEnabledChanged(e);
             UpdateDisabledAppearance();
+        }
+        private static void SetSelectionColors(ListViewItem item)
+        {
+            item.BackColor = DarkTheme.Enabled ? DarkTheme.Selection : SystemColors.Highlight;
+            item.ForeColor = DarkTheme.Enabled ? Color.White : SystemColors.HighlightText;
+        }
+        // An item without its own colors gives the colors of the list. They are kept as not set, or the item would hold them
+        // after the dark mode is switched
+        private Color[] GetOwnColors(ListViewItem item)
+        {
+            return new Color[] { item.BackColor == BackColor ? Color.Empty : item.BackColor,
+                                 item.ForeColor == ForeColor ? Color.Empty : item.ForeColor };
+        }
+        internal void RefreshSelectionColors()
+        {
+            if (_prevSelectedItem != null) SetSelectionColors(_prevSelectedItem);
         }
         internal void UpdateDisabledAppearance()
         {
@@ -359,7 +374,7 @@ namespace UserControls
                 {
                     ClearMouseOverSelection();
                     //
-                    _prevMouseOverNodeColors = new Color[] { item.BackColor, item.ForeColor };
+                    _prevMouseOverNodeColors = GetOwnColors(item);
                     //
                     item.BackColor = _mouseOverColor;
                     _prevMouseOverItem = item;

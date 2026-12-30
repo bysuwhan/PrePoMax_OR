@@ -23,6 +23,7 @@ namespace UserControls
     public class FlagsEnumEditorUIEditor : UITypeEditor
     {
         private FlagsEnumEditorUI _editorUI;
+        private bool _dark;
 
 
         public override UITypeEditorEditStyle GetEditStyle(ITypeDescriptorContext context)
@@ -47,7 +48,17 @@ namespace UserControls
                 provider.GetService(typeof(IWindowsFormsEditorService)) as IWindowsFormsEditorService;
             if (editorService == null) return value;
 
-            if (_editorUI == null) _editorUI = new FlagsEnumEditorUI();
+            // The native parts of the control keep the theme they were made in
+            if (_editorUI != null && _dark != DarkTheme.Enabled)
+            {
+                _editorUI.Dispose();
+                _editorUI = null;
+            }
+            if (_editorUI == null)
+            {
+                _editorUI = new FlagsEnumEditorUI();
+                _dark = DarkTheme.Enabled;
+            }
             _editorUI.SetData(context, editorService, value);
             editorService.DropDownControl(_editorUI);
 

@@ -171,6 +171,7 @@ namespace UserControls
 		#region Fields
 
 		private ColorUIWrapper _colorUI;
+		private bool _dark;
 
 		#endregion
 
@@ -200,8 +201,17 @@ namespace UserControls
 				if (service == null)
 					return value;
 
+				// The native parts of the control keep the theme they were made in
+				if (_colorUI != null && _dark != DarkTheme.Enabled)
+				{
+					_colorUI.Control.Dispose();
+					_colorUI = null;
+				}
 				if (_colorUI == null)
+				{
 					_colorUI = new ColorUIWrapper(this);
+					_dark = DarkTheme.Enabled;
+				}
 
 				_colorUI.Start(service, value);
 				service.DropDownControl(_colorUI.Control);

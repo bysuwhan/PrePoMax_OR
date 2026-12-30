@@ -80,6 +80,7 @@ namespace UserControls
 #pragma warning disable WFO5001
             Application.SetColorMode(dark ? SystemColorMode.Dark : SystemColorMode.Classic);
 #pragma warning restore WFO5001
+            RefreshSystemCaches();
             CaeGlobals.DpiAwareMessageBox.ApplyDarkTheme = dark ? Apply : null;
             if (dark) ToolStripManager.Renderer = new DarkToolStripRenderer();
             else ToolStripManager.RenderMode = ToolStripManagerRenderMode.Professional;
@@ -100,6 +101,18 @@ namespace UserControls
                 if (!dark) foreach (Control control in GetDarkControlsOutsideForms()) Apply(control);
             }
             finally { _switching = false; }
+        }
+        // The brushes and pens of the system colors keep the color they were made with until a system event tells them of the
+        // change. In some sessions the event never comes and they keep drawing the previous mode. The renderer of the themed
+        // buttons keeps the theme data it has opened in the same way, and a change of the colors does not renew it.
+        private static void RefreshSystemCaches()
+        {
+            Type tracker = typeof(SystemBrushes).Assembly.GetType("System.Drawing.Internal.SystemColorTracker");
+            MethodInfo refresh = tracker?.GetMethod("OnUserPreferenceChanged", BindingFlags.Static | BindingFlags.NonPublic);
+            refresh?.Invoke(null, new object[] { null, new UserPreferenceChangedEventArgs(UserPreferenceCategory.Color) });
+            Type renderer = typeof(System.Windows.Forms.VisualStyles.VisualStyleRenderer);
+            refresh = renderer.GetMethod("OnUserPreferenceChanging", BindingFlags.Static | BindingFlags.NonPublic);
+            refresh?.Invoke(null, new object[] { null, new UserPreferenceChangingEventArgs(UserPreferenceCategory.VisualStyle) });
         }
         // The forms gave their kept colors back, so a control that still keeps some was not reached through a form
         private static List<Control> GetDarkControlsOutsideForms()
@@ -152,9 +165,7 @@ namespace UserControls
             if (control is Form window && window.TopLevel) ApplyTitleBar(window);
             if (_switching)
             {
-                // A button keeps the painter of the mode it was first drawn in until its style changes
-                if (control is ButtonBase painted)
-                    CachedAdapterType(painted) = painted.FlatStyle == FlatStyle.Flat ? FlatStyle.Popup : FlatStyle.Flat;
+                if (control is ButtonBase painted) ResetPainter(painted);
                 if (control.IsHandleCreated)
                 {
                     if (control is Form form && form.TopLevel)
@@ -204,7 +215,12 @@ namespace UserControls
                     Themed(properties, "SelectedItemWithFocusBackColor", properties.SelectedItemWithFocusBackColor, Selection);
                 properties.SelectedItemWithFocusForeColor =
                     Themed(properties, "SelectedItemWithFocusForeColor", properties.SelectedItemWithFocusForeColor, Color.White);
-                if (_switching) RefreshGridChildren(properties, properties, previous);
+                if (_switching)
+                {
+                    RefreshGridChildren(properties, properties, previous);
+                    DiscardGridDropDown(properties);
+                }
+                RequestDarkGridButtons(properties);
                 return;
             }
             if (control is DataGridView grid)
@@ -278,6 +294,7 @@ namespace UserControls
             {
                 list.MouseOverColor = Themed(list, "MouseOverColor", list.MouseOverColor, Hover);
                 list.UpdateDisabledAppearance();
+                if (_switching) list.RefreshSelectionColors();
             }
             if (control is CodersLabTreeView modelTree)
             {
@@ -488,8 +505,53 @@ namespace UserControls
                     if (child.ForeColor == previous[1]) child.ForeColor = properties.ViewForeColor;
                     else if (child.ForeColor == previous[2]) child.ForeColor = properties.DisabledItemForeColor;
                 }
+                else if (child is Button button)
+                {
+                    ResetPainter(button);
+                    // The brush of a system back color is kept until the color changes
+                    Color backColor = button.BackColor;
+                    button.BackColor = Color.Empty;
+                    button.BackColor = backColor;
+                    if (button.IsHandleCreated) SetWindowTheme(button.Handle, Enabled ? "DarkMode_Explorer" : null, null);
+                }
                 else RefreshGridChildren(properties, child, previous);
             }
+        }
+        // The drop down list of the grid and its window keep the brushes and the scroll bars of the mode they were first shown
+        // in. The grid makes both when it needs them, so it makes new ones after they are discarded.
+        private static void DiscardGridDropDown(PropertyGrid properties)
+        {
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            object gridView = typeof(PropertyGrid).GetField(TabEnabledPropertyGrid.GridViewFieldName, flags)?.GetValue(properties);
+            if (gridView == null) return;
+            // The closed list still says that it is visible, only its window tells if it is open
+            FieldInfo window = gridView.GetType().GetField("_dropDownHolder", flags);
+            if (window?.GetValue(gridView) is Control open && open.Visible) return;
+            //
+            foreach (string name in new string[] { "_listBox", "_dropDownHolder" })
+            {
+                FieldInfo field = gridView.GetType().GetField(name, flags);
+                if (!(field?.GetValue(gridView) is Control dropDown)) continue;
+                //
+                field.SetValue(gridView, null);
+                dropDown.Dispose();
+            }
+        }
+        // The grid asks only once, when it makes its drop down and dialog buttons, if they are drawn dark. The button itself
+        // looks at the current mode, so the request is right in the light mode too.
+        private static void RequestDarkGridButtons(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (child is Button) child.GetType().GetProperty("RequestDarkModeRendering")?.SetValue(child, true);
+                else RequestDarkGridButtons(child);
+            }
+        }
+        // A button keeps the painter of the mode it was first drawn in until its style changes. The mark is no real style,
+        // or a button that takes the marked style right after would keep the old painter.
+        private static void ResetPainter(ButtonBase button)
+        {
+            CachedAdapterType(button) = (FlatStyle)(-1);
         }
         private static void RefreshScrollBars(Control parent)
         {
