@@ -8,8 +8,9 @@
 #    each flange, 1.25 mm from the bend. The top plate is cut where the straight sides of the windows end, the flanges beside
 #    their holes, and every region is a structured grid: the irregular nodes are the four around every hole and at most one at
 #    every window.
-#  - The mesh is mirrored as the cover is, although gmsh spaces the nodes of its edges a little unevenly, and the nodes under the top plate lie straight below those on it, also beside the
-#    bends, whose walls lean.
+#  - The mesh lines of the rectangular regions between the windows and the near edge of the top plate are straight and square.
+#  - The mesh is mirrored as the cover is, although gmsh spaces the nodes of its edges a little unevenly, and the nodes under
+#    the top plate lie straight below those on it, also beside the bends, whose walls lean.
 #  - The same cover without submapping takes no cuts.
 #
 #  sweep_frame_cuts.brep is written by Models/Generators/Make_Sweep_Frame_Cuts.py.
@@ -26,6 +27,8 @@ THICKNESS = 4
 HALF_WIDTH = 100
 NUM_WINDOWS = 2
 NUM_PLATE_HOLES = 5
+WINDOW_SIDE = (26, 66)
+WINDOW_BOTTOM = 34
 
 
 def check(condition, message):
@@ -117,6 +120,10 @@ low, mean, irregular = measure("top plate", plate, xyz)
 check(irregular <= 4 * NUM_PLATE_HOLES + NUM_WINDOWS, "the top plate has too many irregular nodes")
 check(low > 0.6 and mean > 0.9, "the cuts skew the top plate")
 for side in (-1, 1):
+    low, mean, irregular = measure("below a window", [quad for quad in plate if all(
+        WINDOW_SIDE[0] - 0.01 < side * xyz[n][0] < WINDOW_SIDE[1] + 0.01 and xyz[n][1] < WINDOW_BOTTOM + 0.01
+        for n in quad)], xyz)
+    check(low > 0.9999, "the mesh lines below a window bend")
     low, mean, irregular = measure("flange", get_quads(hexahedra, xyz, 0, side * HALF_WIDTH), xyz)
     check(low > 0.3 and mean > 0.8, "the cuts skew a flange")
 points = list(xyz.values())

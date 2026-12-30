@@ -23,20 +23,24 @@ namespace CaeMesh
         private const int MaxComparedEdgeFaults = 60;
         private const double MinFreeGradeGain = 0.02;
         private const double MinGridGradeGain = 0.05;
+        private const double MaxStraightTurnDeg = 15;
 
 
         // Methods                                                                                                                  
         /// <summary>
         /// Smooths the lines of the finished mesh of the face (QuadLineSmoother) by moving its inner nodes on the surface: the
         /// nodes on the edges and the elements stay as they are, and so do the nodes of the first row of a free face along
-        /// the loops the boundary layer setting asks rows for by name. A face whose mesh is its own mirror image across the
-        /// planes, with the images of its nodes for each, keeps it so. Returns whether the nodes were moved.
+        /// the loops the boundary layer setting asks rows for by name and those of the straight regions (GetStraightNodes). A
+        /// face whose mesh is its own mirror image across the planes, with the images of its nodes for each, keeps it so.
+        /// Returns whether the nodes were moved.
         /// </summary>
         internal static bool SmoothLines(int surfaceId, bool structured, GmshBoundaryLayerEnum boundaryLayer,
-                                         List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> mirrors)
+                                         List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> mirrors,
+                                         List<HashSet<(double X, double Y, double Z)>> straightRegions = null)
         {
             if (!TryReadFace(surfaceId, GmshBoundaryLayerEnum.All, out RowFace face, out _)) return false;
             HashSet<int> heldNodes = new HashSet<int>(Enumerable.Range(0, face.NumOfFixedNodes));
+            heldNodes.UnionWith(GetStraightNodes(face, straightRegions, true));
             if (!structured && boundaryLayer != GmshBoundaryLayerEnum.Irregular &&
                 TryReadFace(surfaceId, boundaryLayer, out RowFace rowFace, out _)) heldNodes.UnionWith(GetRowNodes(rowFace));
             var held = mirrors.Select(mirror => (mirror.Plane, Images: GetNodeImages(face, mirror.NodeImage)))
@@ -59,6 +63,42 @@ namespace CaeMesh
                                                        held.Select(mirror => mirror.Plane).ToArray(), places)) return false;
             foreach (int node in nodes) Gmsh.Model.Mesh.SetNode(face.NodeTags[node], face.Xyz[node], face.Uv[node]);
             return true;
+        }
+        /// <summary>
+        /// The nodes of the regions laid with straight mesh lines, for the smoothing of the lines only of those whose lines go
+        /// on nearly straight outside them, by a mean turn of at most MaxStraightTurnDeg.
+        /// </summary>
+        private static HashSet<int> GetStraightNodes(RowFace face, List<HashSet<(double X, double Y, double Z)>> straightRegions,
+                                                     bool onlyWithSlightTurns)
+        {
+            HashSet<int> straightNodes = new HashSet<int>();
+            if (straightRegions == null) return straightNodes;
+            foreach (var region in straightRegions)
+            {
+                HashSet<int> nodes = Enumerable.Range(0, face.Xyz.Length).Where(node =>
+                    region.Contains((face.Xyz[node][0], face.Xyz[node][1], face.Xyz[node][2]))).ToHashSet();
+                double[] turns = onlyWithSlightTurns ? GetTurnsInto(face, nodes).ToArray() : new double[0];
+                if (turns.Length == 0 || turns.Average() <= MaxStraightTurnDeg) straightNodes.UnionWith(nodes);
+            }
+            return straightNodes;
+        }
+        private static IEnumerable<double> GetTurnsInto(RowFace face, HashSet<int> nodes)
+        {
+            QuadMeshLines lines = new QuadMeshLines(face.Xyz.Length, face.Elements);
+            foreach (int node in nodes.Where(node => lines.Rings[node] != null))
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    int before = lines.Rings[node][k];
+                    int after = lines.Rings[node][(k + 2) % 4];
+                    if (nodes.Contains(before) || !nodes.Contains(after)) continue;
+                    double[] into = face.Xyz[node].Zip(face.Xyz[before], (a, b) => a - b).ToArray();
+                    double[] on = face.Xyz[after].Zip(face.Xyz[node], (a, b) => a - b).ToArray();
+                    double cosine = into.Zip(on, (a, b) => a * b).Sum() /
+                                    Math.Sqrt(into.Sum(a => a * a) * on.Sum(b => b * b));
+                    yield return Math.Acos(Math.Max(-1, Math.Min(1, cosine))) * 180 / Math.PI;
+                }
+            }
         }
         /// <summary>
         /// Whether the lines and the element sizes of the finished mesh of the face are so uneven (QuadLineGrade) that another

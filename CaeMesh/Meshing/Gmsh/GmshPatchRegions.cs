@@ -24,6 +24,7 @@ namespace CaeMesh
         // Variables                                                                                                                
         private const int NumOfCurveParts = 48;
         private const double MaxPinchedRatio = 10;
+        private const double MinStraightCorner = 0.99;
         private int _parent;
         private int[] _boundary;
         private List<int> _surfaces = new List<int>();
@@ -53,6 +54,9 @@ namespace CaeMesh
         public (double[][] Uv, int[][] Elements)? Finished { get; set; }
         // Whether the regions are laid without a mesh of the face to compare them with
         public bool IsFrame { get; set; }
+        // The nodes of each region of a frame whose grid has straight lines
+        public List<HashSet<(double X, double Y, double Z)>> StraightRegions { get; } =
+            new List<HashSet<(double X, double Y, double Z)>>();
         public bool HasProjectedPads { get { return _padBores.Count > 0; } }
         public bool HasProjectedCuts { get { return _cutPoints.Count > 0; } }
         public IEnumerable<int> Surfaces { get { return _surfaces; } }
@@ -923,14 +927,14 @@ namespace CaeMesh
         // Angle smoothing can leave one edge pinched at a junction. Only move interior
         // nodes of stretched quads, checking every incident cell before accepting a move.
         // Only a node pinched onto another one may lower the worst corner, to pinchedFloor.
-        private void RelaxJunctions(double[][] uv, int[][] cells, int fixedCount, double floor, double limit,
+        private void RelaxJunctions(double[][] uv, int[][] cells, HashSet<int> held, double floor, double limit,
                                     double pinchedFloor = 1)
         {
             int[][] affected = cells.Where(cell => EdgeRatio(uv, cell) > limit).ToArray();
             var incident = new Dictionary<int, List<int[]>>();
             foreach (int[] cell in affected)
                 foreach (int n in cell)
-                    if (n >= fixedCount) incident[n] = new List<int[]>();
+                    if (!held.Contains(n)) incident[n] = new List<int[]>();
             foreach (int[] cell in cells)
                 foreach (int n in cell)
                     if (incident.TryGetValue(n, out var star)) star.Add(cell);
@@ -1005,8 +1009,10 @@ namespace CaeMesh
             List<double[]> xyz = new List<double[]>(new double[boundary.Count][]);
             List<int[]> cells = new List<int[]>();
             var mappedCells = new List<int[]>();
+            var regionCells = new List<int[][]>();
             foreach (int surface in _surfaces)
             {
+                int numOfCells = cells.Count;
                 Gmsh.Model.Mesh.GetNodes(out IntPtr[] tags, out double[] coor, 2, surface, true, false);
                 for (int k = 0; k < tags.Length; k++)
                 {
@@ -1040,6 +1046,7 @@ namespace CaeMesh
                         if (structured.Contains(surface)) mappedCells.Add(cell);
                     }
                 }
+                if (IsFrame && structured.Contains(surface)) regionCells.Add(cells.Skip(numOfCells).ToArray());
             }
             if (incidence.Values.Any(n => n != 2) || xyz.Contains(null)) return false;
             if (!GetBoundaryTransfers(boundaryElements, ids, xyz, boundary, out var transfers)) return false;
@@ -1061,12 +1068,19 @@ namespace CaeMesh
             // stations can now relax together, leaving their connectivity and the CAD boundary intact.
             // Sweep may compact node indices. Check the original children while their indices are valid.
             double mappedMinimum = QuadSmoothing.GetMinScaledJacobian(uv, mappedCells.ToArray(), 1);
+            HashSet<double[]>[] straight =
+                regionCells.Where(region => QuadSmoothing.GetMinScaledJacobian(uv, region, 1) >= MinStraightCorner)
+                           .Select(region => region.SelectMany(cell => cell).Select(node => uv[node]).ToHashSet()).ToArray();
             int[][] joined = cells.ToArray();
             if (IsPartial) JoinTriangles(ref uv, ref joined, boundary.Count);
             // The fillet sweep follows opposite edges of quads. A free child can retain triangles in
             // quad-dominant mode. Smooth the mixed mesh directly and keep the same acceptance floor.
             if (joined.All(cell => cell.Length == 4) && !Sweep(ref uv, ref joined, boundary.Count)) return false;
-            int[] free = Enumerable.Range(boundary.Count, uv.Length - boundary.Count).ToArray();
+            int[][] straightNodes = straight.Select(region => Enumerable.Range(0, uv.Length)
+                                                                        .Where(node => region.Contains(uv[node])).ToArray())
+                                            .ToArray();
+            HashSet<int> held = Enumerable.Range(0, boundary.Count).Concat(straightNodes.SelectMany(nodes => nodes)).ToHashSet();
+            int[] free = Enumerable.Range(0, uv.Length).Where(node => !held.Contains(node)).ToArray();
             double quality = QuadSmoothing.SmoothRegion(uv, joined, free, 1, 12, 0.70);
             if (!IsPartial && _cutPoints.Count > 0 && mappedCells.Count < cells.Count)
             {
@@ -1074,7 +1088,7 @@ namespace CaeMesh
                 if (joined.Any(cell => EdgeRatio(uv, cell) > limit))
                 {
                     if (joined.Any(cell => cell.Length != 4) || !(quality >= 0.30)) return false;
-                    RelaxJunctions(uv, joined, boundary.Count, Math.Min(0.60, quality), limit);
+                    RelaxJunctions(uv, joined, held, Math.Min(0.60, quality), limit);
                     quality = QuadSmoothing.GetMinScaledJacobian(uv, joined, 1);
                     if (joined.Any(cell => EdgeRatio(uv, cell) > limit)) return false;
                 }
@@ -1086,16 +1100,17 @@ namespace CaeMesh
             {
                 // The irregular nodes of regions with a lattice lie at the corners of their openings
                 bool regular = IsFrame && mappedCells.Count == cells.Count;
-                if (!regular) GmshBoundaryRows.PushIrregularNodesInward(_parent, uv, joined, boundary.Count);
-                RelaxJunctions(uv, joined, boundary.Count, Math.Min(0.60, QuadSmoothing.GetMinScaledJacobian(uv, joined, 1)),
+                if (!regular) GmshBoundaryRows.PushIrregularNodesInward(_parent, uv, joined, boundary.Count,
+                                                                        held.Where(node => node >= boundary.Count).ToHashSet());
+                RelaxJunctions(uv, joined, held, Math.Min(0.60, QuadSmoothing.GetMinScaledJacobian(uv, joined, 1)),
                                GmshBoundaryRows.MaxLayoutRatio, IsFrame ? GmshBoundaryRows.MinLayoutCorner :
                                                                           GmshBoundaryRows.GetLayoutFloor(_parent, Finished));
-                GmshBoundaryRows.RaiseInPlane(uv, joined, boundary.Count, 1);
+                GmshBoundaryRows.RaiseInPlane(uv, joined, held, 1);
                 if (Finished == null && !IsFrame && !GmshBoundaryRows.IsBetterLayout(_parent, uv, joined)) return false;
             }
             else if (!(quality >= 0.60))
             {
-                GmshBoundaryRows.RaiseInPlane(uv, joined, boundary.Count, 1);
+                GmshBoundaryRows.RaiseInPlane(uv, joined, held, 1);
                 quality = QuadSmoothing.GetMinScaledJacobian(uv, joined, 1);
                 if (_cutPoints.Count == 0 || !(quality >= 0.30) || joined.Any(cell => cell.Length != 4) ||
                     !(mappedMinimum >= 0.60) ||
@@ -1134,6 +1149,9 @@ namespace CaeMesh
             else if (windows.Count > 0) AlignmentInterfaces = windows.Select(i => Interfaces[i]).ToArray();
             foreach (var pair in projected) _projected.Add((boundary[pair.A], boundary[pair.B]));
             GmshThreeBlockMesher.ReplaceSurfaceElements(_parent, boundary.ToArray(), joined, inner, innerXyz, reverse, true);
+            StraightRegions.AddRange(straightNodes.Select(nodes =>
+                nodes.Select(node => node < boundary.Count ? xyz[node] : innerXyz[node - boundary.Count])
+                     .Select(point => (point[0], point[1], point[2])).ToHashSet()));
             return true;
         }
         private bool GetBoundaryTransfers(Dictionary<int, IntPtr[]> boundaryElements, Dictionary<IntPtr, int> ids,

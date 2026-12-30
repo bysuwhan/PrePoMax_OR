@@ -27,15 +27,17 @@ namespace CaeMesh
         /// Raises the weak elements of the finished mesh of the face (QuadCornerRaiser): the inner nodes within
         /// NumOfRaisedRings rings of elements around them are moved on the surface, each connected region of its own, and
         /// the nodes on the edges and the elements stay as they are, and so do the nodes of the first row of a free face
-        /// along the loops the boundary layer setting asks rows for by name. On a structured face only the corners are
-        /// raised. A face whose mesh is its own mirror image across the planes, with the images of its nodes for each, keeps
-        /// it so. Returns whether a node was moved.
+        /// along the loops the boundary layer setting asks rows for by name and those of the straight regions. On a structured face
+        /// only the corners are raised. A face whose mesh is its own mirror image across the planes, with the images of its
+        /// nodes for each, keeps it so. Returns whether a node was moved.
         /// </summary>
         internal static bool RaiseWeakElements(int surfaceId, bool structured, GmshBoundaryLayerEnum boundaryLayer,
-                                               List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> mirrors)
+                                               List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> mirrors,
+                                               List<HashSet<(double X, double Y, double Z)>> straightRegions = null)
         {
             if (!TryReadFace(surfaceId, GmshBoundaryLayerEnum.All, out RowFace face, out _)) return false;
             HashSet<int> heldNodes = new HashSet<int>(Enumerable.Range(0, face.NumOfFixedNodes));
+            heldNodes.UnionWith(GetStraightNodes(face, straightRegions, false));
             if (!structured && boundaryLayer != GmshBoundaryLayerEnum.Irregular &&
                 TryReadFace(surfaceId, boundaryLayer, out RowFace rowFace, out _)) heldNodes.UnionWith(GetRowNodes(rowFace));
             HashSet<int> reached = GetRaisedNodes(face.Xyz, face.Normals, face.Elements, face.Orientation, heldNodes, structured);
@@ -82,11 +84,13 @@ namespace CaeMesh
         /// </summary>
         internal static void RaiseInPlane(double[][] uv, int[][] elements, int numOfFixedNodes, double orientation)
         {
+            RaiseInPlane(uv, elements, new HashSet<int>(Enumerable.Range(0, numOfFixedNodes)), orientation);
+        }
+        internal static void RaiseInPlane(double[][] uv, int[][] elements, HashSet<int> heldNodes, double orientation)
+        {
             double[][] xyz = uv.Select(point => new double[] { point[0], point[1], 0 }).ToArray();
             double[][] normals = Enumerable.Repeat(new double[] { 0, 0, 1 }, uv.Length).ToArray();
-            int[] nodes = GetRaisedNodes(xyz, normals, elements, orientation,
-                                         new HashSet<int>(Enumerable.Range(0, numOfFixedNodes)), false).OrderBy(node => node)
-                                                                                                       .ToArray();
+            int[] nodes = GetRaisedNodes(xyz, normals, elements, orientation, heldNodes, false).OrderBy(node => node).ToArray();
             if (nodes.Length == 0) return;
             QuadCornerRaiser.Raise(xyz, normals, elements, nodes, orientation, false,
                                    QuadCornerRaiser.GetLongestSide(xyz, elements), new GmshMirrorPlane[0], new int[0][]);
