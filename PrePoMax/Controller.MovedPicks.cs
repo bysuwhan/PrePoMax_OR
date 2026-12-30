@@ -47,6 +47,7 @@ namespace PrePoMax
             // Without its files the model lacks the geometry, which the regeneration reports as its error
             if (_commands.UnreadInputFiles.Length > 0)
             {
+                _commands.ForgetUnreadInputFiles();
                 ForgetRegionsBeforeRegeneration();
                 return;
             }
@@ -114,7 +115,8 @@ namespace PrePoMax
         }
         private void RememberRegionsBeforeRegeneration()
         {
-            _reportedMovedPicks.Clear();
+            // The picks of the commands are measured only while they are replayed
+            _reportedMovedPicks.RemoveWhere(description => !description.StartsWith("Command "));
             _movedPicksOfCommands.Clear();
             _checkMovedPicks = true;
             ForgetRegionsBeforeRegeneration();

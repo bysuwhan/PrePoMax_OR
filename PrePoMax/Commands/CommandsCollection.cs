@@ -702,7 +702,7 @@ namespace PrePoMax.Commands
                         {
                             _errors.Add(command.Name + ": " + ex.Message);
                             string inputFileName = GetInputFileName(command);
-                            if (inputFileName != null && (command is COpenFile || command is CImportFile ||
+                            if (inputFileName != null && (command is COpenFile || command is IImportFileCommand ||
                                                           GetErrorOfReading(inputFileName) != null))
                                 _unreadInputFiles.Add(Tools.GetGlobalPath(inputFileName) + ": " + ex.Message);
                         }
@@ -767,6 +767,10 @@ namespace PrePoMax.Commands
                 newFileName = Path.Combine(workDirectory, Path.GetFileName(exportFileCommand.FileName));
                 exportFileCommand.FileName = newFileName;
             }
+        }
+        public void ForgetUnreadInputFiles()
+        {
+            _unreadInputFiles.Clear();
         }
         private string GetInputFileName(Command command)
         {

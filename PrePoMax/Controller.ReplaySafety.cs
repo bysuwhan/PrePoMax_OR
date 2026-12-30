@@ -139,6 +139,7 @@ namespace PrePoMax
         private bool PutBackStateOfFailedReplay(out string[] unreadableFiles)
         {
             unreadableFiles = _commands.UnreadInputFiles;
+            _commands.ForgetUnreadInputFiles();
             if (_stateBeforeReplay == null || unreadableFiles.Length == 0) return false;
             //
             PutBackStateBeforeReplay();

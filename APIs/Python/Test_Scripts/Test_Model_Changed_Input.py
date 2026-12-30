@@ -27,6 +27,7 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SCRIPT = os.path.abspath(sys.argv[0])
 CHILD_TIMEOUT = 100
 SESSIONS_AT_ONCE = 4
+PARAMETERS = "parameters.pmp"
 WARNING = "may no longer use the region they were made for"
 PART = "part.brep"
 
@@ -195,6 +196,29 @@ def lose_in_session(what, action):
     return result
 
 
+def damage_parameters_in_session():
+    """The imported parameter file is damaged before an undo, and the mesh size changes after the refusal."""
+    session = Session()
+    build()
+    file_name = os.path.join(pmx.work_directory, PARAMETERS)
+    with open(file_name, "w") as writer:
+        writer.write("E;210000\n")
+    pmx.model.parameters.import_from_file(file_name)
+    before = state()
+    with open(file_name, "a") as writer:
+        writer.write("this is no parameter\n")
+    pmx.model.parameters.add("last", 1.0)
+    session.call("WarnAboutMovedPicks")
+    error = session.undo()
+    result = {"error": error, "before": before, "after": state(),
+              "kept": "last" in list(pmx.model.parameters.get_names())}
+    pmx.model.mesh.setup_items.replace_meshing_parameters("Size", max_size=14.0)
+    pmx.model.mesh.generate(pmx.model.geometry.parts.first().name)
+    session.call("WarnAboutMovedPicks")
+    session.close()
+    return result
+
+
 # The test --------------------------------------------------------------------------------------------------------
 
 def run_prepomax(folder, *options):
@@ -270,6 +294,14 @@ def test_lost_part(root, what, action):
     check(result["before"] == result["repaired"], name + ": the repaired part gives another model")
 
 
+def test_damaged_parameters(root):
+    """A refused undo keeps the model, and the next remeshing still says which items it moved."""
+    output, result = run_session(root, "parameters")
+    check(PARAMETERS in result["error"], "damaged parameters: the message does not name the file: " + result["error"])
+    check(result["before"] == result["after"] and result["kept"], "damaged parameters: the model changed")
+    check("End_Numbers" in named_items(output)[1], "damaged parameters: a refused undo silences the next warning")
+
+
 def test_saved_model(root):
     """An unattended regeneration of a saved model: the warning, the exit code and the names of the parameters."""
     folder = new_folder(root, "saved")
@@ -309,6 +341,7 @@ def main():
             lambda: test_lost_part(root, "missing", "regenerate"),
             lambda: test_lost_part(root, "damaged", "undo"),
             lambda: test_lost_part(root, "damaged", "regenerate"),
+            lambda: test_damaged_parameters(root),
             lambda: test_saved_model(root)]
         with concurrent.futures.ThreadPoolExecutor(SESSIONS_AT_ONCE) as pool:
             problems = [str(e) for e in pool.map(problem_of, tests) if e]
@@ -336,6 +369,8 @@ elif sys.argv[1] == "write":
     write_shapes(pmx.work_directory)
 elif sys.argv[1] == "build":
     build()
+elif sys.argv[1] == "parameters":
+    write_result(damage_parameters_in_session())
 elif sys.argv[1] == "change":
     write_result(change_in_session(sys.argv[2]))
 else:

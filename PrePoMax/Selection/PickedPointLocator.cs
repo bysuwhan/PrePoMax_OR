@@ -31,7 +31,8 @@ namespace PrePoMax
         private readonly FeMesh _mesh;
         private readonly double _size;
         private readonly Dictionary<int, PartSurface> _partSurfaces;
-        private readonly List<PartSurface> _inactiveSurfaces;
+        private readonly double _sizeOfAllParts;
+        private readonly Dictionary<int, PartSurface> _inactiveSurfaces;
 
 
         // Properties                                                                                                               
@@ -43,9 +44,10 @@ namespace PrePoMax
         {
             _mesh = mesh;
             _partSurfaces = new Dictionary<int, PartSurface>();
-            _inactiveSurfaces = new List<PartSurface>();
+            _inactiveSurfaces = new Dictionary<int, PartSurface>();
             //
             BoundingBox box = new BoundingBox();
+            BoundingBox boxOfAllParts = new BoundingBox();
             foreach (var entry in mesh.Parts)
             {
                 if (entry.Value is CompoundGeometryPart) continue;
@@ -53,9 +55,10 @@ namespace PrePoMax
                 //
                 PartSurface surface = new PartSurface(mesh, entry.Value);
                 if (surface.IsEmpty) continue;
+                boxOfAllParts.IncludeBox(surface.Box);
                 if (!entry.Value.Active)
                 {
-                    _inactiveSurfaces.Add(surface);
+                    _inactiveSurfaces.Add(entry.Value.PartId, surface);
                     continue;
                 }
                 //
@@ -63,22 +66,27 @@ namespace PrePoMax
                 box.IncludeBox(surface.Box);
             }
             _size = _partSurfaces.Count > 0 ? box.GetDiagonal() : 0;
+            _sizeOfAllParts = _partSurfaces.Count + _inactiveSurfaces.Count > 0 ? boxOfAllParts.GetDiagonal() : 0;
         }
 
 
         // Methods                                                                                                                  
         public bool IsOnInactivePart(SelectionNodeMouse pick, double distance)
         {
-            if (distance == 0 || _inactiveSurfaces.Count == 0) return false;
+            // Another part that touches the place says nothing about the part the point was picked on
+            PartSurface surface;
+            if (distance == 0 || pick.PartIds == null || pick.PartIds.Length != 1 ||
+                !_inactiveSurfaces.TryGetValue(pick.PartIds[0], out surface)) return false;
             //
             double[] point = GetUnexplodedPoint(pick);
-            double tolerance = GetTolerance(pick);
-            return _inactiveSurfaces.Any(surface => surface.GetBoxDistance(point) <= tolerance &&
-                                                    surface.GetDistance(point, tolerance, out _) <= tolerance);
+            double tolerance = GetTolerance(pick, _sizeOfAllParts);
+            double surfaceDistance = surface.GetDistance(point, tolerance, out _);
+            return surfaceDistance <= tolerance + surface.GetChordHeight(point, surfaceDistance, tolerance,
+                                                                         _maxChordHeightFactor);
         }
-        private double GetTolerance(SelectionNodeMouse pick)
+        private static double GetTolerance(SelectionNodeMouse pick, double size)
         {
-            return _relativeTolerance * _size + Math.Min(Math.Max(pick.Precision, 0), _maxPrecisionFactor * _size);
+            return _relativeTolerance * size + Math.Min(Math.Max(pick.Precision, 0), _maxPrecisionFactor * size);
         }
         // The distance to the item the pick asks for, or zero when the point still lies on it, and what it lies on
         public double GetDistance(SelectionNodeMouse pick, vtkSelectItem selectItem, out string itemName,
@@ -86,7 +94,7 @@ namespace PrePoMax
         {
             place = null;
             double[] point = GetUnexplodedPoint(pick);
-            double tolerance = GetTolerance(pick);
+            double tolerance = GetTolerance(pick, _size);
             itemName = "surface";
             //
             double distance = double.MaxValue;
