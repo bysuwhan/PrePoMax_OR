@@ -69,11 +69,7 @@ namespace vtkControl
             vtkMaxActorAnimationData blended = previous ?? new vtkMaxActorAnimationData();
             blended._coordinates = Blend(first._coordinates, second._coordinates, weight, blended._coordinates);
             blended._values = Blend(first._values, second._values, weight, blended._values);
-            ResultFieldExchangeData resultField = Blend(first._resultField, second._resultField, weight,
-                                                        blended._blendedResultField);
-            if (resultField != first._resultField && resultField != second._resultField)
-                blended._blendedResultField = resultField;
-            blended._resultField = resultField;
+            blended._resultField = Blend(first._resultField, second._resultField, weight, ref blended._blendedResultField);
             blended._minNode = Blend(first._minNode, second._minNode, weight);
             blended._maxNode = Blend(first._maxNode, second._maxNode, weight);
             return blended;
@@ -131,14 +127,23 @@ namespace vtkControl
             return blended;
         }
         private static ResultFieldExchangeData Blend(ResultFieldExchangeData first, ResultFieldExchangeData second,
-                                                     float weight, ResultFieldExchangeData reused)
+                                                     float weight, ref ResultFieldExchangeData reused)
         {
             if (first == null || second == null) return weight < 0.5f ? first : second;
-            if (first.Type != second.Type || first.ValueMode != second.ValueMode ||
-                first.ComponentIndex != second.ComponentIndex || first.ScaleFactor != second.ScaleFactor)
+            if (first.Type != second.Type || first.ValueMode != second.ValueMode || first.ComponentIndex != second.ComponentIndex)
                 return weight < 0.5f ? first : second;
+            // Scale animations share one set of components. Interpolate the factor without placing those
+            // read-only arrays in the reusable buffers of a later time or harmonic blend.
+            if (first.ComponentValues == second.ComponentValues && first.ImaginaryComponentValues == second.ImaginaryComponentValues)
+            {
+                ResultFieldExchangeData scaled = new ResultFieldExchangeData(first, false);
+                scaled.ScaleFactor = (1 - weight) * first.ScaleFactor + weight * second.ScaleFactor;
+                return scaled;
+            }
+            if (first.ScaleFactor != second.ScaleFactor) return weight < 0.5f ? first : second;
             //
-            ResultFieldExchangeData blended = reused ?? new ResultFieldExchangeData();
+            if (reused == null) reused = new ResultFieldExchangeData();
+            ResultFieldExchangeData blended = reused;
             blended.Type = first.Type;
             blended.ValueMode = first.ValueMode;
             blended.ComponentIndex = first.ComponentIndex;

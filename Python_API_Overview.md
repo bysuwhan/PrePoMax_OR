@@ -4436,8 +4436,8 @@ A result `ReferencePoint`:
 | `created_from` | How the point was created: `Coordinates`, `OnPoint`, `BetweenTwoPoints`, `CircleCenter`, `CenterOfGravity` or `BoundingBoxCenter`. |
 | `name_visible`, `color`, `visible` | Whether the name is drawn next to the symbol, the symbol colour as a plain list `[R, G, B, A]`, and the visibility. |
 | `get_coordinates()` | The coordinates computed on the result mesh, as `[x, y, z]`. |
-| `get_nodal_value(step_id, increment_id, field_name, component_name)` | One displacement component of the point, as `result.get_nodal_value` returns it for a node, computed from the displacements of the nodes the point is connected to, since CalculiX writes no values for a reference point: the rigid motion of the region of a rigid body or of the surface of a kinematic coupling - the motion CalculiX computes for the point - and the mean motion of the surface of a distributing coupling, weighted as CalculiX distributes the load of the point (by edge length in a 2D model), plus its least squares rotation times the lever arm of the point. A mode and a harmonic response are fitted as a small rotation, a static increment also by a rotation of any size, whichever matches the nodes better. Only `DISP` or `DISPR` with `U1`, `U2`, `U3` or `ALL` is computed; another field is refused. A direction a kinematic coupling does not couple is free and refused, and so is a direction the coupled nodes do not determine, because a rotation about the point moves them in it as its translation does. A point nothing moves is refused, and so is every point when the results were opened without the model or do not hold its nodes. |
-| `get_deformed_coordinates(step_id, increment_id)` | The true-scale deformed coordinates of the point using `DISP`, as `[x, y, z]`, computed as `get_nodal_value` computes them; a direction that is not computed stays undeformed, and a point without a displacement is refused. The results view draws the point the same way, with the deformation scale of the plot and in an animation, and a point without a displacement undeformed. |
+| `get_nodal_value(step_id, increment_id, field_name, component_name)` | One displacement component of the point, fitted from its connected nodes. A rigid body or kinematic coupling uses a rigid motion fit. A distributing coupling uses the weighted mean and least-squares rotation about the weighted centre, with the same weights that CalculiX uses to distribute the load (edge lengths in 2D). Modes and harmonic responses use small rotations. Static increments also allow finite rotations when they fit better. Only `DISP` or `DISPR` with `U1`, `U2`, `U3` or `ALL` is accepted, when present in the selected view. The fitted real and imaginary displacements determine magnitude and phase. Extrema of `ALL` and their first angles use one-degree samples. Free or indeterminate directions are refused. The point needs the model and results for its coupled nodes. |
+| `get_deformed_coordinates(step_id, increment_id)` | The true-scale deformed coordinates of the point using `DISP` as `[x, y, z]`. For complex results the point follows the real displacement, evaluated at the selected angle in `RealAtAngle`. A direction that cannot be computed stays undeformed. A point without a displacement is refused. The results view applies the deformation scale of the plot and leaves a point without a displacement undeformed. |
 | `get_equations()` | The coordinates entered as expressions, under the argument `coordinates` as a list `[x, y, z]` that goes back into `add` and `replace`; a coordinate entered as a plain number stays a number in the list. Coordinates entered as plain numbers, or computed from a selection, are left out; `get_coordinates()` returns them. |
 | `get_construction()` | How the point is built, under `created_from`, `region_type` and `region_name`. `region_type` and `region_name` are `None` unless `created_from` is `CenterOfGravity` or `BoundingBoxCenter`, the modes `add_from_region` takes. |
 
@@ -4747,6 +4747,14 @@ is added - by these calls or from a draft - is refused naming the option outside
 as the output's does, and takes `None` as the unused angle 0, so the read-back of either goes back into it. The
 draft form is kept here as well, because a
 history output draft carries a lot of state and is sometimes easier to build in steps.
+
+The displayed result type does not restrict a history. For example, while displaying phase, a script can request
+the real displacement norm. For a complex history the field must supply complex data in at least one selected
+increment. Only those increments contribute to the history. A spinning disc can have
+complex displacement and only real stress. A harmonic history of that stress is refused. A complex frequency step
+with both `DISP` and `PDISP` can use displacement magnitude and phase to supply the imaginary part when CalculiX
+omits `DISPI`. Explicit imaginary components take precedence. Imaginary, magnitude and phase histories use direct
+components such as `U1`. Extrema and their angles use invariants such as `ALL` or `MISES`.
 
 ### `HistoryOutputFilter`
 

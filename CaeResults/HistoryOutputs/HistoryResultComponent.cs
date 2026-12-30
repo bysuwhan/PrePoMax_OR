@@ -205,7 +205,8 @@ namespace CaeResults
                     List<double> time = historyResultComponent.Entries.First().Value.Time;
                     foreach (var entry in historyResultComponent.Entries)
                     {
-                        if (entry.Value.Time.Count == 0) entry.Value.Time = new List<double>(time);
+                        if (entry.Value.Time.Count == 0 && entry.Value.Values.Count == time.Count)
+                            entry.Value.Time = new List<double>(time);
                     }
                 }
                 //
@@ -222,7 +223,8 @@ namespace CaeResults
             int col;
             int row;
             int numCol = _entries.Count();
-            int numRow = _entries.First().Value.Values.Count();
+            HistoryResultEntries first = _entries.First().Value;
+            int numRow = first.Values.Count;
             //
             col = 0;
             double[][] values = new double[numRow][];
@@ -230,6 +232,8 @@ namespace CaeResults
             //
             foreach (var entry in _entries)
             {
+                if ((entry.Value.SolverSampleIds != null || first.SolverSampleIds != null) && !entry.Value.HasSameSamples(first))
+                    throw new CaeException("The selected history entries contain samples from different frequency sweeps.");
                 // Get values
                 row = 0;
                 foreach (double value in entry.Value.Values)
@@ -244,73 +248,48 @@ namespace CaeResults
         public void ApplyFilter(HistoryResultFilter filter)
         {
             int index;
-            string entryName = null;
-            double entryTime = -1;
-            double currentValue;
-            double[] time;
-            //
-            if (filter.Type == HistoryResultFilterTypeEnum.None) { }
-            else if (filter.Type == HistoryResultFilterTypeEnum.Minimum)
+            if (filter.Type == HistoryResultFilterTypeEnum.None) return;
+            if (filter.Type == HistoryResultFilterTypeEnum.Minimum || filter.Type == HistoryResultFilterTypeEnum.Maximum)
             {
-                currentValue = double.MaxValue;
+                bool minimum = filter.Type == HistoryResultFilterTypeEnum.Minimum;
+                double extreme = minimum ? double.MaxValue : -double.MaxValue;
+                string entryName = null;
+                int row = -1;
                 foreach (var entry in _entries)
                 {
-                    index = 0;
-                    time = entry.Value.Time.ToArray();  // for speedup
-                    foreach (var value in entry.Value.Values)
+                    List<double> values = entry.Value.Values;
+                    for (int i = 0; i < values.Count; i++)
                     {
-                        if (value < currentValue)
+                        if (minimum ? values[i] < extreme : values[i] > extreme)
                         {
-                            currentValue = value;
+                            extreme = values[i];
                             entryName = entry.Key;
-                            entryTime = time[index];
+                            row = i;
                         }
-                        index++;
                     }
                 }
                 //
                 if (filter.Option == HistoryResultFilter.Row)
                 {
-                    double[][] minMaxTime = new double[][] { new double[] { entryTime, entryTime } };
+                    // Several sweeps can share a frequency. Keep the actual row of the extreme on aligned grids.
+                    List<double> times = row < 0 ? null : _entries[entryName].Time;
+                    double time = row < 0 ? -1 : times[row];
+                    bool indexed = _entries.Values.Any(entry => entry.SolverSampleIds != null);
+                    // A one-row result loses the sweep number unless we retain its position in the original grid.
+                    if (!indexed && times != null && times.IndexOf(time) != times.LastIndexOf(time))
+                        indexed = _entries.Values.All(entry => entry.Time.SequenceEqual(times));
+                    int id = indexed && row >= 0 ? _entries[entryName].GetSolverSampleId(row) : 0;
                     foreach (var entry in _entries)
                     {
-                        entry.Value.KeepOnly(minMaxTime);
-                    }
-                }
-                else if (filter.Option == HistoryResultFilter.Column)
-                {
-                    foreach (var name in _entries.Keys.ToArray())
-                    {
-                        if (name != entryName) _entries.Remove(name);
-                    }
-                }
-                else throw new NotSupportedException();
-            }
-            else if (filter.Type == HistoryResultFilterTypeEnum.Maximum)
-            {
-                currentValue = -double.MaxValue;
-                foreach (var entry in _entries)
-                {
-                    index = 0;
-                    time = entry.Value.Time.ToArray();  // for speedup
-                    foreach (var value in entry.Value.Values)
-                    {
-                        if (value > currentValue)
+                        HistoryResultEntries samples = entry.Value;
+                        if (indexed) samples.KeepSolverSample(id);
+                        else if (times != null && samples.Time.SequenceEqual(times))
                         {
-                            currentValue = value;
-                            entryName = entry.Key;
-                            entryTime = time[index];
+                            samples.Time = new List<double> { time };
+                            samples.Values = new List<double> { samples.Values[row] };
+                            samples.Count = new List<int> { row < samples.Count.Count ? samples.Count[row] : 1 };
                         }
-                        index++;
-                    }
-                }
-                //
-                if (filter.Option == HistoryResultFilter.Row)
-                {
-                    double[][] minMaxTime = new double[][] { new double[] { entryTime, entryTime } };
-                    foreach (var entry in _entries)
-                    {
-                        entry.Value.KeepOnly(minMaxTime);
+                        else samples.KeepOnly(new double[][] { new double[] { time, time } });
                     }
                 }
                 else if (filter.Option == HistoryResultFilter.Column)
@@ -329,7 +308,7 @@ namespace CaeResults
                 //
                 if (filter.Option == HistoryResultFilter.Rows)
                 {
-                    List<double> timeList = _entries.First().Value.Time;
+                    HistoryResultEntries reference = _entries.First().Value;
                     sums = new double[values.Length];
                     //
                     for (int i = 0; i < values.Length; i++)
@@ -342,7 +321,8 @@ namespace CaeResults
                     HistoryResultEntries historyResultEntries =
                         new HistoryResultEntries(HistoryResultFilterTypeEnum.Sum.ToString(), false);
                     // Set time
-                    historyResultEntries.Time = timeList;
+                    historyResultEntries.Time = reference.Time;
+                    historyResultEntries.SolverSampleIds = reference.SolverSampleIds;
                     // Set values
                     for (int i = 0; i < sums.Length; i++) historyResultEntries.Values.Add(sums[i]);
                     // Set unit
@@ -365,6 +345,7 @@ namespace CaeResults
                     {
                         // Set time
                         entry.Value.Time = new List<double> { 1 };
+                        entry.Value.SolverSampleIds = null;
                         // Set values
                         entry.Value.Values = new List<double> { sums[index] };
                         // Set unit
@@ -382,7 +363,7 @@ namespace CaeResults
                 //
                 if (filter.Option == HistoryResultFilter.Rows)
                 {
-                    List<double> timeList = _entries.First().Value.Time;
+                    HistoryResultEntries reference = _entries.First().Value;
                     sums = new double[values.Length];
                     //
                     for (int i = 0; i < values.Length; i++)
@@ -395,7 +376,8 @@ namespace CaeResults
                     HistoryResultEntries historyResultEntries =
                         new HistoryResultEntries(HistoryResultFilterTypeEnum.Average.ToString(), false);
                     // Set time
-                    historyResultEntries.Time = timeList;
+                    historyResultEntries.Time = reference.Time;
+                    historyResultEntries.SolverSampleIds = reference.SolverSampleIds;
                     // Set values
                     for (int i = 0; i < sums.Length; i++) historyResultEntries.Values.Add(sums[i] / values[0].Length);
                     // Set unit
@@ -418,6 +400,7 @@ namespace CaeResults
                     {
                         // Set time
                         entry.Value.Time = new List<double> { 1 };
+                        entry.Value.SolverSampleIds = null;
                         // Set values
                         entry.Value.Values = new List<double> { sums[index] / values.Length };
                         // Set unit

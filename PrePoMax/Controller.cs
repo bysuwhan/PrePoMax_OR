@@ -31433,26 +31433,12 @@ namespace PrePoMax
             FieldData fieldData = _animationLocatorFieldData[frameNumber];
             float scale = _animationLocatorScale;
             if (_animationLocatorRatios != null) scale *= _animationLocatorRatios[frameNumber];
-            ComplexResultTypeEnum complexResultType = result.ComplexResultType;
-            float complexAngleDeg = result.ComplexAngleDeg;
-            try
-            {
-                // Harmonic animation - the frame angle replaces the displayed one and is restored
-                if (_animationLocatorAngles != null)
-                    result.SetComplexResultTypeAndAngle(ComplexResultTypeEnum.RealAtAngle,
-                                                        _animationLocatorAngles[frameNumber], fieldData);
-                //
-                double[][] coors = new double[referencePoints.Count][];
-                for (int i = 0; i < referencePoints.Count; i++)
-                    coors[i] = result.GetDeformedReferencePointCoor(referencePoints[i], scale, fieldData.StepId,
-                                                                    fieldData.StepIncrementId);
-                return coors;
-            }
-            finally
-            {
-                if (_animationLocatorAngles != null)
-                    result.SetComplexResultTypeAndAngle(complexResultType, complexAngleDeg, fieldData);
-            }
+            // Only the coupled nodes determine the motion. Leave the displayed field and angle in place.
+            double[][] coors = new double[referencePoints.Count][];
+            for (int i = 0; i < referencePoints.Count; i++)
+                coors[i] = result.GetDeformedReferencePointCoor(referencePoints[i], scale, fieldData.StepId,
+                                                                fieldData.StepIncrementId, _animationLocatorAngles?[frameNumber]);
+            return coors;
         }
         // Coordinate systems
         public void DrawAllCoordinateSystems()
@@ -38481,8 +38467,12 @@ namespace PrePoMax
         }
         public NodesExchangeData GetAnimationNodes(string actorName, int frameNumber, int[] nodeIds)
         {
+            if (nodeIds == null) return null;
+            // As for the volume grid, -1 selects the stationary plot on the displayed mesh.
+            if (frameNumber == -1 && _currentView == ViewGeometryModelResults.Results && _currentFieldData != null)
+                return _allResults.CurrentResult?.GetDisplayedNodes(nodeIds, _currentFieldData);
             // The frame coordinates and values of the given nodes only - an anchor or an interior annotation
-            if (_animationLocatorFieldData == null || nodeIds == null) return null;
+            if (_animationLocatorFieldData == null) return null;
             if (frameNumber < 0 || frameNumber >= _animationLocatorFieldData.Length) return null;
             if (_allResults.CurrentResult == null ||
                 !_allResults.CurrentResult.Mesh.Parts.TryGetValue(actorName, out BasePart part)) return null;
@@ -38500,19 +38490,8 @@ namespace PrePoMax
             // Time increment animation
             if (_animationLocatorAngles == null)
                 return result.GetDeformedNodes(part, nodeIds, fieldData, _animationLocatorScale);
-            // Harmonic animation - the frame angle replaces the displayed one and is restored
-            ComplexResultTypeEnum complexResultType = result.ComplexResultType;
-            float complexAngleDeg = result.ComplexAngleDeg;
-            try
-            {
-                result.SetComplexResultTypeAndAngle(ComplexResultTypeEnum.RealAtAngle,
-                                                    _animationLocatorAngles[frameNumber], fieldData);
-                return result.GetDeformedNodes(part, nodeIds, fieldData, _animationLocatorScale);
-            }
-            finally
-            {
-                result.SetComplexResultTypeAndAngle(complexResultType, complexAngleDeg, fieldData);
-            }
+            return result.GetHarmonicFrameNodes(part, nodeIds, fieldData, _animationLocatorScale,
+                                                 _animationLocatorAngles[frameNumber]);
         }
         private void SetAnimationLocatorData(FieldData[] frameFieldData, float scale, float[] frameRatios,
                                              float[] frameAngles)
@@ -38539,7 +38518,9 @@ namespace PrePoMax
             if (_allResults.CurrentResult == null || _allResults.CurrentResult.Mesh == null) return false;
             if (!_allResults.CurrentResult.HasFieldComponents()) _viewResultsType = ViewResultsTypeEnum.Undeformed;
             //
-            float scale = GetScale();
+            // The starting view can have zero displacement even when the cycle has a large imaginary response.
+            float maximum = CurrentResult.GetMaxHarmonicDeformation(_currentFieldData.StepId, _currentFieldData.StepIncrementId);
+            float scale = GetScale(maximum);
             // Prepare data - first prepare data, than clear the vtk data
             float delta = 360f / numFrames; // skip the final angle which is the same as the first angle
             float[] angles = new float[numFrames];

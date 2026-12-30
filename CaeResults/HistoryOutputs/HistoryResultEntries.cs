@@ -30,6 +30,10 @@ namespace CaeResults
         [PmxKey(2)] private List<int> _count;
         [PmxKey(3)] private bool _local;
         [PmxKey(4)] private string _unit;
+        // Incomplete or mixed sweeps retain solver positions. Positive IDs index the steady-state
+        // samples and negative IDs order any other increments independently.
+        [PmxKey(5)] private int[] _solverSampleIds;
+        private const int SolverSamplesTag = 0x31504D53; // SMP1
 
 
         // Properties                                                                                                               
@@ -38,6 +42,7 @@ namespace CaeResults
         public List<int> Count { get { return _count; } set { _count = value; } }
         public bool Local { get { return _local; } set { _local = value; } }
         public string Unit { get { return _unit; } set { _unit = value; } }
+        internal int[] SolverSampleIds { get { return _solverSampleIds; } set { _solverSampleIds = value; } }
 
 
         // Constructor                                                                                                              
@@ -113,6 +118,12 @@ namespace CaeResults
                 using (BinaryWriter bw = new BinaryWriter(new MemoryStream()))
                 {
                     WriteToBinaryWriter(historyResultEntries, bw);
+                    // The result stream frames each entry separately. Older readers stop after the unit.
+                    if (historyResultEntries._solverSampleIds != null)
+                    {
+                        bw.Write(SolverSamplesTag);
+                        foreach (int id in historyResultEntries._solverSampleIds) bw.Write(id);
+                    }
                     // Rewind the writer
                     bw.Flush();
                     bw.BaseStream.Position = 0;
@@ -184,6 +195,25 @@ namespace CaeResults
                 using (BinaryReader br = new BinaryReader(blocksCompressed ? Tools.Decompress(memoryStream) : memoryStream))
                 {
                     historyResultEntries = ReadFromBinaryReader(br, version);
+                    if (br.BaseStream.Length - br.BaseStream.Position >= sizeof(int) && br.ReadInt32() == SolverSamplesTag)
+                    {
+                        int count = historyResultEntries.Values.Count;
+                        if (br.BaseStream.Length - br.BaseStream.Position < (long)count * sizeof(int))
+                            throw new InvalidDataException("Incomplete history sample identifiers.");
+                        int[] ids = new int[count];
+                        int sweep = 0;
+                        int other = int.MinValue;
+                        for (int i = 0; i < count; i++)
+                        {
+                            int id = br.ReadInt32();
+                            if (id == 0 || id <= (id > 0 ? sweep : other))
+                                throw new InvalidDataException("Invalid history sample order.");
+                            if (id > 0) sweep = id;
+                            else other = id;
+                            ids[i] = id;
+                        }
+                        historyResultEntries._solverSampleIds = ids;
+                    }
                 }
                 return historyResultEntries;
             }
@@ -198,8 +228,103 @@ namespace CaeResults
             _values.Add(value);
             _count.Add(1);
         }
+        internal void EnsureAdditionalCapacity(int count)
+        {
+            _time.EnsureCapacity(_time.Count + count);
+            _values.EnsureCapacity(_values.Count + count);
+            _count.EnsureCapacity(_count.Count + count);
+        }
+        internal void AddHarmonicCycle(float[] values)
+        {
+            EnsureAdditionalCapacity(values.Length);
+            for (int angle = 0; angle < values.Length; angle++) Add(angle, values[angle]);
+        }
+        internal void RemoveLastCycle(int length)
+        {
+            _time.RemoveRange(_time.Count - length, length);
+            _values.RemoveRange(_values.Count - length, length);
+            _count.RemoveRange(_count.Count - length, length);
+        }
+        internal int GetSolverSampleId(int row)
+        {
+            return _solverSampleIds == null ? row + 1 : _solverSampleIds[row];
+        }
+        internal void KeepSolverSample(int id)
+        {
+            int row = _solverSampleIds == null ? id - 1 : Array.IndexOf(_solverSampleIds, id);
+            if (row < 0 || row >= _values.Count)
+            {
+                _time = new List<double>();
+                _values = new List<double>();
+                _count = new List<int>();
+                _solverSampleIds = Array.Empty<int>();
+                return;
+            }
+            _time = new List<double> { _time[row] };
+            _values = new List<double> { _values[row] };
+            _count = new List<int> { row < _count.Count ? _count[row] : 1 };
+            _solverSampleIds = new int[] { id };
+        }
+        // An FRD field time is stored as a float, while the DAT participation header gives a double.
+        // Compare at field precision only at corresponding positions when one series uses field times.
+        internal static bool SameSampleTime(double a, double b, bool allowFieldPrecision)
+        {
+            if (a == b) return true;
+            if (!allowFieldPrecision || a == 0 || b == 0 || !double.IsFinite(a) || !double.IsFinite(b)) return false;
+            return (float)a == b || a == (float)b;
+        }
+        internal static bool CompareSelectedSteps(int? step, int? otherStep)
+        {
+            // When the user explicitly chose two different steps, compare their curves by frequency.
+            return step > 0 && otherStep > 0 && step != otherStep;
+        }
+        internal bool HasSameSamples(HistoryResultEntries other, int? fieldStep = null, int? otherFieldStep = null)
+        {
+            if (!_time.SequenceEqual(other.Time))
+            {
+                bool allowFieldPrecision = fieldStep.HasValue != otherFieldStep.HasValue;
+                if (!allowFieldPrecision || _time.Count != other.Time.Count) return false;
+                for (int i = 0; i < _time.Count; i++)
+                {
+                    if (!SameSampleTime(_time[i], other.Time[i], allowFieldPrecision)) return false;
+                }
+            }
+            if (_solverSampleIds == other._solverSampleIds || CompareSelectedSteps(fieldStep, otherFieldStep)) return true;
+            for (int i = 0; i < _time.Count; i++)
+            {
+                if (GetSolverSampleId(i) != other.GetSolverSampleId(i)) return false;
+            }
+            return true;
+        }
+        // A frequency can occur in more than one sweep. Only align a shorter series if the surrounding
+        // samples uniquely locate it. Otherwise two different sweeps could be paired at the same frequency.
+        internal bool TryGetSampleRows(List<double> times, out int[] rows)
+        {
+            rows = null;
+            if (_time.Count == times.Count) return _time.SequenceEqual(times);
+            if (_time.Count > times.Count) return false;
+            int[] indices = new int[_time.Count];
+            int row = 0;
+            for (int i = 0; i < _time.Count; i++)
+            {
+                while (row < times.Count && !times[row].Equals(_time[i])) row++;
+                if (row == times.Count) return false;
+                indices[i] = row++;
+            }
+            // Matching from the end must give the same rows.
+            row = times.Count - 1;
+            for (int i = _time.Count - 1; i >= 0; i--)
+            {
+                while (row > indices[i] && !times[row].Equals(_time[i])) row--;
+                if (row-- != indices[i]) return false;
+            }
+            rows = indices;
+            return true;
+        }
         public void Append(HistoryResultEntries historyResultEntry)
         {
+            // Appended result files have independent solver numbering.
+            _solverSampleIds = null;
             _time.AddRange(historyResultEntry.Time);
             _values.AddRange(historyResultEntry.Values);
         }
@@ -226,6 +351,7 @@ namespace CaeResults
             double[] time = _time.ToArray();
             double[] values = _values.ToArray();
             int[] count = _count.ToArray();
+            List<int> ids = _solverSampleIds == null ? null : new List<int>();
             //
             _time.Clear();
             _values.Clear();
@@ -246,6 +372,7 @@ namespace CaeResults
                 //
                 if (add)
                 {
+                    ids?.Add(_solverSampleIds[i]);
                     _time.Add(time[i]);
                     _values.Add(values[i]);
                     //
@@ -253,6 +380,7 @@ namespace CaeResults
                     else _count.Add(count[i]);
                 }
             }
+            _solverSampleIds = ids?.ToArray();
         }
     }
 }

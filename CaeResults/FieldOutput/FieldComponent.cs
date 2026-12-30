@@ -92,12 +92,19 @@ namespace CaeResults
         {
             if (Values != null)
             {
-                Max = new IDValuePair { Id = 0, Value = Values[0] };
-                Min = new IDValuePair { Id = 0, Value = Values[0] };
+                // A material field can start with nodes outside the shell. Keep NaN only for an empty range.
+                int first = 0;
+                while (first < Values.Length && float.IsNaN(Values[first])) first++;
+                if (first == Values.Length)
+                {
+                    Max = Min = new IDValuePair { Id = 0, Value = float.NaN };
+                    return;
+                }
+                Max = Min = new IDValuePair { Id = first, Value = Values[first] };
                 //
                 // Skip blocks that cannot improve either extremum. Scan candidates in order to keep first ties.
                 int width = Vector.IsHardwareAccelerated ? Vector<float>.Count : 1;
-                for (int start = 0; start < Values.Length;)
+                for (int start = first; start < Values.Length;)
                 {
                     int count = Math.Min(width, Values.Length - start);
                     if (Vector.IsHardwareAccelerated && count == width)

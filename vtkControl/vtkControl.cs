@@ -3236,12 +3236,10 @@ namespace vtkControl
                                             ResultFieldExchangeData resultField)
         {
             vtkMaxActor actor = _actors[actorName];
-            // Transformed copies
-            foreach (var copy in actor.Copies) UpdateActorScalarField(copy.Name, values, extremeNodes, resultField);
-            // Set scalars
+            // Refresh the source before the copies read the interior values shared by this field.
             actor.SetValues(values, extremeNodes);
-            // Refresh the complete directional field and reconstruct this actor's selected component
             actor.UpdateResultFields(resultField);
+            foreach (var copy in actor.Copies) UpdateActorScalarField(copy.Name, values, extremeNodes, resultField);
         }
         private void RemoveActorScalarField(string actorName)
         {

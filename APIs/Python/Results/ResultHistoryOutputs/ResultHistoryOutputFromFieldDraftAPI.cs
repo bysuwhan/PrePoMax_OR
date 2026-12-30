@@ -31,8 +31,8 @@ namespace APIs.Python
         [PythonAPI("The selected field component names.", Returns = "StringList")]
         public StringListAPI component_names { get { return new StringListAPI(_componentNames); } }
         [PythonAPI("The complex result representation: Real, Imaginary, Magnitude, Phase, RealAtAngle, Max, " +
-                   "AngleAtMax, Min or AngleAtMin. A result without complex results takes only Real, checked " +
-                   "when the draft is added.", Returns = "str")]
+                   "AngleAtMax, Min or AngleAtMin. The selected field and increments must support the requested " +
+                   "representation, checked when the draft is added.", Returns = "str")]
         public object complex_result_type
         {
             get { return _complexResultType.ToString(); }
@@ -70,9 +70,9 @@ namespace APIs.Python
             get { return _incrementId; }
             set { _incrementId = value == null ? (int?)null : PythonValueConverter.ToInt(value, "increment_id"); }
         }
-        [PythonAPI("Whether harmonic oscillations are included. True is taken only for complex results with " +
-                   "complex_result_type Real and a single step_id and increment_id, checked when the draft is " +
-                   "added.", Returns = "bool")]
+        [PythonAPI("Whether harmonic oscillations are included. True requires complex_result_type Real and " +
+                   "a single step_id and increment_id where this field has complex data, checked when the draft " +
+                   "is added.", Returns = "bool")]
         public object harmonic
         {
             get { return _harmonic; }

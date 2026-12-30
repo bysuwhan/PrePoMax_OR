@@ -2791,6 +2791,7 @@ F 5037.1 System.Collections.Generic.List`1<System.Double> _values
 F 5037.2 System.Collections.Generic.List`1<System.Int32> _count
 F 5037.3 System.Boolean _local
 F 5037.4 System.String _unit
+F 5037.5 System.Int32[] _solverSampleIds
 T 5038 class CaeResults.HistoryResultField
 F 5038.0 #1011<System.String,#5035> _components
 T 5039 enum CaeResults.HistoryResultFilterTypeEnum

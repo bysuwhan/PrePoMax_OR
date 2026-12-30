@@ -25,6 +25,8 @@ namespace CaeGlobals
         private float[] _values;
         private float[] _valueScales;
         private double[] _origins;
+        private float[] _real;
+        private float[] _imaginary;
         private float[] _magnitudes;
         private float[] _phases;
         private byte[] _phaseIndices;
@@ -39,6 +41,12 @@ namespace CaeGlobals
         {
             get
             {
+                if (_origins != null && _magnitudes == null)
+                {
+                    long count = _real?.Length ?? 0;
+                    if (_imaginary != _real) count += _imaginary?.Length ?? 0;
+                    return (long)_origins.Length * sizeof(double) + count * sizeof(float);
+                }
                 if (_origins != null)
                     return (long)_origins.Length * (sizeof(double) + sizeof(float)) +
                            (long)_phases.Length * sizeof(float) + (_phaseIndices?.Length ?? 0);
@@ -54,6 +62,8 @@ namespace CaeGlobals
             ResultFieldProvider = null;
             _origins = null;
             _angles = null;
+            _real = null;
+            _imaginary = null;
             _magnitudes = null;
             _phases = null;
             _phaseIndices = null;
@@ -84,6 +94,19 @@ namespace CaeGlobals
             SetHarmonicBuffers(origins, amplitudes, offsets, angles, scale);
         }
         //
+        public static AnimationFrameSource CreateHarmonicFromComponents(double[] origins, float[] real, float[] imaginary,
+                                                                        float[] angles, float scale)
+        {
+            AnimationFrameSource source = new AnimationFrameSource();
+            source._origins = origins;
+            // Real modes and constrained components can leave an entire part of the phasor zero.
+            source._real = real.AsSpan().ContainsAnyExcept(0f) ? real : null;
+            if (imaginary.AsSpan().SequenceEqual(real)) source._imaginary = source._real;
+            else if (imaginary.AsSpan().ContainsAnyExcept(0f)) source._imaginary = imaginary;
+            source._angles = angles;
+            source._harmonicScale = scale;
+            return source;
+        }
         public static AnimationFrameSource CreateHarmonic(double[] origins, float[] magnitudes, float[] phases, float[] angles,
                                                            float scale)
         {
@@ -135,6 +158,27 @@ namespace CaeGlobals
         private float[] GetHarmonicCoordinates(float angle, float[] buffer)
         {
             if (buffer == null || buffer.Length != _origins.Length) buffer = new float[_origins.Length];
+            if (_magnitudes == null)
+            {
+                HarmonicProjection projection = HarmonicProjection.FromDegrees(angle);
+                int j = 0;
+                if (Vector.IsHardwareAccelerated)
+                {
+                    Vector<float> scale = new Vector<float>(_harmonicScale);
+                    for (; j <= buffer.Length - Vector<float>.Count; j += Vector<float>.Count)
+                    {
+                        Vector<float> real = _real == null ? Vector<float>.Zero : new Vector<float>(_real, j);
+                        Vector<float> imaginary = _imaginary == null ? Vector<float>.Zero : new Vector<float>(_imaginary, j);
+                        Vector<float> delta = scale * projection.Evaluate(real, imaginary);
+                        Vector.Widen(delta, out Vector<double> lo, out Vector<double> hi);
+                        lo += new Vector<double>(_origins, j);
+                        hi += new Vector<double>(_origins, j + Vector<double>.Count);
+                        Vector.Narrow(lo, hi).CopyTo(buffer, j);
+                    }
+                }
+                for (; j < buffer.Length; j++) buffer[j] = GetHarmonicCoordinate(j, angle);
+                return buffer;
+            }
             if (_phaseIndices != null)
             {
                 Span<float> cosines = stackalloc float[MaxSharedPhases];
@@ -171,6 +215,11 @@ namespace CaeGlobals
         }
         private float GetHarmonicCoordinate(int index, float angle)
         {
+            if (_magnitudes == null)
+            {
+                float projected = HarmonicProjection.FromDegrees(angle).Evaluate(_real?[index] ?? 0, _imaginary?[index] ?? 0);
+                return (float)(_origins[index] + _harmonicScale * projected);
+            }
             int phase = _phaseIndices == null ? index : _phaseIndices[index];
             float value = Tools.GetComplexRealAtAngleFromMagAndPha(_magnitudes[index], _phases[phase], angle);
             return (float)(_origins[index] + _harmonicScale * value);

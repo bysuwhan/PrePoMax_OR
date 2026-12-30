@@ -230,11 +230,23 @@ namespace PrePoMax
             //
             UpdateStepIncrements();
         }
-        private void UpdateComponents(string[] selectedComponentNames = null)
+        public void UpdateComplexComponents(FeResults results)
         {
-            string[] componentNames;
-            if (_filedNameComponentNames != null && _filedNameComponentNames.TryGetValue(FieldName, out componentNames) &&
-                componentNames.Length > 0)
+            if (!_complexVisible || FieldName == null) return;
+            if (!_filedNameComponentNames.TryGetValue(FieldName, out string[] available)) return;
+            if (ComplexResultType != ComplexResultTypeEnum.Real && ComplexResultType != ComplexResultTypeEnum.RealAtAngle)
+            {
+                string[] filtered = results.GetHistoryComponentNames(FieldName, ComplexResultType);
+                if (filtered != null && filtered.Length > 0) available = filtered;
+            }
+            string[] selected = available.Intersect(_historyOutput.ComponentNames).ToArray();
+            UpdateComponents(selected.Length > 0 ? selected : available, available);
+        }
+        private void UpdateComponents(string[] selectedComponentNames = null, string[] componentNames = null)
+        {
+            if (componentNames == null && (_filedNameComponentNames == null ||
+                !_filedNameComponentNames.TryGetValue(FieldName, out componentNames))) return;
+            if (componentNames.Length > 0)
             {
                 if (selectedComponentNames == null) selectedComponentNames = componentNames;
                 _componentContainer = new MultiChoiceContainer(componentNames, selectedComponentNames);
