@@ -27,11 +27,14 @@ namespace PrePoMax.Commands
         // Variables                                                                                                                
         [PmxKey(0)] private string _fileName;
         [PmxKey(1)] private bool _onlyMaterials;
+        [NonSerialized] private bool _addsParts;
 
 
         // Properties                                                                                                               
         public string FileName { get { return _fileName; } set { _fileName = value; } }
         public bool OnlyMaterials { get { return _onlyMaterials; } }
+        // Known only once the command was executed in this session
+        public bool AddsParts { get { return _addsParts; } }
 
 
         // Constructor                                                                                                              
@@ -46,7 +49,10 @@ namespace PrePoMax.Commands
         // Methods                                                                                                                  
         public override bool Execute(Controller receiver)
         {
+            int numOfParts = receiver.NumOfParts;
             receiver.ImportFile(Tools.GetGlobalPath(_fileName), _onlyMaterials);
+            if (receiver.NumOfParts > numOfParts) _addsParts = true;
+            else if (receiver.IsImportLostInReplay(this)) throw new CaeException("No part could be read from the file.");
             return true;
         }
         // ICommandWithDialog

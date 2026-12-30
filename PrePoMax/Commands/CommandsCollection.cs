@@ -58,6 +58,7 @@ namespace PrePoMax.Commands
         [PmxKey(2)] private string _historyFileNameBin;
         [PmxKey(3)] private ViewGeometryModelResults _previousView;
         [PmxKey(4)] private List<string> _errors;
+        [NonSerialized] private readonly List<string> _unreadInputFiles = new List<string>();
         [PmxKey(5)] private bool _postprocessingDeclined;
         [NonSerialized] private int _commandRecordingSuppressionCount;
         [NonSerialized] private int _numOfCommandsExecutedWithoutRecording;
@@ -101,6 +102,8 @@ namespace PrePoMax.Commands
         }
         public bool IsEnableDisableUndoRedoDefined { get { return EnableDisableUndoRedo != null; } }
         public List<string> Errors { get { return _errors; } }
+        // The files the last replay could not read, each with its error
+        public string[] UnreadInputFiles { get { return _unreadInputFiles.ToArray(); } }
 
 
         // Callbacks                                                                                                                
@@ -625,6 +628,7 @@ namespace PrePoMax.Commands
             Dictionary<string, string> replacedFileNames = new Dictionary<string, string>();
             List<string> warnings = new List<string>();
             _errors = new List<string>();
+            _unreadInputFiles.Clear();
             //
             if (lastSave == null &&
                 (regenerateType == RegenerateTypeEnum.All || regenerateType == RegenerateTypeEnum.PreProcess))
@@ -692,7 +696,13 @@ namespace PrePoMax.Commands
                         if (isRecordedAsFailed)
                             warnings.Add(command.Name + ": " + ex.Message.TrimEnd() + Environment.NewLine +
                                          "The command was recorded as failed, and it failed again as expected.");
-                        else _errors.Add(command.Name + ": " + ex.Message);
+                        else
+                        {
+                            _errors.Add(command.Name + ": " + ex.Message);
+                            string inputFileName = GetInputFileName(command);
+                            if (inputFileName != null)
+                                _unreadInputFiles.Add(Tools.GetGlobalPath(inputFileName) + ": " + ex.Message);
+                        }
                     }
                     // Check model changed
                     CheckModelChanged(command);
@@ -759,6 +769,49 @@ namespace PrePoMax.Commands
             else if (command is IImportFileCommand importFileCommand) return importFileCommand.FileName;
             else if (command is IFileDependentCommand fileDependentCommand) return fileDependentCommand.FileName;
             else return null;
+        }
+        // An import that added parts before, or the only import of a model that had parts, adds nothing now
+        internal bool IsImportLostInReplay(CImportFile command)
+        {
+            if (!IsReplayingHistory || command.OnlyMaterials) return false;
+            if (command.AddsParts) return true;
+            return _controller.HadPartsBeforeReplay && _commands.Count(x => x is CImportFile || x is COpenFile) == 1;
+        }
+        // The files a replay up to the current position reads and cannot open
+        public string[] GetUnreadableInputFiles(RegenerateTypeEnum regenerateType, bool fromLastSave)
+        {
+            int firstCommandIndex = 0;
+            if (fromLastSave)
+            {
+                CSaveToPmx lastSave = GetLastSaveCommand(regenerateType);
+                if (lastSave != null) firstCommandIndex = _commands.IndexOf(lastSave) + 1;
+            }
+            //
+            List<string> unreadableFiles = new List<string>();
+            HashSet<string> checkedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = firstCommandIndex; i <= Math.Min(_currPositionIndex, _commands.Count - 1); i++)
+            {
+                Command command = _commands[i];
+                if ((regenerateType == RegenerateTypeEnum.PreProcess && !(command is PreprocessCommand)) ||
+                    (regenerateType == RegenerateTypeEnum.Analysis && !(command is AnalysisCommand)) ||
+                    (regenerateType == RegenerateTypeEnum.PostProcess && !(command is PostprocessCommand)) ||
+                    command.IsRecordedAsFailed) continue;
+                //
+                string fileName = GetInputFileName(command);
+                if (string.IsNullOrEmpty(fileName)) continue;
+                fileName = Tools.GetGlobalPath(fileName);
+                if (!checkedFileNames.Add(fileName)) continue;
+                //
+                try
+                {
+                    using (File.Open(fileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { }
+                }
+                catch (Exception ex)
+                {
+                    unreadableFiles.Add(fileName + ": " + ex.Message);
+                }
+            }
+            return unreadableFiles.ToArray();
         }
         private void SetInputFileName(Command command, string fileName)
         {
@@ -1007,6 +1060,12 @@ namespace PrePoMax.Commands
             _currPositionIndex--;
             //
             return true;
+        }
+        public void MoveForwardAfterFailedUndo()
+        {
+            _currPositionIndex++;
+            WriteToFile();
+            OnEnableDisableUndoRedo();
         }
         // The same step back as an undo, for a caller that has already put the model back to the state it had
         // before the last command, so the history is not replayed. The command stays for a redo.

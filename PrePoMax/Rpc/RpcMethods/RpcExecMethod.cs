@@ -53,6 +53,7 @@ namespace PrePoMax.Rpc
             }
             else if (recordMode == "script") result = controller.RunPythonScriptCommand(source);
             else result = controller.ExecutePythonWithKeywordStateReport(() => PythonEngineManager.ExecuteScript(source));
+            controller.WarnAboutMovedPicks();
             double elapsed = (DateTime.Now - started).TotalSeconds;
             List<Command> recorded = GetRecordedCommands(controller, sequenceNumberBefore);
             bool historyReplaced = IsHistoryReplaced(historyGenerationBefore);
