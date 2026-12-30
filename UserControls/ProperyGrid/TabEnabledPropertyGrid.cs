@@ -607,6 +607,25 @@ namespace UserControls
             }
             return null;
         }
+        private static GridItem FindGridItemOfProperty(GridItem parent, string propertyName)
+        {
+            foreach (GridItem child in parent.GridItems)
+            {
+                if (child.PropertyDescriptor != null && child.PropertyDescriptor.Name == propertyName) return child;
+                //
+                GridItem item = FindGridItemOfProperty(child, propertyName);
+                if (item != null) return item;
+            }
+            return null;
+        }
+        public void SelectProperty(string propertyName)
+        {
+            GridItem root = GetRootGridItem();
+            if (root == null) return;
+            //
+            GridItem item = FindGridItemOfProperty(root, propertyName);
+            if (item != null && item != SelectedGridItem) SelectedGridItem = item;
+        }
         public void SelectFirstVisibleProperty()
         {
             GridItem root = GetRootGridItem();

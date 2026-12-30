@@ -35,10 +35,6 @@ namespace PrePoMax.Forms
         [PmxKey(8)] private bool _elementWise = false;
         [PmxKey(9)] private bool _hatch = false;
         [NonSerialized] private bool _selectTwoPoints;
-        //
-        private const string _twoPointsName = "Two points";
-        private const string _reverseName = "Reverse";
-        private static readonly string[] _axisNames = new string[] { "X", "Y", "Z" };
 
 
         // Properties                                                                                                               
@@ -87,18 +83,15 @@ namespace PrePoMax.Forms
         [Id(1, 2)]
         public string NormalDirection
         {
-            get { return _selectTwoPoints ? _twoPointsName : GetNormalDirectionName(); }
+            get
+            {
+                return (_selectTwoPoints ? null : DirectionNames.GetAxisName(_normal)) ?? DirectionNames.TwoPoints;
+            }
             set
             {
-                int axisId = Array.IndexOf(_axisNames, value);
-                if (axisId >= 0)
-                {
-                    double[] normal = new double[3];
-                    normal[axisId] = 1;
-                    Normal = normal;
-                }
-                else if (value == _reverseName) Normal = _normal.Select(component => 0 - component).ToArray();
-                else if (value == _twoPointsName) _selectTwoPoints = true;
+                double[] normal;
+                if (DirectionNames.TryGetDirection(value, _normal, out normal)) Normal = normal;
+                else if (value == DirectionNames.TwoPoints) _selectTwoPoints = true;
             }
         }
         //
@@ -209,12 +202,8 @@ namespace PrePoMax.Forms
             _pointItemSetData = new ItemSetData(); // needed to display ItemSetData.ToString()
             _pointItemSetData.ToStringType = ItemSetDataToStringType.SelectSinglePoint;
             //
-            CustomPropertyDescriptor normalProperty = _dctd.GetProperty(nameof(NormalDirection));
-            normalProperty.StatandardValues.Clear();
-            normalProperty.StatandardValues.Add(new StandardValueAttribute(_twoPointsName));
-            foreach (string axisName in _axisNames)
-                normalProperty.StatandardValues.Add(new StandardValueAttribute(axisName));
-            normalProperty.StatandardValues.Add(new StandardValueAttribute(_reverseName));
+            DirectionNames.SetStandardValues(_dctd.GetProperty(nameof(NormalDirection)),
+                                             new string[] { DirectionNames.TwoPoints }, 3, true);
             //
             _dctd.RenameBooleanPropertyToYesNo(nameof(LightenColors));
             _dctd.RenameBooleanPropertyToYesNo(nameof(UseSingleColor));
@@ -235,16 +224,6 @@ namespace PrePoMax.Forms
         {
             _normal[axisId] = value;
             _selectTwoPoints = false;
-        }
-        private string GetNormalDirectionName()
-        {
-            double length = Math.Sqrt(_normal.Sum(component => component * component));
-            for (int i = 0; i < _normal.Length; i++)
-            {
-                if (length > 0 && Math.Abs(_normal[i]) >= length * (1 - 1E-12))
-                    return _normal[i] > 0 ? _axisNames[i] : "-" + _axisNames[i];
-            }
-            return _twoPointsName;
         }
         private void UpdateVisibility()
         {

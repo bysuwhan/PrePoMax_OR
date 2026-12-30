@@ -285,7 +285,14 @@ namespace PrePoMax.Forms
         }
         protected override void OnPropertyGridPropertyValueChanged()
         {
-            if (GeometryFeature is SplitByPointAndNormal pointAndNormal) DropPicksOfTypedValue(pointAndNormal);
+            string property = propertyGrid.SelectedGridItem?.PropertyDescriptor?.Name;
+            if (GeometryFeature is SplitByPointAndNormal pointAndNormal)
+            {
+                if (property == nameof(ViewSplitByPointAndNormal.NormalDirection)) ApplyNormalDirection(pointAndNormal);
+                DropPicksOfTypedValue(pointAndNormal);
+            }
+            else if (property == nameof(ViewSplitByExtrudedEdges.DirectionDefinition))
+                _controller.UpdateSplitGeometryFromDirectionSelection(GeometryFeature);
             //
             _viewGeometryFeature.UpdateVisibility();
             //
@@ -390,6 +397,19 @@ namespace PrePoMax.Forms
 
 
         // Methods
+        private void ApplyNormalDirection(SplitByPointAndNormal pointAndNormal)
+        {
+            ViewSplitByPointAndNormal view = (ViewSplitByPointAndNormal)_viewGeometryFeature;
+            if (view.PickNormal)
+            {
+                view.PickNormal = false;
+                SetSelectionTarget(FeatureSelectionTargetEnum.Splitter);
+                propertyGrid.SelectProperty(ViewGeometryFeature.SplitterSelectionName);
+            }
+            // While the region is picked the plane was not yet put through its middle
+            else if (_selectionTarget == FeatureSelectionTargetEnum.Region && pointAndNormal.Point.All(x => x == 0))
+                _controller.SetSplitGeometryDefaultPlanePoint(pointAndNormal);
+        }
         private void DropPicksOfTypedValue(SplitByPointAndNormal pointAndNormal)
         {
             if (propertyGrid.SelectedGridItem == null || propertyGrid.SelectedGridItem.PropertyDescriptor == null) return;
@@ -398,7 +418,8 @@ namespace PrePoMax.Forms
             bool pointTyped = property == nameof(ViewSplitByPointAndNormal.X) ||
                               property == nameof(ViewSplitByPointAndNormal.Y) ||
                               property == nameof(ViewSplitByPointAndNormal.Z);
-            bool normalTyped = property == nameof(ViewSplitByPointAndNormal.Nx) ||
+            bool normalTyped = property == nameof(ViewSplitByPointAndNormal.NormalDirection) ||
+                               property == nameof(ViewSplitByPointAndNormal.Nx) ||
                                property == nameof(ViewSplitByPointAndNormal.Ny) ||
                                property == nameof(ViewSplitByPointAndNormal.Nz);
             if (!pointTyped && !normalTyped) return;
@@ -489,7 +510,7 @@ namespace PrePoMax.Forms
                 propertyGrid.Refresh();
             }
             //
-            SelectPropertyGridRow(GetSelectionTargetPropertyName(selectionTarget));
+            propertyGrid.SelectProperty(GetSelectionTargetPropertyName(selectionTarget));
             //
             _controller.ClearSelectionHistory();
             // Continue the selection that belongs to the newly armed target. It is installed before the
@@ -615,26 +636,6 @@ namespace PrePoMax.Forms
             else if (selectionTarget == FeatureSelectionTargetEnum.Direction)
                 return ViewGeometryFeature.DirectionSelectionName;
             else return ViewGeometryFeature.SplitterSelectionName;
-        }
-        private void SelectPropertyGridRow(string propertyName)
-        {
-            GridItem root = propertyGrid.SelectedGridItem;
-            while (root != null && root.Parent != null) root = root.Parent;
-            if (root == null) return;
-            //
-            GridItem item = FindPropertyGridRow(root, propertyName);
-            if (item != null && item != propertyGrid.SelectedGridItem) propertyGrid.SelectedGridItem = item;
-        }
-        private GridItem FindPropertyGridRow(GridItem parent, string propertyName)
-        {
-            foreach (GridItem child in parent.GridItems)
-            {
-                if (child.PropertyDescriptor != null && child.PropertyDescriptor.Name == propertyName) return child;
-                //
-                GridItem item = FindPropertyGridRow(child, propertyName);
-                if (item != null) return item;
-            }
-            return null;
         }
 
         // IFormHighlight

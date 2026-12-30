@@ -112,19 +112,36 @@ namespace PrePoMax.Forms
         // Event handlers                                                                                                            
         protected override bool OnPrepareForm(string stepName, string itemToEditName)
         {
-            _mirrorParameters = new MirrorParameters(_controller.Model.Properties.ModelSpace);
-            PrepareParameters(_mirrorParameters);
+            ResetParameters();
             //
             return true;
         }
         private void tsmiResetAll_Click(object sender, EventArgs e)
         {
-            _mirrorParameters = new MirrorParameters(_controller.Model.Properties.ModelSpace);
-            PrepareParameters(_mirrorParameters);
+            ResetParameters();
+        }
+        protected override void OnPropertyGridPropertyValueChanged()
+        {
+            base.OnPropertyGridPropertyValueChanged();
+            //
+            if (propertyGrid.SelectedGridItem?.PropertyDescriptor?.Name == nameof(_mirrorParameters.MirrorDirectionName) &&
+                _mirrorParameters.IsTwoPointsChosen)
+                propertyGrid.SelectProperty(nameof(_mirrorParameters.StartPointItemSet));
         }
 
 
         // Methods                                                                                                                   
+        private void ResetParameters()
+        {
+            double[] box = _controller.GetBoundingBox();
+            Vec3D diagonal = new Vec3D(box[1] - box[0], box[3] - box[2], box[5] - box[4]);
+            //
+            _mirrorParameters = new MirrorParameters(_controller.Model.Properties.ModelSpace);
+            double length = Tools.RoundToSignificantDigits(diagonal.Len / 4, 1);
+            if (length > 0) _mirrorParameters.DirectionLength = length;
+            //
+            PrepareParameters(_mirrorParameters);
+        }
         protected override async Task TransformGeometryPartsAsync()
         {
             await MirrorGeometryPartsAsync(_partNames, _mirrorParameters.MirrorPoint, _mirrorParameters.MirrorDirection,

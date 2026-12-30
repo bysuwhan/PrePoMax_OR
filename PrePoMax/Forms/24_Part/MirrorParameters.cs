@@ -39,6 +39,8 @@ namespace PrePoMax.Forms
         [PmxKey(10)] private bool _mirrorOnly;
         [PmxKey(11)] private bool _twoD;
         [NonSerialized] private string[] _partNames;
+        [NonSerialized] private bool _selectTwoPoints;
+        [NonSerialized] private double _directionLength = 1;
 
 
         // Properties                                                                                                               
@@ -111,10 +113,32 @@ namespace PrePoMax.Forms
         [Id(5, 2)]
         public double MirrorPointZ { get { return _mirrorPoint[2]; } set { _mirrorPoint[2] = value; } }
         //                                                          
+        [Category("Mirror direction")]
+        [OrderedDisplayName(0, 10, "Direction")]
+        [DescriptionAttribute("Choose the direction of a coordinate axis for the mirror plane normal. Choose Two points to " +
+                              "define it by the start and the end point below.")]
+        [Id(1, 3)]
+        public string MirrorDirectionName
+        {
+            get
+            {
+                double[] direction = _endPoint.Zip(_startPoint, (end, start) => end - start).ToArray();
+                return (_selectTwoPoints ? null : DirectionNames.GetAxisName(direction)) ?? DirectionNames.TwoPoints;
+            }
+            set
+            {
+                double[] direction;
+                _selectTwoPoints = value == DirectionNames.TwoPoints;
+                if (!DirectionNames.TryGetDirection(value, null, out direction)) return;
+                //
+                _endPoint = (new Vec3D(_startPoint) + _directionLength * new Vec3D(direction)).Coor;
+            }
+        }
+        //                                                          
         [Category("Start direction point coordinates")]
         [OrderedDisplayName(0, 10, "Selection method ")]     // must be a different name than for the first point !!!
         [DescriptionAttribute("Choose the selection method.")]
-        [Id(1, 3)]
+        [Id(1, 4)]
         public PointSelectionMethodEnum StartPointSelectionMethod
         {
             get { return _startPointSelectionMethod; }
@@ -136,7 +160,7 @@ namespace PrePoMax.Forms
         [OrderedDisplayName(1, 10, "By selection ")]    // must be a different name than for the first point !!!
         [DescriptionAttribute("Use selection for the definition of the start point.")]
         [EditorAttribute(typeof(SinglePointDataEditor), typeof(UITypeEditor))]
-        [Id(2, 3)]
+        [Id(2, 4)]
         public ItemSetData StartPointItemSet
         {
             get { return _startPointItemSetData; }
@@ -150,51 +174,39 @@ namespace PrePoMax.Forms
         [OrderedDisplayName(2, 10, "X")]
         [Description("X coordinate of the start point.")]
         [TypeConverter(typeof(StringLengthConverter))]
-        [Id(3, 3)]
+        [Id(3, 4)]
         public double X1
         {
             get { return _startPoint[0]; }
-            set
-            {
-                _startPoint[0] = value;
-                if (_twoD) _endPoint[0] = value;
-            }
+            set { SetCoordinate(_startPoint, 0, value); }
         }
         //
         [Category("Start direction point coordinates")]
         [OrderedDisplayName(3, 10, "Y")]
         [Description("Y coordinate of the start point.")]
         [TypeConverter(typeof(StringLengthConverter))]
-        [Id(4, 3)]
+        [Id(4, 4)]
         public double Y1
         {
             get { return _startPoint[1]; }
-            set
-            {
-                _startPoint[1] = value;
-                if (_twoD) _endPoint[1] = value;
-            }
+            set { SetCoordinate(_startPoint, 1, value); }
         }
         //
         [Category("Start direction point coordinates")]
         [OrderedDisplayName(4, 10, "Z")]
         [Description("Z coordinate of the start point.")]
         [TypeConverter(typeof(StringLengthConverter))]
-        [Id(5, 3)]
+        [Id(5, 4)]
         public double Z1
         {
             get { return _startPoint[2]; }
-            set
-            {
-                _startPoint[2] = value;
-                if (_twoD) _startPoint[2] = 0;
-            }
+            set { SetCoordinate(_startPoint, 2, _twoD ? 0 : value); }
         }
         //                                                          
         [Category("End direction point coordinates")]
         [OrderedDisplayName(0, 10, "Selection method  ")]     // must be a different name than for the first point !!!
         [DescriptionAttribute("Choose the selection method.")]
-        [Id(1, 4)]
+        [Id(1, 5)]
         public PointSelectionMethodEnum EndPointSelectionMethod
         {
             get { return _endPointSelectionMethod; }
@@ -216,7 +228,7 @@ namespace PrePoMax.Forms
         [OrderedDisplayName(1, 10, "By selection  ")]    // must be a different name than for the first point !!!
         [DescriptionAttribute("Use selection for the definition of the end point.")]
         [EditorAttribute(typeof(SinglePointDataEditor), typeof(UITypeEditor))]
-        [Id(2, 4)]
+        [Id(2, 5)]
         public ItemSetData EndPointItemSet
         {
             get { return _endPointItemSetData; }
@@ -230,31 +242,31 @@ namespace PrePoMax.Forms
         [OrderedDisplayName(2, 10, "X")]
         [Description("X coordinate of the end point.")]
         [TypeConverter(typeof(StringLengthConverter))]
-        [Id(3, 4)]
-        public double X2 { get { return _endPoint[0]; } set { _endPoint[0] = value; } }
+        [Id(3, 5)]
+        public double X2 { get { return _endPoint[0]; } set { SetCoordinate(_endPoint, 0, value); } }
         //
         [Category("End direction point coordinates")]
         [OrderedDisplayName(3, 10, "Y")]
         [Description("Y coordinate of the end point.")]
         [TypeConverter(typeof(StringLengthConverter))]
-        [Id(4, 4)]
-        public double Y2 { get { return _endPoint[1]; } set { _endPoint[1] = value; } }
+        [Id(4, 5)]
+        public double Y2 { get { return _endPoint[1]; } set { SetCoordinate(_endPoint, 1, value); } }
         //
         [Category("End direction point coordinates")]
         [OrderedDisplayName(4, 10, "Z")]
         [Description("Z coordinate of the end point.")]
         [TypeConverter(typeof(StringLengthConverter))]
-        [Id(5, 4)]
+        [Id(5, 5)]
         public double Z2
         {
             get { return _endPoint[2]; }
-            set
-            {
-                _endPoint[2] = value;
-                if (_twoD) _endPoint[2] = 1;
-            }
+            set { SetCoordinate(_endPoint, 2, _twoD ? 0 : value); }
         }
         //
+        [Browsable(false)]
+        public double DirectionLength { get { return _directionLength; } set { _directionLength = value; } }
+        [Browsable(false)]
+        public bool IsTwoPointsChosen { get { return _selectTwoPoints; } }
         [Browsable(false)]
         public bool Copy { get { return !_mirrorOnly; } }
         [Browsable(false)]
@@ -294,9 +306,12 @@ namespace PrePoMax.Forms
             {
                 _twoD = true;
                 Z1 = 0;
-                Z2 = 1;
+                Z2 = 0;
             }
             else throw new NotSupportedException();
+            //
+            DirectionNames.SetStandardValues(_dctd.GetProperty(nameof(MirrorDirectionName)),
+                                             new string[] { DirectionNames.TwoPoints }, _twoD ? 2 : 3, false);
             //
             UpdateVisibility();
         }
@@ -328,6 +343,11 @@ namespace PrePoMax.Forms
                 Z1 = 0;
                 Z2 = 0;
             }
+        }
+        private void SetCoordinate(double[] point, int coordinateId, double value)
+        {
+            point[coordinateId] = value;
+            _selectTwoPoints = false;
         }
         public void UpdateVisibility()
         {
