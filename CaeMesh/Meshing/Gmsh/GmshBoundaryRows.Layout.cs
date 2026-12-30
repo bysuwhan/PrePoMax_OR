@@ -174,7 +174,8 @@ namespace CaeMesh
         /// Turns edges of the elements of a mesh of the plane face, counterclockwise in uv, so that the irregular nodes
         /// of its first row move a row in (PushIrregularNodesInward). The first nodes are those on the edges of the face.
         /// </summary>
-        internal static void PushIrregularNodesInward(int surfaceId, double[][] uv, int[][] elements, int numOfFixedNodes)
+        internal static void PushIrregularNodesInward(int surfaceId, double[][] uv, int[][] elements, int numOfFixedNodes,
+                                                      HashSet<int> frozenNodes)
         {
             GetValences(uv, elements, out int[] valences, out double[] angles, out _, out _);
             int[] ideals = Enumerable.Repeat(RegularValence, uv.Length).ToArray();
@@ -197,7 +198,7 @@ namespace CaeMesh
             try
             {
                 GmshBoundaryValences.Improve(surfaceId, elements, xyz, uv, normals, orientation, numOfFixedNodes, ideals, weights,
-                                             new HashSet<int>(Enumerable.Range(0, numOfFixedNodes)), new HashSet<int>());
+                                             new HashSet<int>(Enumerable.Range(0, numOfFixedNodes)), frozenNodes);
             }
             finally
             {

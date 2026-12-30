@@ -102,6 +102,9 @@ namespace CaeMesh
         private readonly Dictionary<int, double[]> _plannedEdgeShares = new Dictionary<int, double[]>();
         // The sources laid by the regions they are cut into beside their windows and holes, and whether these gave no mesh
         private readonly HashSet<int> _frameSourceIds = new HashSet<int>();
+        // The nodes of their regions with straight mesh lines
+        private readonly List<HashSet<(double X, double Y, double Z)>> _straightRegions =
+            new List<HashSet<(double X, double Y, double Z)>>();
         private bool _areFramesRefused;
         private GmshSolidQuality _solidQuality;
         private Dictionary<int, int> _refinedParents = new Dictionary<int, int>();
@@ -1691,6 +1694,7 @@ namespace CaeMesh
             group.IsFrame = before == null;
             int numOfStructured = group.Join(structuredSurfaceIds, new Dictionary<int, Action>());
             if (numOfStructured == 0) return false;
+            _straightRegions.AddRange(group.StraightRegions);
             HashSet<int> surfaceIds = new HashSet<int> { surfaceId };
             try
             {
@@ -1774,7 +1778,7 @@ namespace CaeMesh
             {
                 if (Gmsh.Model.GetVisibility(2, surfaceId) != 1) continue;
                 GmshBoundaryRows.RaiseWeakElements(surfaceId, structuredSurfaceIds.Contains(surfaceId), boundaryLayer,
-                                                   GetOwnMirrors(mirrors, surfaceId));
+                                                   GetOwnMirrors(mirrors, surfaceId), _straightRegions);
             }
         }
         /// <summary>
@@ -1796,7 +1800,8 @@ namespace CaeMesh
                                           structuredSurfaceIds.Contains(imageId) == structured &&
                                           GmshBoundaryRows.MoveToImages(mirror.Plane, imageId, surfaceId, mirror.NodeImage)))
                     continue;
-                GmshBoundaryRows.SmoothLines(surfaceId, structured, boundaryLayer, GetOwnMirrors(mirrors, surfaceId));
+                GmshBoundaryRows.SmoothLines(surfaceId, structured, boundaryLayer, GetOwnMirrors(mirrors, surfaceId),
+                                             _straightRegions);
             }
         }
         private static List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> GetOwnMirrors(
