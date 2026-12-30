@@ -54,6 +54,7 @@
 import hashlib
 import math
 import os
+import re
 import sys
 import clr
 clr.AddReference('CaeMesh')
@@ -94,6 +95,8 @@ EXPECTED = {"annulus": (True, False, "ring", 3, 78),
             "two holes": (None, True, "ringed lattice", 2, 160),
             "small diamond": (None, True, "ringed lattice", 1, 148)}
 EXPECTED_HEXAHEDRA = {"pipe": 312, "thin pipe": 156, "tube with radii": 416, "flange": 576}
+# The message of a source split into regions that all keep a grid
+SPLIT_LINE = re.compile(r"Submapping: Surface \d+ of \S+ split into (\d+) regions \(\1 structured, 0 free\)\.")
 PLOTTED = ["annulus", "turned seam", "thin washer", "eccentric", "tube with radii", "thin tube", "plate large bore",
            "elliptic ring"]
 
@@ -596,7 +599,7 @@ def check_sweeps():
         check(report[part.name] == "", "sweeping the " + name + " reported: " + report[part.name])
         mesh_ = SweptMesh(part.name)
         kinds = mesh_.kinds()
-        messages = mapping_messages(part.name)
+        messages = [line for line in mapping_messages(part.name) if not SPLIT_LINE.match(line)]
         source = mesh_.source()
         print("swept " + name + ":", kinds, messages, "source quads", len(source))
         check(list(kinds.keys()) == ["hexahedron"] and len(messages) == 0,

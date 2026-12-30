@@ -185,7 +185,8 @@ namespace CaeMesh
                     for (int k = 0; k < free.Length; k++)
                         points[free[k]] = points[free[k]].Zip(mirrored[k], (a, b) => 0.5 * (a + b)).ToArray();
                 }
-            }, (points, normals, cells, before, after) => after >= before - LineCornerTolerance &&
+            }, (points, normals, cells, before, after) => after >= before - LineCornerTolerance -
+                                                                   QuadLineSmoother.CornerTolerance * Math.Abs(before) &&
                                                           new QuadLineGrade(points, normals, cells).Mean >=
                                                           gradeBefore + MinLineGain);
         }

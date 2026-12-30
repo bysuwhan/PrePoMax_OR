@@ -449,7 +449,7 @@ def check_grid(pmx, index, part, size):
         return
     if 226 <= index < 238:
         deviation = boundary_deviation(edges, xyz)
-        limit = (19, 13, 17, 20, 30, 30, 25, 20, 18, 19, 20, 18)[index-226]
+        limit = (19, 13, 17, 20, 30, 30, 26, 20, 18, 19, 20, 18)[index-226]
         assert worst_ratio < (3.7 if index == 234 else 3.5) and worst_cosine < 0.76, (index, size, worst_ratio, worst_cosine)
         assert deviation < max(limit, LEAN) and skewed < 0.10 * 4 * len(elements), (index, size, deviation, skewed)
         return

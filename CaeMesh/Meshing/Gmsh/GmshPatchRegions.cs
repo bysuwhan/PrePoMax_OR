@@ -51,6 +51,8 @@ namespace CaeMesh
         public bool IsPartial { get; private set; }
         /// <summary>The finished mesh of the face to judge the joined one by, where it is judged by the caller.</summary>
         public (double[][] Uv, int[][] Elements)? Finished { get; set; }
+        // Whether the regions are laid without a mesh of the face to compare them with
+        public bool IsFrame { get; set; }
         public bool HasProjectedPads { get { return _padBores.Count > 0; } }
         public bool HasProjectedCuts { get { return _cutPoints.Count > 0; } }
         public IEnumerable<int> Surfaces { get { return _surfaces; } }
@@ -1082,11 +1084,14 @@ namespace CaeMesh
             // for the mapped children and reject pervasive distortion or long, thin cells.
             if (IsPartial)
             {
-                GmshBoundaryRows.PushIrregularNodesInward(_parent, uv, joined, boundary.Count);
+                // The irregular nodes of regions with a lattice lie at the corners of their openings
+                bool regular = IsFrame && mappedCells.Count == cells.Count;
+                if (!regular) GmshBoundaryRows.PushIrregularNodesInward(_parent, uv, joined, boundary.Count);
                 RelaxJunctions(uv, joined, boundary.Count, Math.Min(0.60, QuadSmoothing.GetMinScaledJacobian(uv, joined, 1)),
-                               GmshBoundaryRows.MaxLayoutRatio, GmshBoundaryRows.GetLayoutFloor(_parent, Finished));
+                               GmshBoundaryRows.MaxLayoutRatio, IsFrame ? GmshBoundaryRows.MinLayoutCorner :
+                                                                          GmshBoundaryRows.GetLayoutFloor(_parent, Finished));
                 GmshBoundaryRows.RaiseInPlane(uv, joined, boundary.Count, 1);
-                if (Finished == null && !GmshBoundaryRows.IsBetterLayout(_parent, uv, joined)) return false;
+                if (Finished == null && !IsFrame && !GmshBoundaryRows.IsBetterLayout(_parent, uv, joined)) return false;
             }
             else if (!(quality >= 0.60))
             {

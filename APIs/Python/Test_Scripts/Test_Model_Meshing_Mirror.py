@@ -83,7 +83,7 @@ SOLIDS = [("plate with bore", (30.0, 20.0, 10.0), [X, Y, Z], 6, 448),
           ("disc", (20.0, 20.0, 10.0), [X, Y, Z], 2, 304),
           ("slot", (30.0, 15.0, 10.0), [X, Y, Z], 5, 576),
           ("annulus", (30.0, 30.0, 10.0), [X, Y, Z], 3, 312),
-          ("plate with window", (30.0, 20.0, 10.0), [X, Y, Z], 9, 420),
+          ("plate with window", (30.0, 20.0, 10.0), [X, Y, Z], 9, 520),
           ("split plate", (30.0, 20.0, 10.0), [X, Y, Z], 7, 512),
           ("turned seam", (30.0, 30.0, 10.0), [X, Y, Z], 3, 312)]
 SWEEP_LINE = re.compile(r"Mirror: the part is symmetric across (\d+) plane/s - the mesh of (\d+) of its (\d+) source "

@@ -40,7 +40,7 @@ namespace CaeMesh
     {
         // Variables                                                                                                    
         private const double MaxMissShare = 0.5;
-        private const double MaxSpacingMissShare = 0.1;
+        private const double MaxSpacingMissShare = 0.4;
         private const double PlacedShare = 1E-9;
         private const int NumOfLengthSamples = 256;
 
@@ -307,22 +307,24 @@ namespace CaeMesh
         /// Gives the plane surfaces that are mirror images of each other but not meshed so the mesh of the best of them
         /// (GmshBoundaryRows.GetLayoutRank): rows at the edges and layouts of a part of a face are found for each surface
         /// alone. One that is its own image gets the better of its halves on both sides. Two that the user set differently
-        /// (haveSameSetting) stay as they are. Returns the surfaces that have the mesh of another one now, with that one.
+        /// (haveSameSetting) stay as they are, as do all but the given surfaces when these are given. Returns the surfaces that
+        /// have the mesh of another one now, with that one.
         /// </summary>
         public static Dictionary<int, int> CopyMeshes(List<GmshMirrorPlane> planes, Func<int, int, bool> haveSameSetting,
-                                                      bool quads)
+                                                      bool quads, HashSet<int> surfaceIds = null)
         {
             List<HashSet<int>> mirrored = planes.Select(plane => new HashSet<int>(Place(plane))).ToList();
             for (int p = 0; p < planes.Count; p++)
             {
-                foreach (int surfaceId in planes[p].SurfaceIdImageId.Keys.OrderBy(id => id))
+                foreach (int surfaceId in planes[p].SurfaceIdImageId.Keys.Where(IsIncluded).OrderBy(id => id))
                 {
                     if (!mirrored[p].Contains(surfaceId)) MakeSymmetric(planes[p], surfaceId, quads);
                 }
             }
             HashSet<int> visited = new HashSet<int>();
             Dictionary<int, int> copies = new Dictionary<int, int>();
-            foreach (int surfaceId in planes.SelectMany(plane => plane.SurfaceIdImageId.Keys).Distinct().OrderBy(id => id))
+            foreach (int surfaceId in planes.SelectMany(plane => plane.SurfaceIdImageId.Keys).Where(IsIncluded).Distinct()
+                                           .OrderBy(id => id))
             {
                 if (!visited.Add(surfaceId) || !GmshQuadSurface.IsPlane(surfaceId)) continue;
                 List<int> images = new List<int> { surfaceId };
@@ -332,7 +334,7 @@ namespace CaeMesh
                     for (int p = 0; p < planes.Count; p++)
                     {
                         if (!planes[p].SurfaceIdImageId.TryGetValue(images[i], out int imageId) || imageId == images[i] ||
-                            !haveSameSetting(images[i], imageId)) continue;
+                            !IsIncluded(imageId) || !haveSameSetting(images[i], imageId)) continue;
                         copy |= !mirrored[p].Contains(images[i]);
                         if (visited.Add(imageId)) images.Add(imageId);
                     }
@@ -348,7 +350,7 @@ namespace CaeMesh
                     foreach (GmshMirrorPlane plane in planes)
                     {
                         if (!plane.SurfaceIdImageId.TryGetValue(sources[i], out int imageId) || sources.Contains(imageId) ||
-                            !haveSameSetting(sources[i], imageId) ||
+                            !IsIncluded(imageId) || !haveSameSetting(sources[i], imageId) ||
                             !GetEdgeNodeImages(plane, out Dictionary<long, long> nodeImage, out _, out _, out _) ||
                             !GmshBoundaryRows.CopyMirrored(plane, sources[i], imageId, nodeImage, quads)) continue;
                         sources.Add(imageId);
@@ -357,6 +359,11 @@ namespace CaeMesh
                 }
             }
             return copies;
+            //
+            bool IsIncluded(int surfaceId)
+            {
+                return surfaceIds == null || surfaceIds.Contains(surfaceId);
+            }
         }
         /// <summary>
         /// The image of every element among the elements, -1 for none, and the images of their nodes added to those

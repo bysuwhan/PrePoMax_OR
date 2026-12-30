@@ -23,6 +23,7 @@ namespace CaeMesh.Sweep
         public int[] SurfaceIds;                        // per interior node, the surface it landed on
         public double[] ParametricCoords;               // per interior node, u and v on that surface
         public double MaxDistance;                      // largest correction the projection had to make
+        public Dictionary<int, int> SourceTargetIds;    // per source surface, the target surface across, null when not known
     }
     /// <summary>
     /// Puts the target layer onto the target surfaces and spreads the correction back along the

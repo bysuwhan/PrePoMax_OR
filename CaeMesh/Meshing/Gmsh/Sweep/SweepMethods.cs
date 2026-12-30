@@ -23,7 +23,8 @@ namespace CaeMesh
     ///
     ///   1. Read the source mesh and walk the structured wall grid to get the exact position of
     ///      every boundary node on every layer.               (SweepMeshData)
-    ///   2. Fill the interior of every layer by fitting an affine transform to the layer boundary
+    ///   2. Lay the interior straight across a block of constant thickness.                        (SweepOffset)
+    ///      Else fill the interior of every layer by fitting an affine transform to the layer boundary
     ///      and extending the leftover boundary residual harmonically into the interior, then once
     ///      more with a transform fitted around every node, which is kept only where it is better.
     ///                                        (SweepLayerMorph, SweepLocalFits, SweepLaplacian)
@@ -93,21 +94,62 @@ namespace CaeMesh
                                             Dictionary<int, int[]> surfaceIdEdgeIds,
                                             Dictionary<IntPtr, IntPtr> capNodeOrigins, Action<string> writeOutput)
         {
+            // A block of constant thickness is laid straight across it, any other one by the shifts of its walls
+            SweepMeshData global = SweepMeshData.Create(block, surfaceIdEdgeIds);
+            SweepMeshData data = global.CreateMorphTrial();
+            double maxDistance = 0;
+            bool flip = false;
+            double minimum = 0;
+            double maximum = 0;
+            int numInverted = 0;
+            TargetProjection projection = SweepOffset.Lay(data, block, surfaceIdEdgeIds);
+            if (projection != null)
+                Evaluate(data, projection, numGlobalSmoothSteps, out flip, out minimum, out maximum, out numInverted);
+            if (projection == null || numInverted > 0)
+                data = MorphBlock(global, block, numGlobalSmoothSteps, capNodeOrigins, out projection, out maxDistance, out flip,
+                                  out minimum, out maximum, out numInverted);
+            writeOutput?.Invoke("Sweep lines: " + data.NumNodes + ", element layers: " + (data.NumLayers - 1) + ".");
+            double edgeLength = data.GetAverageSourceEdgeLength();
+            if (edgeLength > 0)
+            {
+                writeOutput?.Invoke("Largest target surface correction: " + Math.Round(maxDistance / edgeLength, 3) +
+                                    " average source element edges.");
+            }
+            // Report before emitting anything
+            writeOutput?.Invoke("Scaled Jacobian: min " + Math.Round(minimum, 4) + ", max " + Math.Round(maximum, 4) +
+                                ".");
+            // The mesh is kept, so that the inverted elements can be shown on it
+            if (numInverted > 0)
+            {
+                writeOutput?.Invoke("Sweeping " + block.GetDescription() + " produced " + numInverted +
+                                    " inverted or degenerate element/s. Try a coarser or more regular source " +
+                                    "surface mesh, fewer element layers, or split the volume so that each part is " +
+                                    "swept separately.");
+            }
+            //
+            LayeredMeshBuilder.Build(data, block, projection, flip);
+            //
+            if (!block.ClosesRing) KeepCapNodeOrigins(data, capNodeOrigins);
+        }
+        private static SweepMeshData MorphBlock(SweepMeshData global, SweepBlock block, int numGlobalSmoothSteps,
+                                                Dictionary<IntPtr, IntPtr> capNodeOrigins, out TargetProjection projection,
+                                                out double maxDistance, out bool flip, out double minimum, out double maximum,
+                                                out int numInverted)
+        {
             // The nodes are laid twice: by the transform fitted to the whole boundary of every layer, and by the
             // transforms fitted around every node, which follow a layer that moves differently from place to place
             // but can fold one whose boundary is far from any affine image of the source. The second is kept only when
             // it inverts fewer elements or, inverting as many, raises the worst one, or keeps it and ends clearly closer
             // to the target surfaces: the worst element of a block often lies where the two agree
             SweepMeshData data = null;
-            TargetProjection projection = null;
-            double maxDistance = 0;
-            bool flip = false;
-            double minimum = 0;
-            double maximum = 0;
-            int numInverted = 0;
-            // Only the two independent interior fits run together. Read Gmsh once, then project and judge
-            // the candidates on the calling thread in their original order.
-            SweepMeshData global = SweepMeshData.Create(block, surfaceIdEdgeIds);
+            projection = null;
+            maxDistance = 0;
+            flip = false;
+            minimum = 0;
+            maximum = 0;
+            numInverted = 0;
+            // Only the two independent interior fits run together. Project and judge the candidates on the calling
+            // thread in their original order.
             SweepMeshData local = global.CreateMorphTrial();
             SweepLaplacian laplacian = SweepLaplacian.Create(global);
             if (global.NumNodes >= MinNodesForParallelFits && Environment.ProcessorCount > 1)
@@ -143,28 +185,7 @@ namespace CaeMesh
                     numInverted = trialInverted;
                 }
             }
-            writeOutput?.Invoke("Sweep lines: " + data.NumNodes + ", element layers: " + (data.NumLayers - 1) + ".");
-            double edgeLength = data.GetAverageSourceEdgeLength();
-            if (edgeLength > 0)
-            {
-                writeOutput?.Invoke("Largest target surface correction: " + Math.Round(maxDistance / edgeLength, 3) +
-                                    " average source element edges.");
-            }
-            // Report before emitting anything
-            writeOutput?.Invoke("Scaled Jacobian: min " + Math.Round(minimum, 4) + ", max " + Math.Round(maximum, 4) +
-                                ".");
-            // The mesh is kept, so that the inverted elements can be shown on it
-            if (numInverted > 0)
-            {
-                writeOutput?.Invoke("Sweeping " + block.GetDescription() + " produced " + numInverted +
-                                    " inverted or degenerate element/s. Try a coarser or more regular source " +
-                                    "surface mesh, fewer element layers, or split the volume so that each part is " +
-                                    "swept separately.");
-            }
-            //
-            LayeredMeshBuilder.Build(data, block, projection, flip);
-            //
-            if (!block.ClosesRing) KeepCapNodeOrigins(data, capNodeOrigins);
+            return data;
         }
         private static void MorphLayers(SweepMeshData data, SweepLaplacian laplacian, bool localFits)
         {
@@ -189,6 +210,11 @@ namespace CaeMesh
                 projection = SweepProjector.ProjectTargetLayer(data, block.TargetSurfaceIds);
                 maxDistance = projection.MaxDistance;
             }
+            Evaluate(data, projection, numGlobalSmoothSteps, out flip, out minimum, out maximum, out numInverted);
+        }
+        private static void Evaluate(SweepMeshData data, TargetProjection projection, int numGlobalSmoothSteps, out bool flip,
+                                     out double minimum, out double maximum, out int numInverted)
+        {
             // Orientation is measured, not assumed
             flip = SweepQuality.ComputeOrientationFlip(data);
             // Optional relaxation. The morph already leaves the layer interiors smooth, so this only

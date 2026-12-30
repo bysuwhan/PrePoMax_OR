@@ -1226,6 +1226,17 @@ better by the rule above and the finished solids are no worse: no more hexahedra
 0.5, hardly more below 0.7, and about the same worst and mean corner. Otherwise the first mesh stays as it was
 ("Submapping: the mesh without the cuts is kept.").
 
+A plane source with windows is cut at once instead, before the sweep is meshed: its webs are cut square across where the
+straight sides of the windows end at their rounded corners, and at the reentrant corners of its outer loop. A rectangle
+with a row of round holes is cut beside these. All regions are laid as lattices, and the edges carry the numbers of elements
+that all of them agree on, alike on both sides of a mirror plane, closer together beside the holes. A hole beside a wall
+thinner than three quarters of its radius carries a multiple of eight elements where its vertex lies in a direction of the
+grid. Not cut are a web wider than the side of the window is long or narrower than a tenth of it, a web with a hole in the
+way of the cut, and a slot that has a ring of elements around it; a rectangle keeps a single grid that is a good one. Where
+the regions give no grids, the sweep is meshed as described above ("Submapping: meshing without the cuts beside the windows
+and holes."). The sources of a revolved sweep and those optimized by gmsh or meshed with quasi-structured quads are not cut
+this way.
+
 The numbers of elements the edges got for patches or regions that are then refused may leave a poor free mesh. When the
 faces of a shell part whose cuts were refused hold half of its elements or more, the part is meshed once more without
 these cuts and the better of the two meshes is kept ("Submapping: meshing without the refused cuts to compare.").

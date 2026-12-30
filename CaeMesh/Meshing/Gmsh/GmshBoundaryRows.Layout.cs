@@ -18,7 +18,7 @@ namespace CaeMesh
     public static partial class GmshBoundaryRows
     {
         // Variables                                                                                                    
-        private const double MinLayoutCorner = 0.5;
+        internal const double MinLayoutCorner = 0.5;
         private const double LayoutCornerShare = 0.9;
         private const double PartialCornerShare = 0.85;
         internal const double MaxLayoutRatio = 5;
