@@ -30,6 +30,7 @@ namespace PrePoMax
         private Dictionary<string, List<double[]>> _numberedPointsBeforeRegeneration;
         private Dictionary<ViewGeometryModelResults, Dictionary<int, PartShape>> _shapesBeforeRegeneration;
         private readonly HashSet<string> _reportedMovedPicks = new HashSet<string>();
+        private readonly List<string> _movedPicksOfCommands = new List<string>();
 
 
         // Methods                                                                                                                  
@@ -66,15 +67,17 @@ namespace PrePoMax
         {
             Dictionary<string, PickedPlace> places;
             Dictionary<string, string> movedPicks = GetMovedPicks(out places);
+            foreach (var description in _movedPicksOfCommands) movedPicks[description] = description;
             foreach (var entry in GetRenumberedItems().Concat(GetItemsOfOtherNumbers()))
             {
                 if (!movedPicks.ContainsKey(entry.Value)) movedPicks.Add(entry.Value, entry.Value);
             }
             string newParts = GetNewPartsWithoutMesh();
             string[] descriptions = movedPicks.Where(entry => !_reportedMovedPicks.Contains(entry.Key))
-                                              .Select(entry => entry.Value).ToArray();
+                                              .Select(entry => entry.Value + GetUsersOfRegion(entry.Value)).ToArray();
             _reportedMovedPicks.Clear();
             _reportedMovedPicks.UnionWith(movedPicks.Keys);
+            _movedPicksOfCommands.Clear();
             if (descriptions.Length == 0)
             {
                 if (newParts != null) MessageBoxes.ShowWarning(newParts);
@@ -105,6 +108,7 @@ namespace PrePoMax
         private void RememberRegionsBeforeRegeneration()
         {
             _reportedMovedPicks.Clear();
+            _movedPicksOfCommands.Clear();
             _checkMovedPicks = true;
             ForgetRegionsBeforeRegeneration();
             if (_model == null || _model.Mesh == null) return;
@@ -139,46 +143,92 @@ namespace PrePoMax
                 new Dictionary<ViewGeometryModelResults, PickedPointLocator>();
             foreach (var entry in GetItemSelections())
             {
-                int pickId = 0;
-                List<string> reasons = new List<string>();
-                double maxDistance = 0;
-                foreach (var selection in entry.Value)
-                {
-                    PickedPointLocator locator = null;
-                    foreach (var pick in selection.Nodes.OfType<SelectionNodeMouse>())
-                    {
-                        if (pick.PickedPoint == null) continue;
-                        if (locator == null && !TryGetPickedPointLocator(selection, locators, out locator)) break;
-                        //
-                        string itemName;
-                        PickedPlace place;
-                        double distance = locator.GetDistance(pick, selection.SelectItem, out itemName, out place);
-                        string key = entry.Key + "|" + pickId++;
-                        if (place != null) places.Add(key, place);
-                        //
-                        string reason = null;
-                        if (distance == double.MaxValue) reason = "is on no active part";
-                        else if (distance > 0)
-                        {
-                            reason = "is " + FormatPickValue(distance) + " " + _model.UnitSystem.LengthUnitAbbreviation +
-                                     " from the closest " + itemName;
-                        }
-                        else if (place != null) reason = GetPlaceChange(key, place, locator.Tolerance);
-                        if (reason == null) continue;
-                        // The farthest point is the one described
-                        reason = "the point (" + string.Join(", ", pick.PickedPoint.Select(FormatPickValue)) + ") " + reason;
-                        if (distance > maxDistance) reasons.Insert(0, reason);
-                        else reasons.Add(reason);
-                        maxDistance = Math.Max(distance, maxDistance);
-                    }
-                }
-                if (reasons.Count == 0) continue;
-                //
-                string description = entry.Key + ": " + reasons[0];
-                if (reasons.Count > 1) description += ", and " + (reasons.Count - 1) + " more of its points changed";
-                movedPicks.Add(description, description);
+                string description = GetMovedPicksOfItem(entry.Key, entry.Value, locators, places);
+                if (description != null) movedPicks.Add(description, description);
             }
             return movedPicks;
+        }
+        private string GetMovedPicksOfItem(string itemName, IEnumerable<Selection> selections,
+                                           Dictionary<ViewGeometryModelResults, PickedPointLocator> locators,
+                                           Dictionary<string, PickedPlace> places)
+        {
+            int pickId = 0;
+            List<string> reasons = new List<string>();
+            double maxDistance = 0;
+            foreach (var selection in selections)
+            {
+                PickedPointLocator locator = null;
+                foreach (var pick in selection.Nodes.OfType<SelectionNodeMouse>())
+                {
+                    if (pick.PickedPoint == null) continue;
+                    if (locator == null && !TryGetPickedPointLocator(selection, locators, out locator)) break;
+                    //
+                    string closestName;
+                    PickedPlace place;
+                    double distance = locator.GetDistance(pick, selection.SelectItem, out closestName, out place);
+                    string key = itemName + "|" + pickId++;
+                    if (place != null) places.Add(key, place);
+                    //
+                    string reason = null;
+                    if (distance == double.MaxValue) reason = "is on no active part";
+                    else if (distance > 0)
+                    {
+                        reason = "is " + FormatPickValue(distance) + " " + _model.UnitSystem.LengthUnitAbbreviation +
+                                 " from the closest " + closestName;
+                    }
+                    else if (place != null) reason = GetPlaceChange(key, place, locator.Tolerance);
+                    if (reason == null) continue;
+                    // The farthest point is the one described
+                    reason = "the point (" + string.Join(", ", pick.PickedPoint.Select(FormatPickValue)) + ") " + reason;
+                    if (distance > maxDistance) reasons.Insert(0, reason);
+                    else reasons.Add(reason);
+                    maxDistance = Math.Max(distance, maxDistance);
+                }
+            }
+            if (reasons.Count == 0) return null;
+            //
+            string description = itemName + ": " + reasons[0];
+            if (reasons.Count > 1) description += ", and " + (reasons.Count - 1) + " more of its points changed";
+            return description;
+        }
+        // The geometry a command works on is there only until the command changes it
+        internal void CheckPicksOfCommand(string commandName, Selection[] selections)
+        {
+            try
+            {
+                string description = GetMovedPicksOfItem("Command " + commandName, selections.Where(x => x != null),
+                                                         new Dictionary<ViewGeometryModelResults, PickedPointLocator>(),
+                                                         new Dictionary<string, PickedPlace>());
+                if (description == null) return;
+                _movedPicksOfCommands.Add(description);
+                _checkMovedPicks = true;
+            }
+            catch (Exception ex)
+            {
+                _form.WriteDataToOutput("Warning: The picks of the command " + commandName + " could not be checked: " +
+                                        ex.Message);
+            }
+        }
+        // An item that uses a node set, an element set or a surface by its name goes with it
+        private string GetUsersOfRegion(string description)
+        {
+            RegionTypeEnum regionType;
+            if (description.StartsWith("Node set ")) regionType = RegionTypeEnum.NodeSetName;
+            else if (description.StartsWith("Element set ")) regionType = RegionTypeEnum.ElementSetName;
+            else if (description.StartsWith("Surface ")) regionType = RegionTypeEnum.SurfaceName;
+            else return "";
+            //
+            string regionName = description.Substring(0, description.IndexOf(": ")).Split(new char[] { ' ' }).Last();
+            string[] users = GetItems().Where(entry => UsesRegion(entry.Value, regionType, regionName))
+                                       .Select(entry => entry.Key).ToArray();
+            return users.Length == 0 ? "" : " (used by " + string.Join("; ", users) + ")";
+        }
+        private static bool UsesRegion(NamedClass item, RegionTypeEnum regionType, string regionName)
+        {
+            if (item is IMultiRegion region && region.RegionType == regionType && region.RegionName == regionName) return true;
+            return item is IMasterSlaveMultiRegion regions &&
+                   ((regions.MasterRegionType == regionType && regions.MasterRegionName == regionName) ||
+                    (regions.SlaveRegionType == regionType && regions.SlaveRegionName == regionName));
         }
         private string GetNewPartsWithoutMesh()
         {
@@ -422,31 +472,31 @@ namespace PrePoMax
             }
             return locator != null;
         }
-        private Dictionary<string, List<Selection>> GetItemSelections()
+        private Dictionary<string, NamedClass> GetItems()
         {
-            Dictionary<string, List<Selection>> itemSelections = new Dictionary<string, List<Selection>>();
-            if (_model.Geometry != null) AddItemSelections(itemSelections, "Mesh setup item", _model.Geometry.MeshSetupItems);
+            Dictionary<string, NamedClass> items = new Dictionary<string, NamedClass>();
+            if (_model.Geometry != null) AddItems(items, "Mesh setup item", _model.Geometry.MeshSetupItems);
             if (_model.Mesh != null)
             {
-                AddItemSelections(itemSelections, "Node set", _model.Mesh.NodeSets);
-                AddItemSelections(itemSelections, "Element set", _model.Mesh.ElementSets);
-                AddItemSelections(itemSelections, "Surface", _model.Mesh.Surfaces);
-                AddItemSelections(itemSelections, "Reference point", _model.Mesh.ReferencePoints);
-                AddItemSelections(itemSelections, "Coordinate system", _model.Mesh.CoordinateSystems);
+                AddItems(items, "Node set", _model.Mesh.NodeSets);
+                AddItems(items, "Element set", _model.Mesh.ElementSets);
+                AddItems(items, "Surface", _model.Mesh.Surfaces);
+                AddItems(items, "Reference point", _model.Mesh.ReferencePoints);
+                AddItems(items, "Coordinate system", _model.Mesh.CoordinateSystems);
             }
-            AddItemSelections(itemSelections, "Section", _model.Sections);
-            AddItemSelections(itemSelections, "Material orientation", _model.MaterialOrientations);
-            AddItemSelections(itemSelections, "Constraint", _model.Constraints);
-            AddItemSelections(itemSelections, "Contact pair", _model.ContactPairs);
-            AddItemSelections(itemSelections, "Initial condition", _model.InitialConditions);
+            AddItems(items, "Section", _model.Sections);
+            AddItems(items, "Material orientation", _model.MaterialOrientations);
+            AddItems(items, "Constraint", _model.Constraints);
+            AddItems(items, "Contact pair", _model.ContactPairs);
+            AddItems(items, "Initial condition", _model.InitialConditions);
             foreach (var step in _model.StepCollection.StepsList)
             {
-                AddItemSelections(itemSelections, step.Name + ", history output", step.HistoryOutputs);
-                AddItemSelections(itemSelections, step.Name + ", boundary condition", step.BoundaryConditions);
-                AddItemSelections(itemSelections, step.Name + ", load", step.Loads);
-                AddItemSelections(itemSelections, step.Name + ", defined field", step.DefinedFields);
+                AddItems(items, step.Name + ", history output", step.HistoryOutputs);
+                AddItems(items, step.Name + ", boundary condition", step.BoundaryConditions);
+                AddItems(items, step.Name + ", load", step.Loads);
+                AddItems(items, step.Name + ", defined field", step.DefinedFields);
             }
-            return itemSelections;
+            return items;
         }
         private Dictionary<string, string> GetPartNameRegions()
         {
@@ -463,14 +513,21 @@ namespace PrePoMax
             }
             return regions;
         }
-        private static void AddItemSelections<T>(Dictionary<string, List<Selection>> itemSelections, string typeName,
-                                                 IDictionary<string, T> items) where T : NamedClass
+        private static void AddItems<T>(Dictionary<string, NamedClass> items, string typeName,
+                                        IDictionary<string, T> itemsToAdd) where T : NamedClass
         {
-            foreach (var entry in items)
+            foreach (var entry in itemsToAdd)
             {
                 NamedClass item = entry.Value;
-                if (item.Internal || !item.Active) continue;
-                //
+                if (!item.Internal && item.Active) items[typeName + " " + item.Name] = item;
+            }
+        }
+        private Dictionary<string, List<Selection>> GetItemSelections()
+        {
+            Dictionary<string, List<Selection>> itemSelections = new Dictionary<string, List<Selection>>();
+            foreach (var entry in GetItems())
+            {
+                NamedClass item = entry.Value;
                 List<Selection> selections = new List<Selection>();
                 if (item is FeNodeSet nodeSet) selections.Add(nodeSet.CreationData);
                 else if (item is FeElementSet elementSet) selections.Add(elementSet.CreationData);
@@ -490,8 +547,9 @@ namespace PrePoMax
                     selections.Add(masterSlaveMultiRegion.SlaveCreationData);
                 }
                 selections = selections.Where(selection => selection != null).Distinct().ToList();
-                if (selections.Count > 0) itemSelections[typeName + " " + item.Name] = selections;
+                if (selections.Count > 0) itemSelections.Add(entry.Key, selections);
             }
+            return itemSelections;
         }
     }
 }

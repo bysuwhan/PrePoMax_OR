@@ -426,6 +426,8 @@ namespace PrePoMax.Commands
             if (command is PreprocessCommand || command is AnalysisCommand)
                 unitSystemInForce = _controller.PutModelUnitSystemInForce();
             else if (command is PostprocessCommand) unitSystemInForce = _controller.PutCurrentResultUnitSystemInForce();
+            if ((IsReplayingHistory || IsCommandRecordingSuppressed) && command is ICommandWithSelections commandWithSelections)
+                _controller.CheckPicksOfCommand(command.Name, commandWithSelections.GetSelections());
             // A script changes the model only by the commands it executes, which are changes of their own
             bool modelChange = !(command is CRunPythonScript);
             if (modelChange) _controller.BeginModelChange();

@@ -22,7 +22,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10066)]
-    class CRepairGeometry : PreprocessCommand
+    class CRepairGeometry : PreprocessCommand, ICommandWithSelections
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string[] _partNames;
@@ -43,6 +43,10 @@ namespace PrePoMax.Commands
         {
             receiver.RepairGeometry(_partNames, _geometryRepair.DeepClone());
             return true;
+        }
+        public Selection[] GetSelections()
+        {
+            return new Selection[] { _geometryRepair.CreationData };
         }
         public override void ToPython(PythonJournalWriter writer)
         {

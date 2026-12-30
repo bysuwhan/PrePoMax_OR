@@ -22,7 +22,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10067)]
-    class CSplitGeometry : PreprocessCommand
+    class CSplitGeometry : PreprocessCommand, ICommandWithSelections
     {
         // Variables                                                                                                                
         [PmxKey(0)] private GeometryFeature _geometryFeature;
@@ -57,6 +57,11 @@ namespace PrePoMax.Commands
                 _geometryFeature.ToolSymbol = geometryFeature.ToolSymbol;
             }
             return true;
+        }
+        public Selection[] GetSelections()
+        {
+            Selection direction = _geometryFeature is SplitByExtrudedEdges split ? split.DirectionData : null;
+            return new Selection[] { _geometryFeature.CreationData, _geometryFeature.SplitterData, direction };
         }
         public override void ToPython(PythonJournalWriter writer)
         {
