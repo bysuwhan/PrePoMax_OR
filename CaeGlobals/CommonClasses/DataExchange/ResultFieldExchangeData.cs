@@ -111,50 +111,87 @@ namespace CaeGlobals
         public float[] GetTransformedValues(double[] transformation)
         {
             if (!IsValid()) return null;
-            if (transformation == null || transformation.Length != 9)
-                throw new ArgumentException("A 3 x 3 row-major transformation matrix is required.",
-                                            nameof(transformation));
-            //
-            int count = GetNumberOfValues();
-            float[] values = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                double real = GetTransformedComponent(ComponentValues, i, transformation);
-                double value;
-                if (ValueMode == ResultFieldValueModeEnum.Direct)
-                {
-                    value = real;
-                }
-                else
-                {
-                    double imaginary = GetTransformedComponent(ImaginaryComponentValues, i, transformation);
-                    if (ValueMode == ResultFieldValueModeEnum.ComplexMagnitude)
-                        value = Tools.GetComplexMagnitude(real, imaginary);
-                    else
-                        value = Tools.GetComplexPhaseDeg(real, imaginary);
-                }
-                values[i] = (float)(ScaleFactor * value);
-            }
+            float[] values = new float[GetNumberOfValues()];
+            TransformValues(transformation, null, 0, values, out _, out _, out _, out _);
             return values;
         }
-
+        public float[] GetInterpolatedValues(double[] transformation, ResultFieldExchangeData next, float weight)
+        {
+            if (weight <= 0) return GetTransformedValues(transformation);
+            if (weight >= 1) return next?.GetTransformedValues(transformation);
+            if (next == null || !next.IsValid() || !IsValid() || GetNumberOfValues() != next.GetNumberOfValues()) return null;
+            float[] values = new float[GetNumberOfValues()];
+            TransformValues(transformation, next, weight, values, out _, out _, out _, out _);
+            return values;
+        }
         public bool TryGetTransformedRange(double[] transformation, out float min, out float max)
         {
+            return TryGetTransformedExtremes(transformation, null, 0, out min, out max, out _, out _);
+        }
+        public bool TryGetTransformedExtremes(double[] transformation, ResultFieldExchangeData next, float weight,
+                                               out float min, out float max, out int minIndex, out int maxIndex)
+        {
+            minIndex = maxIndex = -1;
             min = float.MaxValue;
             max = -float.MaxValue;
-            float[] values = GetTransformedValues(transformation);
-            if (values == null) return false;
+            if (weight <= 0) next = null;
+            else if (next == null || !next.IsValid() || GetNumberOfValues() != next.GetNumberOfValues()) return false;
+            if (weight >= 1)
+                return next.TryGetTransformedExtremes(transformation, null, 0, out min, out max, out minIndex, out maxIndex);
+            if (!IsValid()) return false;
+            TransformValues(transformation, next, weight, null, out min, out max, out minIndex, out maxIndex);
+            return minIndex >= 0;
+        }
+        private void TransformValues(double[] transformation, ResultFieldExchangeData next, float weight, float[] values,
+                                     out float min, out float max, out int minIndex, out int maxIndex)
+        {
+            if (transformation == null || transformation.Length != 9)
+                throw new ArgumentException("A 3 x 3 row-major transformation matrix is required.", nameof(transformation));
             //
-            bool found = false;
-            for (int i = 0; i < values.Length; i++)
+            Span<double> weights = stackalloc double[Type == ResultFieldTypeEnum.Vector ? 3 : 7];
+            GetComponentWeights(transformation, weights);
+            Span<double> nextWeights = stackalloc double[next?.Type == ResultFieldTypeEnum.Vector ? 3 : 7];
+            if (next != null) next.GetComponentWeights(transformation, nextWeights);
+            minIndex = maxIndex = -1;
+            float low = float.PositiveInfinity;
+            float high = float.NegativeInfinity;
+            int count = GetNumberOfValues();
+            for (int i = 0; i < count; i++)
             {
-                float value = values[i];
-                if (float.IsNaN(value) || float.IsInfinity(value)) continue;
-                if (value < min) min = value;
-                if (value > max) max = value;
-                found = true;
+                // Blend the displayed scalars. Blending components first can erase a small shear under
+                // pressure and does not commute with the magnitude or phase of a complex component.
+                float value = GetValue(i, weights);
+                if (next != null) value = (1 - weight) * value + weight * next.GetValue(i, nextWeights);
+                if (values != null) values[i] = value;
+                else if (float.IsFinite(value))
+                {
+                    if (value < low)
+                    {
+                        low = value;
+                        minIndex = i;
+                    }
+                    if (value > high)
+                    {
+                        high = value;
+                        maxIndex = i;
+                    }
+                }
             }
-            return found;
+            min = minIndex >= 0 ? low : float.MaxValue;
+            max = maxIndex >= 0 ? high : -float.MaxValue;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        private float GetValue(int index, ReadOnlySpan<double> weights)
+        {
+            double value = GetTransformedComponent(ComponentValues, index, weights);
+            if (ValueMode != ResultFieldValueModeEnum.Direct)
+            {
+                double imaginary = GetTransformedComponent(ImaginaryComponentValues, index, weights);
+                if (ValueMode == ResultFieldValueModeEnum.ComplexMagnitude) value = Tools.GetComplexMagnitude(value, imaginary);
+                else value = Tools.GetComplexPhaseDeg(value, imaginary);
+            }
+            return (float)(ScaleFactor * value);
         }
 
         public static double[] IdentityTransformation()
@@ -183,33 +220,40 @@ namespace CaeGlobals
         }
 
 
-        private double GetTransformedComponent(float[][] components, int valueIndex, double[] transformation)
+        private void GetComponentWeights(double[] transformation, Span<double> weights)
         {
             if (Type == ResultFieldTypeEnum.Vector)
             {
-                int row = ComponentIndex;
-                return transformation[3 * row] * components[0][valueIndex] +
-                       transformation[3 * row + 1] * components[1][valueIndex] +
-                       transformation[3 * row + 2] * components[2][valueIndex];
+                transformation.AsSpan(3 * ComponentIndex, 3).CopyTo(weights);
+                return;
             }
-            else if (Type == ResultFieldTypeEnum.SymmetricTensor)
-            {
-                int row;
-                int column;
-                GetTensorIndices(ComponentIndex, out row, out column);
-                // T' = Q * T * Q^T. Components are ordered as 11, 22, 33, 12, 23, 13.
-                double value = 0;
-                for (int i = 0; i < 3; i++)
-                {
-                    for (int j = 0; j < 3; j++)
-                    {
-                        value += transformation[3 * row + i] * GetTensorValue(components, valueIndex, i, j) *
-                                 transformation[3 * column + j];
-                    }
-                }
-                return value;
-            }
-            else throw new NotSupportedException();
+            // One entry of Q T Q-transpose, in the order 11, 22, 33, 12, 23, 13.
+            GetTensorIndices(ComponentIndex, out int row, out int column);
+            ReadOnlySpan<double> a = transformation.AsSpan(3 * row, 3);
+            ReadOnlySpan<double> b = transformation.AsSpan(3 * column, 3);
+            weights[0] = a[0] * b[0];
+            weights[1] = a[1] * b[1];
+            weights[2] = a[2] * b[2];
+            weights[3] = a[0] * b[1] + a[1] * b[0];
+            weights[4] = a[1] * b[2] + a[2] * b[1];
+            weights[5] = a[0] * b[2] + a[2] * b[0];
+            // A sequence of rotations or reflections can accumulate roundoff in the dot product.
+            double dot = weights[0] + weights[1] + weights[2];
+            double target = row == column ? 1 : 0;
+            weights[6] = Math.Abs(dot - target) < 1E-12 ? target : dot;
+        }
+        private static double GetTransformedComponent(float[][] components, int i, ReadOnlySpan<double> weights)
+        {
+            double x = components[0][i];
+            double y = components[1][i];
+            double z = components[2][i];
+            if (weights.Length == 3) return weights[0] * x + weights[1] * y + weights[2] * z;
+            // Keep the pressure outside the projection so that it cannot hide or create a small shear.
+            double shift = Math.Abs(x) < Math.Abs(y) ? x : y;
+            if (Math.Abs(z) < Math.Abs(shift)) shift = z;
+            double normal = weights[0] * (x - shift) + weights[1] * (y - shift) + weights[2] * (z - shift);
+            double shear = weights[3] * components[3][i] + weights[4] * components[4][i] + weights[5] * components[5][i];
+            return weights[6] * shift + (normal + shear);
         }
 
         private static void GetTensorIndices(int componentIndex, out int row, out int column)
@@ -221,14 +265,6 @@ namespace CaeGlobals
             else if (componentIndex == 4) { row = 1; column = 2; }
             else if (componentIndex == 5) { row = 0; column = 2; }
             else throw new NotSupportedException();
-        }
-
-        private static double GetTensorValue(float[][] components, int valueIndex, int row, int column)
-        {
-            if (row == column) return components[row][valueIndex];
-            if ((row == 0 && column == 1) || (row == 1 && column == 0)) return components[3][valueIndex];
-            if ((row == 1 && column == 2) || (row == 2 && column == 1)) return components[4][valueIndex];
-            return components[5][valueIndex];
         }
 
         private static float[][] Copy(float[][] values)

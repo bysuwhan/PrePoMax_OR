@@ -55,10 +55,8 @@ namespace CaeResults
                         int fieldNumber = 0;
                         foreach (var item in export.Fields)
                         {
-                            double factor = axisymmetric
-                                ? FrdFileReader.GetAxisymmetricExportFactor(item.Data, isThreeDimensional)
-                                : 1;
-                            WriteField(writer, ++fieldNumber, item.Data, item.Type, item.Components, export.Nodes, factor);
+                            WriteField(writer, ++fieldNumber, item.Data, item.Type, item.Components, export.Nodes,
+                                       axisymmetric, isThreeDimensional);
                         }
                         writer.WriteLine(" 9999");
                     }
@@ -130,9 +128,10 @@ namespace CaeResults
             {
                 if (generated.Contains(data.Name)) continue;
                 Field field = results.GetField(data, false);
-                if (field == null || field.DataState == DataStateEnum.UpdateResultFieldOutput) continue;
+                if (field == null || field.IsGeneratedImaginary || field.DataState == DataStateEnum.UpdateResultFieldOutput)
+                    continue;
                 //
-                if (field.Complex && results.ComplexResultType != ComplexResultTypeEnum.Real &&
+                if (field.Complex && !results.AllFieldsReal &&
                     realNames.TryGetValue(data.Name, out string realName))
                 {
                     FieldData realData = new FieldData(realName, null, data.StepId, data.StepIncrementId);
@@ -243,7 +242,7 @@ namespace CaeResults
         }
         private static void WriteField(StreamWriter writer, int fieldNumber, FieldData data, DataTypeEnum type,
                                        (string Name, float[] Values)[] components, List<(int Id, int Index)> nodes,
-                                       double factor)
+                                       bool axisymmetric, bool isThreeDimensional)
         {
             int globalId = GetGlobalIncrementId(data);
             if (data.StepType == StepTypeEnum.LastIterations)
@@ -277,8 +276,11 @@ namespace CaeResults
                              !components.Any(component => component.Name == FOComponentNames.All);
             int entityCount = components.Length + (magnitude ? 1 : 0);
             writer.WriteLine(FormattableString.Invariant($" -4  {data.Name,-8}{entityCount,5}{1,5}"));
+            double[] factors = new double[components.Length];
             for (int i = 0; i < components.Length; i++)
             {
+                factors[i] = axisymmetric ? FrdFileReader.GetAxisymmetricExportFactor(data, components[i].Name, isThreeDimensional)
+                                          : 1;
                 int entityType = vector ? 2 : tensor ? 4 : 1;
                 int row = !tensor || i < 3 ? i + 1 : i - 2;
                 int column = !tensor ? 0 : i < 3 ? i + 1 : i == 5 ? 1 : i - 1;
@@ -298,7 +300,7 @@ namespace CaeResults
                         writer.WriteLine();
                         writer.Write(" -2          ");
                     }
-                    WriteValue(writer, components[i].Values[node.Index] * factor);
+                    WriteValue(writer, components[i].Values[node.Index] * factors[i]);
                 }
                 writer.WriteLine();
             }
