@@ -41,6 +41,7 @@
 
 import math
 import os
+import re
 import sys
 import clr
 clr.AddReference('CaeMesh')
@@ -69,7 +70,9 @@ EXPECTED = {"centred hole": (1, [1], [], 72), "off-centre hole": (1, [1], [], 88
             "L with hole": (1, [1], [], 68), "U with hole": (1, [1], [], 84), "sheared": (1, [1], [], 73),
             "mirrored L with hole": (1, [1], [], 68), "thin border": (1, [1], [], 80), "round hole": (1, [0], [], 112)}
 # The hexahedra of the swept solids at the element size 5
-EXPECTED_HEXAHEDRA = {"tube": 384, "thin tube": 336, "box section": 312, "L with hole": 408, "filleted tube": 910}
+EXPECTED_HEXAHEDRA = {"tube": 384, "thin tube": 336, "box section": 312, "L with hole": 408, "filleted tube": 868}
+# The message of a source split into regions that all keep a grid
+SPLIT_LINE = re.compile(r"Submapping: Surface \d+ of \S+ split into (\d+) regions \(\1 structured, 0 free\)\.")
 # By shape: the inner nodes without four quads where the ring around a hole without corners meets the lattice
 RINGED_HOLES = {"round hole": 4, "filleted hole": 4, "filleted tube": 4}
 
@@ -488,7 +491,7 @@ def check_sweeps():
         check(report[part.name] == "", "sweeping the " + name + " reported: " + report[part.name])
         mesh_ = SweptMesh(part.name)
         kinds = mesh_.kinds()
-        messages = submapping_messages(part.name)
+        messages = [line for line in submapping_messages(part.name) if not SPLIT_LINE.match(line)]
         check(list(kinds.keys()) == ["hexahedron"] and len(messages) == 0,
               "the swept " + name + " must be hexahedra only: " + str(kinds) + " " + str(messages))
         source = mesh_.source()

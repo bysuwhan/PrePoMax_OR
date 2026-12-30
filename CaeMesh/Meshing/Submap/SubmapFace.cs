@@ -59,6 +59,8 @@ namespace CaeMesh
         // A region of a partial layout: the points of its vertices inside an edge of the face, by their negative ids
         [PmxKey(12)] internal Dictionary<int, double[]> Stations;
         [PmxKey(13)] private bool _needsArcStrips;
+        // A region of a face cut beside its windows or holes (PatchNeckPartition.SplitFrames)
+        [PmxKey(14)] internal bool IsFrameRegion;
         [NonSerialized] private bool _withoutArcStrips;
         /// <summary>
         /// How far from a right angle a corner a strip of rows ends at may lie, and from a straight one a vertex along
@@ -485,6 +487,47 @@ namespace CaeMesh
             int n = logicalEdgeIds.Length;
             int[] endEdgeIds = new int[] { logicalEdgeIds[(strip[0] + n - 1) % n], logicalEdgeIds[(strip[1] + 1) % n] };
             return endEdgeIds.Where(edgeId => GetEdgeTurn(Array.IndexOf(_edgeIds, edgeId)) == 0).ToArray();
+        }
+        /// <summary>
+        /// The rows the counts must meet to leave the core of the strip that turns once (GetBalancedArcStrip) an element on
+        /// every logical edge (GetStripCoreGroupCounts), the edges at its ends three and one along each direction of its run,
+        /// all as many times as the denominator asks; none without such a strip.
+        /// </summary>
+        internal List<SubmapSeparation> GetBalancedArcStripRows()
+        {
+            List<SubmapSeparation> rows = new List<SubmapSeparation>();
+            int[] strip = _withoutArcStrips ? null : GetBalancedArcStrip();
+            if (strip == null) return rows;
+            int[] directions = LogicalEdgeDirections;
+            int[] edgeIds = LogicalEdgeIds;
+            int denominator = GetDenominator();
+            int[] multiplicities = GetLogicalMultiplicities(denominator);
+            int n = directions.Length;
+            int before = (strip[0] + n - 1) % n;
+            int after = (strip[1] + 1) % n;
+            foreach (int end in new[] { before, after })
+                rows.Add(new SubmapSeparation(_faceId, Enumerable.Repeat(edgeIds[end], multiplicities[end]).ToArray(),
+                                              new int[0], 3 * denominator, edgeIds[end], 0));
+            foreach (int group in GetStripGroupDirections(directions, strip[0], strip[1]))
+            {
+                List<int> towards = new List<int>();
+                List<int> back = new List<int>();
+                for (int e = after; e != strip[0]; e = (e + 1) % n)
+                {
+                    int projection = GetProjection(e);
+                    if (projection != 0)
+                        (projection < 0 ? towards : back).AddRange(Enumerable.Repeat(edgeIds[e], multiplicities[e]));
+                }
+                rows.Add(new SubmapSeparation(_faceId, towards.ToArray(), back.ToArray(),
+                                              denominator * (1 - 2 * (GetProjection(before) + GetProjection(after))),
+                                              edgeIds[before], edgeIds[after]));
+                //
+                int GetProjection(int e)
+                {
+                    return DirectionX[directions[e]] * DirectionX[group] + DirectionY[directions[e]] * DirectionY[group];
+                }
+            }
+            return rows;
         }
         private static List<int> GetStripGroupDirections(int[] directions, int first, int last)
         {

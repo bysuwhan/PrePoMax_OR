@@ -62,6 +62,7 @@ namespace CaeMesh.Sweep
         /// have to be added with the interior ones; their target node is an existing node of the imprint.
         /// </summary>
         public int[] PinnedNodes { get { return _pinnedNodes ?? new int[0]; } }
+        internal double[][] PinnedTargetCoors { get { return _pinnedTargetCoors; } }
         public int[][] SourceElements { get { return _sourceElements; } }
         public int[] SourceElementTypes { get { return _sourceElementTypes; } }
         public int[] SourceElementSurfaceIds { get { return _sourceElementSurfaceIds; } }

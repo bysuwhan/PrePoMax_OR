@@ -43,12 +43,14 @@ namespace CaeMesh
         private const double FirstHeldCornerWeight = 500;
         private const double HeldCornerMargin = 0.005;
         private const double HeldTolerance = 1E-3;
+        public const double CornerTolerance = 0.005;
         private const double HeldSideRatio = 0.35;
         private const double FirstHeldSideWeight = 50;
         private const double HeldSideMargin = 0.05;
         private const double HeldBendWeight = 100;
         private const double HeldFactor = 10;
-        private const int NumOfHeldTrials = 4;
+        private const int NumOfHeldTrials = 6;
+        private const int NumOfWeightSteps = 3;
         private const int NumOfGridBits = 20;
         private const int NumOfSideBits = 8;
         private const int NumOfNormalDigits = 6;
@@ -67,6 +69,10 @@ namespace CaeMesh
         private readonly double[] _tangents;
         private readonly int[] _free;
         private readonly double _orientation;
+        private readonly double[] _cornerSizes;
+        private readonly double[] _cornerShifts;
+        private readonly double[] _sideLosses;
+        private readonly double[] _sideShifts;
         private double _heldCorner;
         private double _sideMargin = HeldSideMargin;
         private readonly double _heldLength;
@@ -149,6 +155,10 @@ namespace CaeMesh
                     _cornerScales.Add(element.Length == 3 ? TriangleScale : 1);
                 }
             }
+            _cornerSizes = new double[_cornerScales.Count];
+            _cornerShifts = new double[_cornerScales.Count];
+            _sideLosses = new double[_heldSideRatios.Count];
+            _sideShifts = new double[_heldSideRatios.Count];
         }
 
 
@@ -208,11 +218,14 @@ namespace CaeMesh
             {
                 if (trial == NumOfHeldTrials - 1) smoother.StartWithinLimits(x, heldCorner);
                 if (!smoother.Descend(x)) return false;
-                bool isCornerHeld = smoother._worstCorner >= heldCorner - HeldTolerance;
-                bool isSideHeld = smoother._worstSideLoss <= smoother._sideMargin + HeldTolerance;
+                bool isCornerHeld = smoother._worstCorner >= heldCorner - CornerTolerance * Math.Abs(heldCorner);
+                bool isSideHeld = smoother._worstSideLoss <= HeldTolerance;
                 if (isCornerHeld && isSideHeld) break;
-                if (!isCornerHeld) smoother._heldCornerWeight *= HeldFactor;
-                if (!isSideHeld) smoother._heldSideWeight *= HeldFactor;
+                // Close to the limits both are held more, as the one would give way to the other, and what misses one beyond it
+                if (trial > 0) smoother.HoldBeyondLimits(heldCorner);
+                if (trial >= NumOfWeightSteps) continue;
+                if (!isCornerHeld || trial > 0) smoother._heldCornerWeight *= HeldFactor;
+                if (!isSideHeld || trial > 0) smoother._heldSideWeight *= HeldFactor;
             }
             foreach (int node in smoother._free)
                 xyz[node] = new double[] { smoother._points[3 * node], smoother._points[3 * node + 1],
@@ -252,16 +265,26 @@ namespace CaeMesh
             return Math.Acos(Math.Max(-1, Math.Min(1, dot / Math.Sqrt(aa * bb))));
         }
         /// <summary>
+        /// Moves the limit of every corner and quad beyond its limit by what it misses.
+        /// </summary>
+        private void HoldBeyondLimits(double heldCorner)
+        {
+            for (int k = 0; k < _cornerShifts.Length; k++) _cornerShifts[k] += Math.Max(0, heldCorner - _cornerSizes[k]);
+            for (int k = 0; k < _sideShifts.Length; k++) _sideShifts[k] += Math.Max(0, _sideLosses[k]);
+        }
+        /// <summary>
         /// Goes back to the start, where nothing is beyond its limit, and holds the limits themselves with the largest weights:
         /// the margins kept from them would cost more there than all the rest.
         /// </summary>
         private void StartWithinLimits(double[] x, double heldCorner)
         {
             Array.Clear(x, 0, x.Length);
+            Array.Clear(_cornerShifts, 0, _cornerShifts.Length);
+            Array.Clear(_sideShifts, 0, _sideShifts.Length);
             _heldCorner = heldCorner;
             _sideMargin = 0;
-            _heldCornerWeight = FirstHeldCornerWeight * Math.Pow(HeldFactor, NumOfHeldTrials - 1);
-            _heldSideWeight = FirstHeldSideWeight * Math.Pow(HeldFactor, NumOfHeldTrials - 1);
+            _heldCornerWeight = FirstHeldCornerWeight * Math.Pow(HeldFactor, NumOfWeightSteps);
+            _heldSideWeight = FirstHeldSideWeight * Math.Pow(HeldFactor, NumOfWeightSteps);
         }
         private bool Descend(double[] result)
         {
@@ -447,7 +470,7 @@ namespace CaeMesh
         {
             double cost = 0;
             double maxStretch = Math.Log(MaxStretch);
-            _worstSideLoss = 0;
+            _worstSideLoss = double.MinValue;
             double[] p = _points;
             double[] g = _gradient;
             double[] vectors = new double[12];
@@ -483,25 +506,31 @@ namespace CaeMesh
                 slopes[2] = -firstPull + pull;
                 slopes[3] = -secondPull - pull;
                 // Every pair of sides is held, as the longest and the shortest one change places among equal ones
+                double worstLoss = double.MinValue;
+                double margin = _sideMargin + _sideShifts[i / 4];
                 for (int k = 0; k < 4; k++)
                 {
                     for (int m = k + 1; m < 4; m++)
                     {
                         double difference = lengths[k] - lengths[m];
-                        double loss = Math.Abs(difference) + _heldSideRatios[i / 4] + _sideMargin;
+                        double loss = Math.Abs(difference) + _heldSideRatios[i / 4];
+                        worstLoss = Math.Max(worstLoss, loss);
+                        loss += margin;
                         if (loss <= 0) continue;
-                        _worstSideLoss = Math.Max(_worstSideLoss, loss);
                         cost += _heldSideWeight * loss * loss;
                         double slope = (difference > 0 ? 2 : -2) * _heldSideWeight * loss;
                         slopes[k] += slope;
                         slopes[m] -= slope;
                     }
-                    double growth = lengths[k] - _heldLength + _sideMargin;
+                    double growth = lengths[k] - _heldLength;
+                    worstLoss = Math.Max(worstLoss, growth);
+                    growth += margin;
                     if (growth <= 0) continue;
-                    _worstSideLoss = Math.Max(_worstSideLoss, growth);
                     cost += _heldSideWeight * growth * growth;
                     slopes[k] += 2 * _heldSideWeight * growth;
                 }
+                _sideLosses[i / 4] = worstLoss;
+                _worstSideLoss = Math.Max(_worstSideLoss, worstLoss);
                 for (int k = 0; k < 4; k++)
                 {
                     int a = _quads[i + k];
@@ -556,9 +585,10 @@ namespace CaeMesh
                 double cu = -w * cosine / uu, cv = -w * cosine / vv, cc = w / length;
                 double sine = ((uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz) / length;
                 double corner = _cornerScales[k] * sine;
+                _cornerSizes[k] = corner;
                 _worstCorner = Math.Min(_worstCorner, corner);
                 double weak = Math.Max(0, WeakCorner - corner);
-                double held = Math.Max(0, _heldCorner - corner);
+                double held = Math.Max(0, _heldCorner + _cornerShifts[k] - corner);
                 double sc = 0;
                 if (weak > 0 || held > 0)
                 {

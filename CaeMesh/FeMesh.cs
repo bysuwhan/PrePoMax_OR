@@ -5526,7 +5526,10 @@ namespace CaeMesh
                     gmshData.PatchFaces = GetPatchFacesForGmsh(partNames, gmshData, sourceSurfaceIds, unpatchedFaceIds);
                     // or so that patches cover the most of it
                     if (sweepMesh.AlgorithmRecombine == GmshAlgorithmRecombineEnum.QuadDominant)
+                    {
                         AddPartialPatchRegionsForGmsh(partNames, gmshData, sweepMesh.TransfiniteAngleDeg, sourceSurfaceIds);
+                        AddFrameRegionsForGmsh(partNames, gmshData, sweepMesh.TransfiniteAngleDeg);
+                    }
                 }
             }
         }
@@ -5664,6 +5667,34 @@ namespace CaeMesh
                         pieces = PatchNeckPartition.Split(this, vis, i, id, tolerance, getEdgeId) ??
                                  PatchNeckPartition.Split(this, vis, i, id, tolerance, getEdgeId, true);
                     if (pieces == null) pieces = PatchNeckPartition.SplitPartly(this, vis, i, id, tolerance, getEdgeId);
+                    if (pieces != null) regions.AddRange(pieces);
+                }
+            }
+            if (regions.Count == 0) return;
+            gmshData.PatchRegions = (gmshData.PatchRegions ?? Array.Empty<SubmapFace>()).Concat(regions).ToArray();
+        }
+        /// <summary>
+        /// Adds the regions of the submapped and the patched plane faces that are cut beside their windows or beside a row of
+        /// holes (PatchNeckPartition.SplitFrames). The faces keep their single grids and patches for the case that the regions
+        /// cannot be laid.
+        /// </summary>
+        private void AddFrameRegionsForGmsh(string[] partNames, GmshData gmshData, double tolerance)
+        {
+            HashSet<int> gridFaceIds = new HashSet<int>(gmshData.SubmapFaces.Where(face => face.HasHoles)
+                                                                            .Select(face => face.FaceId));
+            HashSet<int> patchFaceIds = new HashSet<int>(gmshData.PatchFaces.Select(face => face.FaceId));
+            List<SubmapFace> regions = new List<SubmapFace>();
+            foreach (var partName in partNames)
+            {
+                BasePart part = _parts[partName];
+                VisualizationData vis = part.Visualization;
+                if (vis == null || vis.FaceTypes == null) continue;
+                for (int i = 0; i < vis.FaceCount && i < vis.FaceTypes.Length; i++)
+                {
+                    int id = GmshTopologyId(i, part.PartId);
+                    if (!gridFaceIds.Contains(id) && !patchFaceIds.Contains(id) || vis.FaceTypes[i] != GeomFaceType.Plane) continue;
+                    SubmapFace[] pieces = PatchNeckPartition.SplitFrames(this, vis, i, id, tolerance, gridFaceIds.Contains(id),
+                                                                         edge => GmshTopologyId(edge, part.PartId));
                     if (pieces != null) regions.AddRange(pieces);
                 }
             }
