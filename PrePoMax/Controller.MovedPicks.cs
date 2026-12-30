@@ -43,6 +43,12 @@ namespace PrePoMax
         {
             if (!_checkMovedPicks || _commands.IsReplayingHistory || _commands.IsCommandRecordingSuppressed) return;
             _checkMovedPicks = false;
+            // Without its files the model lacks the geometry, which the regeneration reports as its error
+            if (_commands.UnreadInputFiles.Length > 0)
+            {
+                ForgetRegionsBeforeRegeneration();
+                return;
+            }
             // The check only informs, so an error in it does not fail the operation that has just been completed
             try
             {

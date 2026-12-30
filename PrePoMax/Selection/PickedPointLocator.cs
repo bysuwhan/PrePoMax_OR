@@ -99,9 +99,19 @@ namespace PrePoMax
                 tolerance = Math.Max(tolerance, distance);
             }
             //
+            // Any place on a part picks the part
+            if (IsPartPick(pick, selectItem)) return 0;
+            //
             if (pick.SelectBy == vtkSelectBy.Geometry) place = GetPlace(pick, point, closestSurface, closestTriangle);
-            else if (!IsPartPick(pick, selectItem))
-                place = new PickedPlace(pick.PickedPoint, itemName, PartSurface.GetNormal(closestTriangle));
+            else
+            {
+                // Beside an edge either of its two faces can be taken
+                bool facePick = pick.SelectBy == vtkSelectBy.Surface || pick.SelectBy == vtkSelectBy.SurfaceAngle ||
+                                pick.SelectBy == vtkSelectBy.GeometrySurface ||
+                                pick.SelectBy == vtkSelectBy.GeometrySurfaceAngle;
+                string kindName = facePick && closestSurface.GetEdgeDistance(point) <= tolerance ? "edge" : itemName;
+                place = new PickedPlace(pick.PickedPoint, kindName, PartSurface.GetNormal(closestTriangle));
+            }
             if (place != null && pick.SelectBy == vtkSelectBy.Node) place.NodePoint = closestSurface.GetClosestNodePoint(point);
             //
             double itemDistance;
