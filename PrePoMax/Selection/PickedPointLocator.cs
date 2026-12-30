@@ -128,7 +128,8 @@ namespace PrePoMax
                 bool facePick = pick.SelectBy == vtkSelectBy.Surface || pick.SelectBy == vtkSelectBy.SurfaceAngle ||
                                 pick.SelectBy == vtkSelectBy.GeometrySurface ||
                                 pick.SelectBy == vtkSelectBy.GeometrySurfaceAngle;
-                string kindName = facePick && closestSurface.GetEdgeDistance(point) <= tolerance ? "edge" : itemName;
+                string kindName = !facePick ? pick.SelectBy.ToString() :
+                                  closestSurface.GetEdgeDistance(point) <= tolerance ? "edge" : "surface";
                 place = new PickedPlace(pick.PickedPoint, kindName, PartSurface.GetNormal(closestTriangle));
             }
             if (place != null && pick.SelectBy == vtkSelectBy.Node) place.NodePoint = closestSurface.GetClosestNodePoint(point);

@@ -56,7 +56,7 @@ namespace PrePoMax
             return refusal + " The model is built again from the files it was made of, and these cannot be read:" +
                    Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, unreadableFiles) +
                    Environment.NewLine + Environment.NewLine + "The model was not changed. Put the files back" +
-                   " or use Edit - Regenerate Using Other Files.";
+                   " or use Edit - Regenerate History Using Other Files.";
         }
         private void HoldStateBeforeReplay()
         {

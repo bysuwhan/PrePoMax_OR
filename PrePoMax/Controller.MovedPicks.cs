@@ -185,8 +185,9 @@ namespace PrePoMax
                     if (place != null) places.Add(key, place);
                     //
                     string reason = null;
-                    if (locator.IsOnInactivePart(pick, distance)) reason = "is on an inactive part";
-                    else if (distance == double.MaxValue) reason = "is on no active part";
+                    // An item of an inactive part is shown as invalid until the part is active again
+                    if (locator.IsOnInactivePart(pick, distance)) continue;
+                    if (distance == double.MaxValue) reason = "is on no active part";
                     else if (distance > 0)
                     {
                         reason = "is " + FormatPickValue(distance) + " " + _model.UnitSystem.LengthUnitAbbreviation +

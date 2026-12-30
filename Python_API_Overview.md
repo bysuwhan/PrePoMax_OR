@@ -3585,7 +3585,9 @@ all_but_top = pmx.create.selection_by_box('femodel', 'nodes', [0, 0, 0.9], [1, 1
 Seven things to know about how the application resolves a selection:
 
 - **A point pick takes the nearest entity.** A point that does not lie on the model still resolves, to
-  whatever is closest, so a mistyped coordinate selects the wrong face rather than failing. An **area
+  whatever is closest, so a mistyped coordinate selects the wrong face rather than failing. An item made
+  from such a pick is named in one warning once the script ends, with the distance of the point; the same
+  warning names the items whose region moved when the history is regenerated on a changed part. An **area
   pick does not**: it selects only what lies inside its planes, so an empty box resolves to nothing
   and is reported.
 - **Only the named parts are searched.** `part_ids` limits a pick; when it is not given the whole mesh
