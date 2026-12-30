@@ -266,6 +266,7 @@ namespace CaeResults
                 int stepId = -1;
                 int nodalDiameter = -1;
                 int incrementId = -1;
+                double responseFrequency = double.NaN;
                 int eigenvalueNumber = -1;
                 string tmp;
                 string stepKey = null;
@@ -273,6 +274,7 @@ namespace CaeResults
                 Dictionary<double, double> timeFrequency = null;
                 Dictionary<double, double> timeBucklingFactor = null;
                 List<DatDataSet> dataSets = new List<DatDataSet>(blocks.Count);
+                var complexSamples = new Dictionary<(int Step, int Increment, double Time), int>();
                 var dataSetIndices = new Dictionary<(string Field, string Set, int Step, int Increment, long TimeBits), int>(
                     blocks.Count);
                 //
@@ -304,8 +306,11 @@ namespace CaeResults
                                 timeFrequency = null;
                             }
                             else if (stepKey == null) stepKey = GetFrequencyHistorySetName(stepId, nodalDiameter);
+                            if (header == _modalAssuranceCriteriumKey && timeFrequency == null)
+                                timeFrequency = GetTimeFrequencyPairs(frequencyHistoryOutput, stepKey);
                             frequencyHistoryOutput.AppendSets(GetFrequencyDatDataSets(dataSetLines, stepId, nodalDiameter,
-                                                                                     axisymmetric));
+                                                                                     axisymmetric, timeFrequency?.Count ?? 0,
+                                                                                     out responseFrequency));
                         }
                         else if (header == _eigenmodeTurningDirectionKey)
                         {
@@ -325,6 +330,7 @@ namespace CaeResults
                             len = _stepKey.Length;
                             tmp = header.Substring(len, header.Length - len);
                             stepId = int.Parse(tmp);
+                            responseFrequency = double.NaN;
                             nodalDiameter = -1;
                             stepKey = null;
                             timeFrequency = null;
@@ -353,6 +359,11 @@ namespace CaeResults
                                 if (newDataSet.FieldName == null) newDataSet.FieldName = HOFieldNames.Error;
                                 if (stepId != -1) newDataSet.StepId = stepId;
                                 if (incrementId != -1) newDataSet.IncrementId = incrementId;
+                                // The participation factor header gives 13 digits. The seven in a response block
+                                // can round adjacent frequencies to the same key before real and imaginary parts pair.
+                                if (double.IsFinite(responseFrequency) &&
+                                    Math.Abs(newDataSet.Time - responseFrequency) <= 5E-7 * Math.Abs(responseFrequency))
+                                    newDataSet.Time = responseFrequency;
                                 // Steady state dynamics
                                 if (steadyStateDynamics && dataSetIndices.TryGetValue(newDataSet.GetKey(), out int existingIndex))
                                 {
@@ -362,6 +373,15 @@ namespace CaeResults
                                         throw new ArgumentException("The replacement key already exists in the dictionary.",
                                                                     "newKey");
                                     dataSetIndices.Remove(newDataSet.GetKey());
+                                    // The same frequency can recur in another step. Keep the pair together even
+                                    // when a node or integration point is missing from one of the two blocks.
+                                    var key = (newDataSet.StepId, newDataSet.IncrementId, newDataSet.Time);
+                                    if (!complexSamples.TryGetValue(key, out int sample))
+                                    {
+                                        sample = complexSamples.Count + 1;
+                                        complexSamples.Add(key, sample);
+                                    }
+                                    existingDataSet.ComplexSample = newDataSet.ComplexSample = sample;
                                     dataSets[existingIndex] = existingDataSet;
                                     //
                                     newDataSet.FieldName += HOFieldNames.ComplexImaginarySuffix;
@@ -412,8 +432,6 @@ namespace CaeResults
                     }
                 }
                 //
-                errors = errorsList.ToArray();
-                //
                 AddTotalEffectiveModalMassToMassRatio(frequencyHistoryOutput);
                 MergeCyclicFrequencyHistory(frequencyHistoryOutput);
                 allHistoryResults.AppendSets(frequencyHistoryOutput);
@@ -421,9 +439,9 @@ namespace CaeResults
                 //
                 List<string> unscaledSectionMessagesList = new List<string>();
                 HistoryResults historyOutput = GetHistoryOutput(dataSets, hashSuffixFullNames, axisymmetric,
-                                                                plane, twoDModelMesh, unscaledSectionMessagesList);
+                                                                plane, twoDModelMesh, unscaledSectionMessagesList, errorsList);
                 unscaledSectionMessages = unscaledSectionMessagesList.ToArray();
-                AddComplexFields(historyOutput);
+                errors = errorsList.ToArray();
                 AddStressComponents(historyOutput);
                 AddStrainComponents(historyOutput);
                 //
@@ -491,7 +509,7 @@ namespace CaeResults
                     theName == _participationFactorsForFrequencyKey ||
                     // Complex
                     theName == _participationFactorsForModeKey ||
-                    theName == _modalAssuranceCriteriumKey || theName == _bucklingFactorKey)
+                    theName == _bucklingFactorKey)
                 {
                     if (line.StartsWith(_participationFactorsForFrequencyKey, StringComparison.OrdinalIgnoreCase))
                         steadyStateDynamics = true;
@@ -499,6 +517,23 @@ namespace CaeResults
                     while (emptyLines < 3 && (line = reader.ReadTrimmedLine()) != null)
                     {
                         if (line.Length == 0) emptyLines++;
+                        else dataSet.Add(line);
+                    }
+                }
+                else if (theName == _modalAssuranceCriteriumKey)
+                {
+                    // There is no column header between the title and the matrix.
+                    while ((line = reader.ReadTrimmedLine()) != null)
+                    {
+                        if (line.Length == 0)
+                        {
+                            if (dataSet.Count > 1) break;
+                        }
+                        else if (GetFieldName(line) != null)
+                        {
+                            pending = line;
+                            break;
+                        }
                         else dataSet.Add(line);
                     }
                 }
@@ -1035,8 +1070,9 @@ namespace CaeResults
             return -1;
         }
         static private HistoryResults GetFrequencyDatDataSets(string[] dataSetLines, int stepId, int nodalDiameter,
-                                                              bool axisymmetric)
+                                                              bool axisymmetric, int modeCount, out double responseFrequency)
         {
+            responseFrequency = double.NaN;
             int len;
             int firstDataRowId = 1;
             double factor = 1;
@@ -1130,6 +1166,7 @@ namespace CaeResults
                 len = _participationFactorsForFrequencyKey.Length;
                 timeFrequency = dataSetLines[0].Substring(len, dataSetLines[0].Length - len).Trim();
                 tmp = timeFrequency.Split(_spaceSplitter, StringSplitOptions.RemoveEmptyEntries);
+                responseFrequency = ParseStringToDouble(tmp[0]);
                 entryName = HOFieldNames.ParticipationFactorsForFrequency + "_" + tmp[0];
                 componentNames = new string[] { HOComponentNames.FREQUENCY, HOComponentNames.PAR_FACTOR,
                                                 HOComponentNames.PAR_FACTOR_IM };
@@ -1154,9 +1191,10 @@ namespace CaeResults
                 //
                 historyResultFieldName = HOFieldNames.Factor;
                 //
-                tmp = dataSetLines[firstDataRowId].Split(_spaceSplitter, StringSplitOptions.RemoveEmptyEntries);
                 entryName = HOFieldNames.ModalAssuranceCriterium;
-                componentNames = new string[tmp.Length];
+                if (modeCount == 0)
+                    modeCount = dataSetLines[firstDataRowId].Split(_spaceSplitter, StringSplitOptions.RemoveEmptyEntries).Length;
+                componentNames = new string[modeCount];
                 for (int i = 0; i < componentNames.Length; i++)
                 {
                     componentNames[i] = HOComponentNames.MODE + "_" + (i + 1);
@@ -1174,6 +1212,11 @@ namespace CaeResults
             //
             for (int i = firstDataRowId; i < dataSetLines.Length; i++)
             {
+                if (entryName == HOFieldNames.ModalAssuranceCriterium)
+                {
+                    valuesList.Add(ReadModalAssuranceRow(dataSetLines, ref i, modeCount));
+                    continue;
+                }
                 rowValues = ParseValues(dataSetLines[i], false, out _);
                 if (rowValues.Length >= 2)
                 {
@@ -1216,6 +1259,24 @@ namespace CaeResults
             }
             //
             return historyResults;
+        }
+        static private double[] ReadModalAssuranceRow(string[] lines, ref int index, int modeCount)
+        {
+            // CalculiX wraps a base mode after every 15 coefficients. Use the actual number of complex modes,
+            // which can differ from the requested number, including a final line with a single coefficient.
+            double[] values = ParseValues(lines[index], false, out _);
+            if (values.Length == modeCount) return values;
+            double[] row = new double[modeCount];
+            int offset = 0;
+            while (values.Length == Math.Min(15, modeCount - offset))
+            {
+                values.CopyTo(row, offset);
+                offset += values.Length;
+                if (offset == modeCount) return row;
+                if (++index >= lines.Length) break;
+                values = ParseValues(lines[index], false, out _);
+            }
+            throw new CaeException("The modal assurance matrix has an incomplete or inconsistent row.");
         }
         static private HistoryResults GetComplexFrequencyTurningDirection(string[] dataSetLines, int stepId, int nodalDiameter)
         {
@@ -1523,13 +1584,20 @@ namespace CaeResults
         static private HistoryResults GetHistoryOutput(List<DatDataSet> dataSets,
                                                        Dictionary<string, string> hashSuffixFullNames, bool axisymmetric,
                                                        bool plane, FeMesh twoDModelMesh,
-                                                       List<string> unscaledSectionMessages)
+                                                       List<string> unscaledSectionMessages, List<string> errors)
         {
             // Estimate the sample count from blocks with the same shape. Only reserve storage for the first
             // block of a field so that changing contact faces cannot multiply the reservation at every increment.
             var blockCounts = new Dictionary<(string Field, string Set, int Rows, int Width), int>();
+            int sampleCount = 0;
+            HashSet<double> frequencies = new HashSet<double>();
             foreach (var block in dataSets)
             {
+                if (block.ComplexSample > sampleCount)
+                {
+                    sampleCount = block.ComplexSample;
+                    frequencies.Add(block.Time);
+                }
                 if (block.PackedValues == null) continue;
                 var key = (block.FieldName, block.SetName, block.Locals.Length, block.ComponentNames.Length);
                 blockCounts.TryGetValue(key, out int count);
@@ -1548,6 +1616,7 @@ namespace CaeResults
             int previousOffset = 0;
             Dictionary<HistoryResultField, double> latestTimes = new Dictionary<HistoryResultField, double>();
             HashSet<HistoryResultEntries> toAverage = new HashSet<HistoryResultEntries>();
+            Dictionary<HistoryResultEntries, List<int>> sparseSamples = new Dictionary<HistoryResultEntries, List<int>>();
             double time;
             double factor;
             //
@@ -1582,10 +1651,13 @@ namespace CaeResults
                     set.Fields.Add(field.Name, field);
                 }
                 if (repairedDataSet.Locals.Length == 0) continue;
-                bool sumFaces = _contactFaceSumFieldNames.Contains(field.Name);
-                bool averageFaces = field.Name == HOFieldNames.RelativeContactDisplacement ||
-                                    field.Name == HOFieldNames.ContactStress;
-                bool checkTime = sumFaces || averageFaces || field.Name == HOFieldNames.TotalNumberOfContactElements;
+                string fieldName = HOFieldNames.GetNoSuffixName(field.Name);
+                int sample = dataSet.ComplexSample;
+                bool sumFaces = _contactFaceSumFieldNames.Contains(fieldName);
+                bool averageFaces = fieldName == HOFieldNames.RelativeContactDisplacement || fieldName == HOFieldNames.ContactStress;
+                bool contactCount = fieldName == HOFieldNames.TotalNumberOfContactElements;
+                bool checkTime = sample == 0 && (sumFaces || averageFaces || contactCount);
+                int duplicates = 0;
                 // At a new maximum only the last sample can match. For out-of-order blocks retain the full search.
                 bool searchEarlier = false;
                 if (checkTime)
@@ -1597,7 +1669,12 @@ namespace CaeResults
                 string[] names = repairedDataSet.ComponentNames;
                 int offset = 0;
                 if (names.Length > 0 && names[0] == "Id") offset = names[1] == "Int.Pnt." ? 2 : 1;
-                bool surfaceLoads = axisymmetric && HOFieldNames.GetNoSuffixName(field.Name) == HOFieldNames.SurfaceLoads;
+                bool surfaceLoads = axisymmetric && fieldName == HOFieldNames.SurfaceLoads;
+                bool tensor = fieldName == HOFieldNames.Stresses || fieldName == HOFieldNames.Strains ||
+                              fieldName == HOFieldNames.MechanicalStrains;
+                bool vector = sample > 0 && (fieldName == HOFieldNames.Displacements || fieldName == HOFieldNames.Velocities ||
+                                             fieldName == HOFieldNames.Forces);
+                int skipped = 0;
                 if (columns.Length < names.Length) columns = new (HistoryResultComponent, double)[names.Length];
                 int initialized = 0;
                 // Repeated increments usually list the same nodes or integration points in the same order.
@@ -1611,6 +1688,13 @@ namespace CaeResults
                 for (int i = 0; i < repairedDataSet.Locals.Length; i++)
                 {
                     ReadOnlySpan<double> values = repairedDataSet.GetRow(i);
+                    // Components share a sample. A missing column can shift every subsequent component.
+                    if ((tensor && (offset != 2 || names.Length != 8 || !IsCompleteRow(values, 2, 8))) ||
+                        (vector && (offset != 1 || names.Length != 4 || !IsCompleteRow(values, 1, 4))))
+                    {
+                        skipped++;
+                        continue;
+                    }
                     string valueId = null;
                     if (offset > 0)
                     {
@@ -1659,22 +1743,64 @@ namespace CaeResults
                             }
                             component.Entries.Add(entries.Name, entries);
                         }
-                        if (checkTime && entries.Time.Count > 0 &&
-                            (entries.Time[^1].Equals(time) || (searchEarlier && entries.Time.Contains(time))))
+                        // Repeated face contributions belong to the same solver sample. A later sweep at
+                        // the same frequency is a new sample, even for an entry missing from earlier sweeps.
+                        List<int> indices = null;
+                        if (sample > 0 && sparseSamples.Count > 0) sparseSamples.TryGetValue(entries, out indices);
+                        int lastSample = indices == null ? entries.Values.Count : indices[^1];
+                        bool sameTime = checkTime && entries.Time.Count > 0 &&
+                                        (entries.Time[^1].Equals(time) || (searchEarlier && entries.Time.Contains(time)));
+                        if (sameTime || (sample > 0 && sample <= lastSample))
                         {
-                            if (sumFaces || averageFaces)
+                            if ((sameTime || sample == lastSample) && (sumFaces || averageFaces))
                             {
                                 entries.SumValue(values[j + offset] * componentFactor);
                                 if (averageFaces) toAverage.Add(entries);
                             }
+                            else if (!contactCount && j == 0) duplicates++;
                         }
-                        else entries.Add(time, values[j + offset] * componentFactor);
+                        else
+                        {
+                            if (sample > 0)
+                            {
+                                // Only an incomplete series needs explicit sample numbers.
+                                if (indices != null) indices.Add(sample);
+                                else if (sample != entries.Values.Count + 1)
+                                {
+                                    indices = new List<int>();
+                                    for (int k = 1; k <= entries.Values.Count; k++) indices.Add(k);
+                                    indices.Add(sample);
+                                    sparseSamples.Add(entries, indices);
+                                }
+                            }
+                            entries.Add(time, values[j + offset] * componentFactor);
+                        }
                     }
                 }
+                if (duplicates > 0)
+                    errors.Add($"Skipped {duplicates} duplicate or out-of-order row(s) for {field.Name} in {set.Name} " +
+                               $"at frequency {time}.");
+                if (skipped > 0)
+                    errors.Add($"Skipped {skipped} incomplete or invalid {(tensor ? "tensor" : "vector")} row(s) " +
+                               $"for {field.Name} in {set.Name} at time or frequency {time}.");
             }
             // Only repeated contact values can have a count above one.
             foreach (HistoryResultEntries entry in toAverage) entry.ComputeAverage();
+            AddComplexFields(historyOutput, sparseSamples, sampleCount > frequencies.Count ? sampleCount : 0, errors);
             return historyOutput;
+        }
+        static private bool IsCompleteRow(ReadOnlySpan<double> values, int identifiers, int width)
+        {
+            if (values.Length != width) return false;
+            for (int i = 0; i < identifiers; i++)
+            {
+                if (!double.IsInteger(values[i])) return false;
+            }
+            for (int i = identifiers; i < values.Length; i++)
+            {
+                if (!double.IsFinite(values[i])) return false;
+            }
+            return true;
         }
         static private double GetAxisymmetricModeFactor(DatDataSet dataSet)
         {
@@ -1894,7 +2020,22 @@ namespace CaeResults
             return dataSet;
         }
         //
-        static private void AddComplexFields(HistoryResults historyOutput)
+        static private void SetSolverSampleIds(HistoryResultField field, int sampleCount,
+                                               Dictionary<HistoryResultEntries, List<int>> sparseSamples)
+        {
+            foreach (HistoryResultComponent component in field.Components.Values)
+            {
+                foreach (HistoryResultEntries entry in component.Entries.Values)
+                {
+                    if (entry.Values.Count >= sampleCount) continue;
+                    // If only the last sweep is missing, no later row revealed the gap during parsing.
+                    entry.SolverSampleIds = sparseSamples.TryGetValue(entry, out List<int> ids)
+                        ? ids.ToArray() : Enumerable.Range(1, entry.Values.Count).ToArray();
+                }
+            }
+        }
+        static private void AddComplexFields(HistoryResults historyOutput, Dictionary<HistoryResultEntries, List<int>> sparseSamples,
+                                             int repeatedSampleCount, List<string> errors)
         {
             HistoryResultField fieldR;
             HistoryResultField fieldI;
@@ -1904,14 +2045,6 @@ namespace CaeResults
             HistoryResultComponent compI;
             HistoryResultComponent compMag;
             HistoryResultComponent compPha;
-            HistoryResultEntries entryR;
-            HistoryResultEntries entryI;
-            HistoryResultEntries entryMag;
-            HistoryResultEntries entryPha;
-            double[] real;
-            double[] imaginary;
-            double[] mag;
-            double[] pha;
             HashSet<string> complexFieldNames = new HashSet<string>();
             foreach (var setsEntry in historyOutput.Sets)
             {
@@ -1927,6 +2060,12 @@ namespace CaeResults
                     if (setsEntry.Value.Fields.TryGetValue(complexFieldName + HOFieldNames.ComplexRealSuffix, out fieldR) &&
                         setsEntry.Value.Fields.TryGetValue(complexFieldName + HOFieldNames.ComplexImaginarySuffix, out fieldI))
                     {
+                        if (repeatedSampleCount > 0)
+                        {
+                            SetSolverSampleIds(fieldR, repeatedSampleCount, sparseSamples);
+                            SetSolverSampleIds(fieldI, repeatedSampleCount, sparseSamples);
+                        }
+                        bool incomplete = fieldR.Components.Count != fieldI.Components.Count;
                         fieldMag = new HistoryResultField(complexFieldName + HOFieldNames.ComplexMagnitudeSuffix);
                         fieldPha = new HistoryResultField(complexFieldName + HOFieldNames.ComplexPhaseSuffix);
                         //
@@ -1939,51 +2078,100 @@ namespace CaeResults
                             if (fieldR.Components.TryGetValue(componentName, out compR) &&
                                 fieldI.Components.TryGetValue(componentName, out compI))
                             {
-                                foreach (var entryName in compR.Entries.Keys)
+                                if (compR.Entries.Count != compI.Entries.Count) incomplete = true;
+                                foreach (var entry in compR.Entries)
                                 {
-                                    entryMag = new HistoryResultEntries(entryName, false);
-                                    entryPha = new HistoryResultEntries(entryName, false);
-                                    //
-                                    if (compR.Entries.TryGetValue(entryName, out entryR) &&
-                                        compI.Entries.TryGetValue(entryName, out entryI))
+                                    if (!compI.Entries.TryGetValue(entry.Key, out HistoryResultEntries entryI))
                                     {
-                                        real = entryR.Values.ToArray();
-                                        imaginary = entryI.Values.ToArray();
-                                        mag = new double[Math.Min(real.Length, imaginary.Length)];
-                                        pha = new double[mag.Length];
-                                        for (int i = 0; i < mag.Length; i++)
-                                        {
-                                            mag[i] = Tools.GetComplexMagnitude(real[i], imaginary[i]);
-                                            pha[i] = Tools.GetComplexPhaseDeg(real[i], imaginary[i]);
-                                        }
-                                        //
-                                        entryMag.Time = entryR.Time;
-                                        entryMag.Values = mag.ToList();
-                                        compMag.Entries.Add(entryMag.Name, entryMag);
-                                        //
-                                        entryPha.Time = entryR.Time;
-                                        entryPha.Values = pha.ToList();
-                                        compPha.Entries.Add(entryPha.Name, entryPha);
+                                        incomplete = true;
+                                        continue;
                                     }
+                                    if (!AddPolarEntries(entry.Value, entryI, compMag, compPha, sparseSamples))
+                                        incomplete = true;
                                 }
                             }
+                            else incomplete = true;
                             fieldMag.Components.Add(compMag.Name, compMag);
                             fieldPha.Components.Add(compPha.Name, compPha);
                         }
                         //
+                        if (incomplete)
+                            errors.Add($"Some real and imaginary samples do not match for {complexFieldName} in {setsEntry.Key}. " +
+                                       "Magnitude and phase include only complete pairs.");
                         setsEntry.Value.Fields.Add(fieldMag.Name, fieldMag);
                         setsEntry.Value.Fields.Add(fieldPha.Name, fieldPha);
                     }
                 }
             }
         }
+        static private bool AddPolarEntries(HistoryResultEntries real, HistoryResultEntries imaginary,
+                                            HistoryResultComponent magnitude, HistoryResultComponent phase,
+                                            Dictionary<HistoryResultEntries, List<int>> sparseSamples)
+        {
+            sparseSamples.TryGetValue(real, out List<int> realSamples);
+            sparseSamples.TryGetValue(imaginary, out List<int> imaginarySamples);
+            List<double> magnitudes = AddDerivedValues(magnitude, real.Name, real);
+            List<double> phases = AddDerivedValues(phase, real.Name, real);
+            bool dense = realSamples == null && imaginarySamples == null && real.Values.Count == imaginary.Values.Count;
+            List<double> times = dense ? null : new List<double>(real.Values.Count);
+            List<int> samples = real.SolverSampleIds == null && imaginary.SolverSampleIds == null ? null : new List<int>();
+            int i = 0;
+            int j = 0;
+            while (i < real.Values.Count && j < imaginary.Values.Count)
+            {
+                int sampleR = realSamples == null ? i + 1 : realSamples[i];
+                int sampleI = imaginarySamples == null ? j + 1 : imaginarySamples[j];
+                if (sampleR < sampleI) i++;
+                else if (sampleR > sampleI) j++;
+                else
+                {
+                    samples?.Add(sampleR);
+                    times?.Add(real.Time[i]);
+                    magnitudes.Add(Tools.GetComplexMagnitude(real.Values[i], imaginary.Values[j]));
+                    phases.Add(Tools.GetComplexPhaseDeg(real.Values[i], imaginary.Values[j]));
+                    i++;
+                    j++;
+                }
+            }
+            if (magnitudes.Count == 0)
+            {
+                magnitude.Entries.Remove(real.Name);
+                phase.Entries.Remove(real.Name);
+                return false;
+            }
+            if (times != null)
+            {
+                magnitude.Entries[real.Name].Time = times;
+                phase.Entries[real.Name].Time = times;
+            }
+            if (samples != null)
+            {
+                int[] ids = samples.ToArray();
+                magnitude.Entries[real.Name].SolverSampleIds = ids;
+                phase.Entries[real.Name].SolverSampleIds = ids;
+            }
+            return magnitudes.Count == real.Values.Count && magnitudes.Count == imaginary.Values.Count;
+        }
         static private List<double> AddDerivedValues(HistoryResultComponent component, string name, HistoryResultEntries source)
         {
             HistoryResultEntries entry = new HistoryResultEntries(name, false);
             entry.Time = source.Time;
+            entry.SolverSampleIds = source.SolverSampleIds;
             entry.Values.Capacity = source.Values.Count;
             component.Entries.Add(name, entry);
             return entry.Values;
+        }
+        static private double GetMises(double xx, double yy, double zz, double xy, double yz, double zx)
+        {
+            double a = xx - yy;
+            double b = yy - zz;
+            double c = zz - xx;
+            double squared = 0.5 * (a * a + b * b + c * c) + 3 * (xy * xy + yz * yz + zx * zx);
+            if (squared >= 1E-300 && double.IsFinite(squared)) return Math.Sqrt(squared);
+            if (a == 0 && b == 0 && c == 0 && xy == 0 && yz == 0 && zx == 0) return 0;
+            double normal = double.Hypot(double.Hypot(a, b), c) / Math.Sqrt(2);
+            double shear = double.Hypot(double.Hypot(xy, yz), zx) * Math.Sqrt(3);
+            return double.Hypot(normal, shear);
         }
         static private void AddStressComponents(HistoryResults historyOutput)
         {
@@ -1998,6 +2186,7 @@ namespace CaeResults
             {
                 foreach (var fieldEntry in setsEntry.Value.Fields)
                 {
+                    if (fieldEntry.Value.Components.Count == 0) continue;
                     string noSuffixName = HOFieldNames.GetNoSuffixName(fieldEntry.Key);
                     //
                     if (noSuffixName == HOFieldNames.Stresses &&
@@ -2018,9 +2207,6 @@ namespace CaeResults
                         double s12;
                         double s23;
                         double s31;
-                        double I1;
-                        double I2;
-                        double I3;
                         double sp1, sp2, sp3;                        
                         //
                         foreach (var source in fieldEntry.Value.Components[HOComponentNames.S11].Entries)
@@ -2042,18 +2228,6 @@ namespace CaeResults
                             //
                             for (int i = 0; i < values[0].Count; i++)
                             {
-                                mises.Add(Math.Sqrt(0.5 * (
-                                                               Math.Pow(values[0][i] - values[1][i], 2)
-                                                             + Math.Pow(values[1][i] - values[2][i], 2)
-                                                             + Math.Pow(values[2][i] - values[0][i], 2)
-                                                             + 6 * (
-                                                                      Math.Pow(values[3][i], 2)
-                                                                    + Math.Pow(values[4][i], 2)
-                                                                    + Math.Pow(values[5][i], 2)
-                                                                   )
-                                                            )
-                                                     ));
-                                //
                                 s11 = values[0][i];
                                 s22 = values[1][i];
                                 s33 = values[2][i];
@@ -2061,26 +2235,20 @@ namespace CaeResults
                                 s23 = values[4][i];
                                 s31 = values[5][i];
                                 //
-                                I1 = s11 + s22 + s33;
-                                I2 = s11 * s22 + s22 * s33 + s33 * s11 -
-                                     Math.Pow(s12, 2.0) - Math.Pow(s23, 2.0) - Math.Pow(s31, 2.0);
-                                I3 = s11 * s22 * s33 - s11 * Math.Pow(s23, 2.0) -
-                                     s22 * Math.Pow(s31, 2.0) - s33 * Math.Pow(s12, 2.0) + 2.0 * s12 * s23 * s31;
-                                //
-                                sp1 = sp2 = sp3 = 0;
-                                Tools.SolveQubicEquationDepressedCubic(1.0, -I1, I2, -I3, ref sp1, ref sp2, ref sp3);
-                                Tools.Sort3_descending(ref sp1, ref sp2, ref sp3);
+                                mises.Add(GetMises(s11, s22, s33, s12, s23, s31));
+                                Tools.GetPrincipalValuesFromMatrix(s11, s22, s33, s12, s23, s31,
+                                                                   out sp1, out sp2, out sp3, out double range);
                                 //
                                 if (double.IsNaN(sp1)) sp1 = 0;
                                 if (double.IsNaN(sp2)) sp2 = 0;
                                 if (double.IsNaN(sp3)) sp3 = 0;
                                 //
-                                signedMax.Add(Math.Abs(sp1) > Math.Abs(sp3) ? (float)sp1 : (float)sp3);
+                                signedMax.Add(Math.Abs(sp1) > Math.Abs(sp3) ? sp1 : sp3);
                                 maximum.Add(sp1);
                                 middle.Add(sp2);
                                 minimum.Add(sp3);
                                 //
-                                tresca.Add(sp1 - sp3);
+                                tresca.Add(double.IsNaN(range) ? 0 : range);
                             }
                         }
                         //
@@ -2100,6 +2268,7 @@ namespace CaeResults
             {
                 foreach (var fieldEntry in setsEntry.Value.Fields)
                 {
+                    if (fieldEntry.Value.Components.Count == 0) continue;
                     string noSuffixName = HOFieldNames.GetNoSuffixName(fieldEntry.Key);
                     //
                     if ((noSuffixName == HOFieldNames.Strains || noSuffixName == HOFieldNames.MechanicalStrains) &&
@@ -2120,9 +2289,6 @@ namespace CaeResults
                         double e12;
                         double e23;
                         double e31;
-                        double I1;
-                        double I2;
-                        double I3;
                         double ep1, ep2, ep3;
                         //
                         foreach (var source in fieldEntry.Value.Components[HOComponentNames.E11].Entries)
@@ -2145,18 +2311,6 @@ namespace CaeResults
                             for (int i = 0; i < values[0].Count; i++)
                             {
                                 // Equivalent strain = 2/3 * von Mises equation strain
-                                mises.Add(2.0 / 3.0 * Math.Sqrt(0.5 * (
-                                                                          Math.Pow(values[0][i] - values[1][i], 2)
-                                                                        + Math.Pow(values[1][i] - values[2][i], 2)
-                                                                        + Math.Pow(values[2][i] - values[0][i], 2)
-                                                                        + 6 * (
-                                                                                 Math.Pow(values[3][i], 2)
-                                                                               + Math.Pow(values[4][i], 2)
-                                                                               + Math.Pow(values[5][i], 2)
-                                                                              )
-                                                                       )
-                                                                ));
-                                //
                                 e11 = values[0][i];
                                 e22 = values[1][i];
                                 e33 = values[2][i];
@@ -2164,26 +2318,20 @@ namespace CaeResults
                                 e23 = values[4][i];
                                 e31 = values[5][i];
                                 //
-                                I1 = e11 + e22 + e33;
-                                I2 = e11 * e22 + e22 * e33 + e33 * e11 -
-                                     Math.Pow(e12, 2.0) - Math.Pow(e23, 2.0) - Math.Pow(e31, 2.0);
-                                I3 = e11 * e22 * e33 - e11 * Math.Pow(e23, 2.0) -
-                                     e22 * Math.Pow(e31, 2.0) - e33 * Math.Pow(e12, 2.0) + 2.0 * e12 * e23 * e31;
-                                //
-                                ep1 = ep2 = ep3 = 0;
-                                Tools.SolveQubicEquationDepressedCubic(1.0, -I1, I2, -I3, ref ep1, ref ep2, ref ep3);
-                                Tools.Sort3_descending(ref ep1, ref ep2, ref ep3);
+                                mises.Add(2.0 / 3.0 * GetMises(e11, e22, e33, e12, e23, e31));
+                                Tools.GetPrincipalValuesFromMatrix(e11, e22, e33, e12, e23, e31,
+                                                                   out ep1, out ep2, out ep3, out double range);
                                 //
                                 if (double.IsNaN(ep1)) ep1 = 0;
                                 if (double.IsNaN(ep2)) ep2 = 0;
                                 if (double.IsNaN(ep3)) ep3 = 0;
                                 //
-                                signedMax.Add(Math.Abs(ep1) > Math.Abs(ep3) ? (float)ep1 : (float)ep3);
+                                signedMax.Add(Math.Abs(ep1) > Math.Abs(ep3) ? ep1 : ep3);
                                 maximum.Add(ep1);
                                 middle.Add(ep2);
                                 minimum.Add(ep3);
                                 //
-                                tresca.Add(ep1 - ep3);
+                                tresca.Add(double.IsNaN(range) ? 0 : range);
                             }
                         }
                         //
