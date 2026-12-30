@@ -5765,24 +5765,40 @@ namespace CaeResults
             // A step or increment selection can look like an ordinary single sweep. Keep its original
             // positions when a frequency repeats so an XY plot against all steps uses just that sweep.
             if (samples.Count == 0) return null;
-            foreach (FieldData sample in samples)
+            HashSet<float> times = new HashSet<float>();
+            List<(int Step, int Increment)> sweeps = new List<(int, int)>();
+            List<(int Step, int Increment)> other = new List<(int, int)>();
+            bool staticFirstStep = false;
+            foreach (var entry in _firstFieldByIncrement)
             {
-                if (sample.StepType != StepTypeEnum.SteadyStateDynamics) return null;
+                if (entry.Key.Step == 1 && entry.Value.StepType == StepTypeEnum.Static) staticFirstStep = true;
+                times.Add(entry.Value.Time);
+                if (entry.Value.StepType == StepTypeEnum.SteadyStateDynamics) sweeps.Add(entry.Key);
+                else other.Add(entry.Key);
             }
-            HashSet<(int Step, int Increment)> positions = new HashSet<(int, int)>();
-            HashSet<float> frequencies = new HashSet<float>();
-            foreach (FieldData data in _fields.Keys)
+            if (sweeps.Count == 0 || (other.Count == 0 && samples.Count == sweeps.Count)) return null;
+            // A static first step also has an implicit zero increment.
+            if (staticFirstStep && !_firstFieldByIncrement.ContainsKey((1, 0)))
             {
-                if (data.StepType == StepTypeEnum.SteadyStateDynamics && positions.Add((data.StepId, data.StepIncrementId)))
-                    frequencies.Add(data.Time);
+                times.Add(0);
+                other.Add((1, 0));
             }
-            if (samples.Count == positions.Count || frequencies.Count == positions.Count) return null;
+            if (times.Count == sweeps.Count + other.Count) return null;
             //
-            (int Step, int Increment)[] ordered = positions.ToArray();
-            Array.Sort(ordered);
+            // Real histories can include modal or static steps. Keep their positions separate from the
+            // one-based sweep indices shared with the imaginary field and the DAT file.
+            sweeps.Sort();
+            other.Sort();
             int[] ids = new int[samples.Count];
             for (int i = 0; i < samples.Count; i++)
-                ids[i] = Array.BinarySearch(ordered, (samples[i].StepId, samples[i].StepIncrementId)) + 1;
+            {
+                FieldData sample = samples[i];
+                (int, int) position = (sample.StepId, sample.StepIncrementId);
+                bool steady = sample.StepType == StepTypeEnum.SteadyStateDynamics;
+                int index = (steady ? sweeps : other).BinarySearch(position);
+                if (index < 0) throw new CaeException("The selected history sample has no matching result increment.");
+                ids[i] = steady ? index + 1 : index - other.Count;
+            }
             return ids;
         }
         private static void SetSweepIds(HistoryResultComponent component, int[] ids)

@@ -30,7 +30,8 @@ namespace CaeResults
         [PmxKey(2)] private List<int> _count;
         [PmxKey(3)] private bool _local;
         [PmxKey(4)] private string _unit;
-        // Only incomplete frequency sweeps need explicit positions in the solver's sequence.
+        // Incomplete or mixed sweeps retain solver positions. Positive IDs index the steady-state
+        // samples and negative IDs order any other increments independently.
         [PmxKey(5)] private int[] _solverSampleIds;
         private const int SolverSamplesTag = 0x31504D53; // SMP1
 
@@ -200,11 +201,16 @@ namespace CaeResults
                         if (br.BaseStream.Length - br.BaseStream.Position < (long)count * sizeof(int))
                             throw new InvalidDataException("Incomplete history sample identifiers.");
                         int[] ids = new int[count];
+                        int sweep = 0;
+                        int other = int.MinValue;
                         for (int i = 0; i < count; i++)
                         {
-                            ids[i] = br.ReadInt32();
-                            if (ids[i] <= 0 || (i > 0 && ids[i] <= ids[i - 1]))
+                            int id = br.ReadInt32();
+                            if (id == 0 || id <= (id > 0 ? sweep : other))
                                 throw new InvalidDataException("Invalid history sample order.");
+                            if (id > 0) sweep = id;
+                            else other = id;
+                            ids[i] = id;
                         }
                         historyResultEntries._solverSampleIds = ids;
                     }
@@ -245,7 +251,7 @@ namespace CaeResults
         }
         internal void KeepSolverSample(int id)
         {
-            int row = _solverSampleIds == null ? id - 1 : Array.BinarySearch(_solverSampleIds, id);
+            int row = _solverSampleIds == null ? id - 1 : Array.IndexOf(_solverSampleIds, id);
             if (row < 0 || row >= _values.Count)
             {
                 _time = new List<double>();

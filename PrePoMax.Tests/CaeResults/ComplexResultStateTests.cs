@@ -536,6 +536,82 @@ namespace PrePoMax.Tests
                 Assert.Equal(new object[] { -4.0, -6.0 }, rows[1]);
             }
         }
+        [Theory]
+        [InlineData(2, false, false)]
+        [InlineData(3, false, true)]
+        [InlineData(2, true, true)]
+        [InlineData(3, true, false)]
+        public void MixedHistory_MatchesSelectedSweepAfterStaticRows(int step, bool reverse, bool save)
+        {
+            FeResults results = CreateRepeatedFieldSweeps();
+            string[] components = new string[] { "U1" };
+            var real = new ResultHistoryOutputFromField("AllReal", null, RegionTypeEnum.Selection, "DISP", components);
+            real.CreationIds = new int[] { 9 };
+            results.AddResultHistoryOutput(real);
+            var imaginary = new ResultHistoryOutputFromField("Pick", null, RegionTypeEnum.Selection, "DISP", components);
+            imaginary.CreationIds = new int[] { 9 };
+            imaginary.StepId = step;
+            imaginary.ComplexResultType = ComplexResultTypeEnum.Imaginary;
+            results.AddResultHistoryOutput(imaginary);
+            if (save) results = RoundTrip(results, true);
+            HistoryResultData a = new HistoryResultData("AllReal", "DISP", "U1");
+            HistoryResultData b = new HistoryResultData("Pick", "DISP", "U1");
+            results.AddResultHistoryOutput(new ResultHistoryOutputXY("Both", reverse ? b : a, reverse ? a : b));
+            results.GetHistoryOutputData(new HistoryResultData("Both", "XY", "VALUE"), out _, out object[][] rows, false);
+            Assert.Equal(2, rows.Length);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                double value = step * (i + 1);
+                Assert.Equal(value, rows[i][reverse ? 1 : 0]);
+                Assert.Equal(-value, rows[i][reverse ? 0 : 1]);
+            }
+        }
+        [Theory]
+        [InlineData(true, false, 3)]
+        [InlineData(true, true, 3)]
+        [InlineData(true, false, 4)]
+        [InlineData(true, true, 4)]
+        [InlineData(false, false, 2)]
+        [InlineData(false, true, 3)]
+        public void MixedHistory_DistinguishesModalAndForcedRowsAtTheSameFrequency(bool twoSweeps, bool reverse, int selected)
+        {
+            FeResults results = CreateSweeps();
+            string[] vector = new string[] { "U1", "U2", "U3" };
+            for (int step = 2; step <= (twoSweeps ? 4 : 3); step++)
+            {
+                for (int i = 1; i <= 2; i++)
+                {
+                    if (step == 3) AddField(results, "DISP", vector, i, 300, StepTypeEnum.Frequency, step);
+                    else
+                    {
+                        AddField(results, "DISP", vector, i, step, StepTypeEnum.SteadyStateDynamics, step);
+                        AddField(results, "DISPI", vector, i, -step, StepTypeEnum.SteadyStateDynamics, step);
+                    }
+                }
+            }
+            results.PrepareComplexResults();
+            foreach (int step in new int[] { -1, selected })
+            {
+                string name = step == -1 ? "AllReal" : "Pick";
+                var output = new ResultHistoryOutputFromField(name, null, RegionTypeEnum.Selection, "DISP", new string[] { "U1" });
+                output.CreationIds = new int[] { 9 };
+                output.StepId = step;
+                if (step > 0 && step != 3) output.ComplexResultType = ComplexResultTypeEnum.Imaginary;
+                results.AddResultHistoryOutput(output);
+            }
+            results = RoundTrip(results, reverse);
+            HistoryResultData a = new HistoryResultData("AllReal", "DISP", "U1");
+            HistoryResultData b = new HistoryResultData("Pick", "DISP", "U1");
+            results.AddResultHistoryOutput(new ResultHistoryOutputXY("Both", reverse ? b : a, reverse ? a : b));
+            results.GetHistoryOutputData(new HistoryResultData("Both", "XY", "VALUE"), out _, out object[][] rows, false);
+            Assert.Equal(2, rows.Length);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                double value = (selected == 3 ? 300 : selected) * (i + 1);
+                Assert.Equal(value, rows[i][reverse ? 1 : 0]);
+                Assert.Equal(selected == 3 ? value : -value, rows[i][reverse ? 0 : 1]);
+            }
+        }
         private static FeResults CreateRepeatedFieldSweeps()
         {
             FeResults results = CreateSweeps();

@@ -276,13 +276,13 @@ namespace CaeResults
             {
                 // A node missing one entire sweep still looks like a single-valued interpolation curve.
                 // Match by the original solver position before considering any interpolation.
-                int j = 0;
+                // Other step types can be interleaved with the sweeps in a real field history.
+                int count = Math.Min(source.Time.Count, source.Values.Count);
+                Dictionary<int, int> rows = new Dictionary<int, int>(count);
+                for (int i = 0; i < count; i++) rows.Add(source.GetSolverSampleId(i), i);
                 for (int i = 0; i < values.Length; i++)
                 {
-                    int id = reference.GetSolverSampleId(i);
-                    while (j < source.Time.Count && source.GetSolverSampleId(j) < id) j++;
-                    if (j == source.Time.Count) break;
-                    if (j < source.Values.Count && source.GetSolverSampleId(j) == id &&
+                    if (rows.TryGetValue(reference.GetSolverSampleId(i), out int j) &&
                         HistoryResultEntries.SameSampleTime(source.Time[j], reference.Time[i], mixedPrecision))
                         values[i] = source.Values[j];
                 }
