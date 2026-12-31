@@ -1,4 +1,4 @@
-// PrePoMax - Copyright (C) 2016-2026 Matej Borovinšek
+﻿// PrePoMax - Copyright (C) 2016-2026 Matej Borovinšek
 //
 // Licensed under the terms defined in the LICENSE file located in the root directory of this source code.
 //
@@ -15,26 +15,26 @@ using GmshCommon;
 namespace CaeMesh
 {
     /// <summary>
-    /// Gives the straight edges that face each other across strips narrower than an element is long the same planned nodes. Each
-    /// of them is planned for the holes and the cuts of the face on its other side: nodes shifted by a part of an element shear
-    /// the elements of such a strip, while they turn the lines across the wide faces beside it only a little.
+    /// Lets the mesh lines run straight across the strips between the sources of a sweep, such as the bends between a plate and
+    /// its flanges. The edges on both sides of a strip are planned for the holes and the cuts of the faces beyond them: nodes
+    /// that lie at other places on the two sides shear the elements of the strip, while the same places turn the lines
+    /// across the wider faces beside it only a little.
     /// </summary>
     internal static class GmshStripShares
     {
-        // Variables                                                                                                    
-        private const double MaxWidthShare = 1;
+        // Variables                                                                                                               
+        private const double MaxWidthShare = 0.5;
+        private const double MaxSizeRatio = 2;
+        private const double SameStationShare = 0.5;
 
 
-        // Methods                                                                                                      
+        // Methods                                                                                                                 
         /// <summary>
-        /// Gives all edges that such strips connect the mean of the planned shares of these, from the first vertex of each on.
-        /// The strips are the faces of four sides.
+        /// The straight edges connected by faces of four sides that are at most half as wide as these edges are long, and
+        /// whether each runs against the first one of its group.
         /// </summary>
-        public static void Join(Dictionary<int, double[]> edgeShares, IEnumerable<TransfiniteFace> faces,
-                                Dictionary<int, int> edgeCounts)
+        public static List<Dictionary<int, bool>> GetGroups(IEnumerable<TransfiniteFace> faces)
         {
-            if (edgeShares.Count == 0) return;
-            // The edges connected with an edge, and whether they run against the first one of them
             Dictionary<int, Dictionary<int, bool>> groups = new Dictionary<int, Dictionary<int, bool>>();
             foreach (TransfiniteFace face in faces.Where(face => face.NumberOfSides == 4).OrderBy(face => face.FaceId))
             {
@@ -43,9 +43,7 @@ namespace CaeMesh
                     if (face.SideEdgeIds[s].Length != 1 || face.SideEdgeIds[s + 2].Length != 1) continue;
                     int edgeId = Math.Abs(face.SideEdgeIds[s][0]);
                     int oppositeId = Math.Abs(face.SideEdgeIds[s + 2][0]);
-                    if (!edgeCounts.TryGetValue(edgeId, out int count) ||
-                        !edgeCounts.TryGetValue(oppositeId, out int oppositeCount) ||
-                        count != oppositeCount || !IsNarrow(edgeId, oppositeId, count, out bool isReversed)) continue;
+                    if (!IsNarrow(edgeId, oppositeId, out bool isReversed)) continue;
                     Dictionary<int, bool> group = GetGroup(edgeId);
                     Dictionary<int, bool> other = GetGroup(oppositeId);
                     if (group == other) continue;
@@ -57,14 +55,7 @@ namespace CaeMesh
                     }
                 }
             }
-            foreach (var group in groups.Values.Distinct().ToArray())
-            {
-                double[][] shares = group.Where(entry => edgeShares.ContainsKey(entry.Key))
-                                         .Select(entry => Turn(edgeShares[entry.Key], entry.Value)).ToArray();
-                if (shares.Length == 0 || shares.Any(own => own.Length != shares[0].Length)) continue;
-                double[] mean = Enumerable.Range(0, shares[0].Length).Select(k => shares.Average(own => own[k])).ToArray();
-                foreach (var entry in group) edgeShares[entry.Key] = Turn(mean, entry.Value);
-            }
+            return groups.Values.Distinct().ToList();
             //
             Dictionary<int, bool> GetGroup(int edgeId)
             {
@@ -73,7 +64,73 @@ namespace CaeMesh
                 return group;
             }
         }
-        private static bool IsNarrow(int edgeId, int oppositeId, int count, out bool isReversed)
+        /// <summary>
+        /// Asks for numbers of elements that let the cuts on the two sides of a strip end at the places they are planned at
+        /// with straight lines across it: the pieces of the edges between a cut on one side and the nearest ones on the other
+        /// carry the elements their targets have room for there. The pieces run from the first vertex of an edge on.
+        /// </summary>
+        public static void AddCountRows(IntervalProblem problem, string name, List<Dictionary<int, bool>> groups,
+                                        List<(int EdgeId, (int VariableId, double Share)[] Pieces)> splitEdges)
+        {
+            foreach (var group in groups)
+            {
+                var sides = splitEdges.Where(edge => group.ContainsKey(edge.EdgeId))
+                                      .Select(edge => group[edge.EdgeId] ? edge.Pieces.Reverse().ToArray() : edge.Pieces).ToArray();
+                foreach (var side in sides)
+                {
+                    foreach (var other in sides.Where(other => other != side)) AddRows(side, other);
+                }
+            }
+            //
+            void AddRows((int VariableId, double Share)[] side, (int VariableId, double Share)[] other)
+            {
+                double end = 0;
+                for (int i = 0; i < side.Length - 1; i++)
+                {
+                    end += side[i].Share;
+                    int[] before = side.Take(i + 1).Select(piece => piece.VariableId).ToArray();
+                    int j = 0;
+                    double start = 0;
+                    while (j < other.Length - 1 && start + other[j].Share <= end) start += other[j++].Share;
+                    double size = other[j].Share / problem.EdgeIdTarget[other[j].VariableId];
+                    double toStart = (end - start) / size;
+                    double toEnd = (start + other[j].Share - end) / size;
+                    int[] otherBefore = other.Take(j).Select(piece => piece.VariableId).ToArray();
+                    int[] otherAfter = other.Take(j + 1).Select(piece => piece.VariableId).ToArray();
+                    if (toStart < SameStationShare && j > 0)
+                        problem.AddEqualSums(name, IntervalRowTierEnum.Preferred, before, otherBefore);
+                    else if (toEnd < SameStationShare && j < other.Length - 1)
+                        problem.AddEqualSums(name, IntervalRowTierEnum.Preferred, before, otherAfter);
+                    else
+                    {
+                        if (j > 0)
+                            problem.AddAtLeastDifference(name, IntervalRowTierEnum.Preferred, before, otherBefore,
+                                                         Math.Max(1, (int)toStart));
+                        if (j < other.Length - 1)
+                            problem.AddAtLeastDifference(name, IntervalRowTierEnum.Preferred, otherAfter, before,
+                                                         Math.Max(1, (int)toEnd));
+                    }
+                }
+            }
+        }
+        /// <summary>
+        /// Gives all edges of each group the nodes their plans can share (GmshEdgePlan.Join). Returns the shares of these edges
+        /// from the first vertex of each on; a group whose plans cannot agree has none.
+        /// </summary>
+        public static Dictionary<int, double[]> Join(List<GmshEdgePlan> plans, List<Dictionary<int, bool>> groups)
+        {
+            Dictionary<int, double[]> edgeShares = new Dictionary<int, double[]>();
+            foreach (var group in groups)
+            {
+                GmshEdgePlan[] own = plans.Where(plan => group.ContainsKey(plan.EdgeId))
+                                          .Select(plan => group[plan.EdgeId] ? plan.Turn() : plan).ToArray();
+                double[] shares = own.Length > 0 ? GmshEdgePlan.Join(own, MaxSizeRatio) : null;
+                if (shares == null) continue;
+                foreach (var entry in group) edgeShares[entry.Key] = entry.Value ? GmshEdgePlan.Turn(shares) : shares;
+            }
+            return edgeShares;
+        }
+        private static bool IsNarrow(int edgeId, int oppositeId, out bool isReversed)
         {
             isReversed = false;
             if (Gmsh.Model.GetType(1, edgeId) != "Line" || Gmsh.Model.GetType(1, oppositeId) != "Line") return false;
@@ -81,14 +138,10 @@ namespace CaeMesh
             double[][] opposite = GetEnds(oppositeId);
             isReversed = GetDistance(ends[0], opposite[1]) < GetDistance(ends[0], opposite[0]);
             if (isReversed) Array.Reverse(opposite);
-            double width = Math.Min(GetDistance(ends[0], opposite[0]), GetDistance(ends[1], opposite[1]));
-            return width < MaxWidthShare * GmshHoleGrading.GetLength(edgeId) / count;
+            double width = Math.Max(GetDistance(ends[0], opposite[0]), GetDistance(ends[1], opposite[1]));
+            return width < MaxWidthShare * Math.Min(GetDistance(ends[0], ends[1]), GetDistance(opposite[0], opposite[1]));
         }
-        private static double[] Turn(double[] shares, bool isReversed)
-        {
-            return isReversed ? shares.Reverse().Select(share => 1 - share).ToArray() : shares;
-        }
-        private static double[][] GetEnds(int edgeId)
+        public static double[][] GetEnds(int edgeId)
         {
             Gmsh.Model.GetAdjacencies(1, edgeId, out _, out int[] ends);
             return ends.Select(id =>
@@ -97,7 +150,7 @@ namespace CaeMesh
                 return point;
             }).ToArray();
         }
-        private static double GetDistance(double[] a, double[] b)
+        public static double GetDistance(double[] a, double[] b)
         {
             return Math.Sqrt(a.Zip(b, (x, y) => (x - y) * (x - y)).Sum());
         }

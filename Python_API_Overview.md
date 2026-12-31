@@ -1231,7 +1231,9 @@ straight sides of the windows end at their rounded corners, and at the reentrant
 with a row of round holes is cut beside these. All regions are laid as lattices, and the edges carry the numbers of elements
 that all of them agree on, alike on both sides of a mirror plane, closer together beside the holes. A region whose lattice
 is square to within eight degrees keeps its straight mesh lines where they run on nearly straight outside it, by a mean turn
-of at most 15 degrees; the others are smoothed together. A hole beside a wall
+of at most 15 degrees; the others are smoothed together. Across a strip between two such sources that is at most half as wide
+as it is long, such as the bend between a plate and its flange, the cuts of both ask for matching numbers of elements and the
+edges get the same nodes, so that the mesh lines run straight from one source into the other. A hole beside a wall
 thinner than three quarters of its radius carries a multiple of eight elements where its vertex lies in a direction of the
 grid. Not cut are a web wider than the side of the window is long or narrower than a tenth of it, a web with a hole in the
 way of the cut, and a slot that has a ring of elements around it; a rectangle keeps a single grid that is a good one. Where

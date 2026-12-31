@@ -173,15 +173,18 @@ namespace CaeMesh
         /// Adds what the regions planned for a face ask of the numbers of elements of its edges to the problem, at the
         /// preferred tier: the cuts and the pieces of the split edges join it under ids from the given one down, which is
         /// moved past them, with the numbers they aim at. The regions that keep no lattice are joined where they lie beside
-        /// one another. Returns the ids, null when no region keeps a lattice, and the pieces of the split edges from the first
-        /// vertex of each on, by the places of their ids and by their shares of its length.
+        /// one another. Returns the ids, null when no region keeps a lattice, the pieces of the split edges from the first
+        /// vertex of each on, by the places of their ids and by their shares of its length, and the edges or pieces of them
+        /// that face each other across a region.
         /// </summary>
         public static int[] AddCountRows(IntervalProblem problem, string name, int surfaceId, ref SubmapFace[] regions,
                                          List<GmshMirrorPlane> mirrorPlanes, Func<SubmapFace, List<SubmapSeparation>> getRoomRows,
                                          Func<int[], bool> isRectangular, Dictionary<int, int> pieceTargets, ref int nextId,
-                                         out Dictionary<int, (int Index, double Share)[]> edgePieces)
+                                         out Dictionary<int, (int Index, double Share)[]> edgePieces,
+                                         out List<((int EdgeId, int Piece) A, (int EdgeId, int Piece) B)> facingPieces)
         {
             edgePieces = new Dictionary<int, (int, double)[]>();
+            facingPieces = new List<((int, int), (int, int))>();
             regions = MergeFreeRegions(regions);
             GmshPatchRegions group;
             Dictionary<int, int> targets;
@@ -227,6 +230,18 @@ namespace CaeMesh
                 foreach (var pair in pairRegion.Keys)
                     problem.AddEqualSums(name + " sides", IntervalRowTierEnum.Preferred, Variables(pair.SideA),
                                          Variables(pair.SideB), surfaceId, pair.Offset);
+                Dictionary<int, (int EdgeId, int Piece)> places = group._splitEdges
+                    .SelectMany(split => split.Value.Pieces.Select((id, k) => (Id: id, Place: (split.Key, k))))
+                    .ToDictionary(entry => entry.Id, entry => entry.Place);
+                HashSet<int> cutIds = new HashSet<int>(group._cuts.Values);
+                facingPieces.AddRange(pairRegion.Keys
+                    .Where(pair => pair.Offset == 0 && pair.SideA.Length == 1 && pair.SideB.Length == 1 &&
+                                   !cutIds.Contains(pair.SideA[0]) && !cutIds.Contains(pair.SideB[0]))
+                    .Select(pair => (GetPlace(pair.SideA[0]), GetPlace(pair.SideB[0]))));
+                (int, int) GetPlace(int id)
+                {
+                    return places.TryGetValue(id, out var place) ? place : (id, 0);
+                }
                 if (regions.All(region => region.IsFrameRegion))
                 {
                     // The whole straight sides of the windows aim at the numbers of finer edges across the webs
