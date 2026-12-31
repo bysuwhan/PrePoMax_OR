@@ -176,7 +176,11 @@ namespace UserControls
                     // Combo, scroll bar and tab renderers cache the system palette for the lifetime of their native handle.
                     if ((control is ComboBox && !(control.Parent is ToolStrip)) || control is TabControl || control is ScrollBar ||
                         control is ProgressBar)
+                    {
                         RecreateHandle(control);
+                        // Windows Forms draws a dark progress bar without a theme, so that it takes the colors of the control
+                        if (Enabled && control is ProgressBar) SetWindowTheme(control.Handle, " ", " ");
+                    }
                     else if (control is TextBoxBase || control is TreeView || control is ListView || control is ListBox ||
                              control is ButtonBase || control is FastColoredTextBox)
                         SetWindowTheme(control.Handle, Enabled ? "DarkMode_Explorer" : null, null);
@@ -269,6 +273,7 @@ namespace UserControls
                         combo.DrawMode = Enabled ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
                     }
                     else if (item is ToolStripTextBox field) Apply(field.TextBox);
+                    else if (item is ToolStripProgressBar progress) Apply(progress.ProgressBar);
                 }
                 ApplyToolTip(GetToolTip(strip));
                 if (strip.OverflowButton != null) ApplyToolTip(GetToolTip(strip.OverflowButton.DropDown));
