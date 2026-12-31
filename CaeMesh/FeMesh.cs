@@ -5527,8 +5527,9 @@ namespace CaeMesh
                     // or so that patches cover the most of it
                     if (sweepMesh.AlgorithmRecombine == GmshAlgorithmRecombineEnum.QuadDominant)
                     {
+                        HashSet<int> freeSourceIds = new HashSet<int>(sourceSurfaceIds.Except(GetFoundFaceIds(gmshData)));
                         AddPartialPatchRegionsForGmsh(partNames, gmshData, sweepMesh.TransfiniteAngleDeg, sourceSurfaceIds);
-                        AddFrameRegionsForGmsh(partNames, gmshData, sweepMesh.TransfiniteAngleDeg);
+                        AddFrameRegionsForGmsh(partNames, gmshData, sweepMesh.TransfiniteAngleDeg, freeSourceIds);
                     }
                 }
             }
@@ -5674,11 +5675,11 @@ namespace CaeMesh
             gmshData.PatchRegions = (gmshData.PatchRegions ?? Array.Empty<SubmapFace>()).Concat(regions).ToArray();
         }
         /// <summary>
-        /// Adds the regions of the submapped and the patched plane faces that are cut beside their windows or beside a row of
-        /// holes (PatchNeckPartition.SplitFrames). The faces keep their single grids and patches for the case that the regions
-        /// cannot be laid.
+        /// Adds the regions of the submapped and the patched plane faces, and of the given ones none of them found a grid for,
+        /// that are cut beside their windows or beside a row of holes (PatchNeckPartition.SplitFrames). The faces keep their
+        /// single grids and patches for the case that the regions cannot be laid.
         /// </summary>
-        private void AddFrameRegionsForGmsh(string[] partNames, GmshData gmshData, double tolerance)
+        private void AddFrameRegionsForGmsh(string[] partNames, GmshData gmshData, double tolerance, HashSet<int> freeFaceIds)
         {
             HashSet<int> gridFaceIds = new HashSet<int>(gmshData.SubmapFaces.Where(face => face.HasHoles)
                                                                             .Select(face => face.FaceId));
@@ -5692,9 +5693,11 @@ namespace CaeMesh
                 for (int i = 0; i < vis.FaceCount && i < vis.FaceTypes.Length; i++)
                 {
                     int id = GmshTopologyId(i, part.PartId);
-                    if (!gridFaceIds.Contains(id) && !patchFaceIds.Contains(id) || vis.FaceTypes[i] != GeomFaceType.Plane) continue;
+                    bool isFree = freeFaceIds.Contains(id);
+                    if (!gridFaceIds.Contains(id) && !patchFaceIds.Contains(id) && !isFree ||
+                        vis.FaceTypes[i] != GeomFaceType.Plane) continue;
                     SubmapFace[] pieces = PatchNeckPartition.SplitFrames(this, vis, i, id, tolerance, gridFaceIds.Contains(id),
-                                                                         edge => GmshTopologyId(edge, part.PartId));
+                                                                         edge => GmshTopologyId(edge, part.PartId), isFree);
                     if (pieces != null) regions.AddRange(pieces);
                 }
             }

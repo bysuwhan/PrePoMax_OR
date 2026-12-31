@@ -1178,6 +1178,8 @@ namespace CaeMesh
                         SubmapSeparation row = rows[firstRow];
                         double firstGap = holeMin[h][towards] - across[a];
                         double secondGap = across[b] - holeMax[h][towards];
+                        row.Gaps = new double[] { firstGap, secondGap };
+                        row.Unit = denominator;
                         // Size a stepped wall only where one side spans the opening and the opposite
                         // shoulder faces most of it. A narrow tab cannot set the pitch for the whole grid.
                         bool coversA = alongMin[a] <= holeMin[h][axis] + tolerance && alongMax[a] >= holeMax[h][axis] - tolerance;
@@ -1217,6 +1219,9 @@ namespace CaeMesh
                             double overlapMin = Math.Max(commonMin, Math.Max(holeMin[h1][axis], holeMin[h2][axis]));
                             double overlapMax = Math.Min(commonMax, Math.Min(holeMax[h1][axis], holeMax[h2][axis]));
                             if (overlapMax - overlapMin <= tolerance) continue;
+                            int near = holeMin[h1][towards] < holeMin[h2][towards] ? h1 : h2;
+                            int far = near == h1 ? h2 : h1;
+                            int firstPairRow = rows.Count;
                             foreach (var first in spans[h1, towards])
                             {
                                 foreach (var second in spans[h2, towards])
@@ -1224,6 +1229,11 @@ namespace CaeMesh
                                                         denominator, 3 * bound, edgeIds[sideStarts[a]],
                                                         edgeIds[sideStarts[b]], rectangularHole, first, second));
                             }
+                            rows[firstPairRow].Gaps = new double[] { holeMin[near][towards] - across[a],
+                                                                     holeMin[far][towards] - holeMax[near][towards],
+                                                                     across[b] - holeMax[far][towards] };
+                            rows[firstPairRow].Unit = denominator;
+                            if (near != h1) Array.Reverse(rows[firstPairRow].HoleEdgeIds);
                         }
                     }
                 }

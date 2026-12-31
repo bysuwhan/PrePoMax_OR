@@ -26,6 +26,7 @@ namespace CaeMesh
         private const double MaxWidthShare = 0.5;
         private const double MaxSizeRatio = 2;
         private const double SameStationShare = 0.5;
+        private const double MinRoomOfTwo = 1.5;
 
 
         // Methods                                                                                                                 
@@ -67,7 +68,8 @@ namespace CaeMesh
         /// <summary>
         /// Asks for numbers of elements that let the cuts on the two sides of a strip end at the places they are planned at
         /// with straight lines across it: the pieces of the edges between a cut on one side and the nearest ones on the other
-        /// carry the elements their targets have room for there. The pieces run from the first vertex of an edge on.
+        /// carry the elements the targets of the other side have room for there. The pieces run from the first vertex of an edge
+        /// on.
         /// </summary>
         public static void AddCountRows(IntervalProblem problem, string name, List<Dictionary<int, bool>> groups,
                                         List<(int EdgeId, (int VariableId, double Share)[] Pieces)> splitEdges)
@@ -92,7 +94,7 @@ namespace CaeMesh
                     int j = 0;
                     double start = 0;
                     while (j < other.Length - 1 && start + other[j].Share <= end) start += other[j++].Share;
-                    double size = other[j].Share / problem.EdgeIdTarget[other[j].VariableId];
+                    double size = GetSize(other[j]);
                     double toStart = (end - start) / size;
                     double toEnd = (start + other[j].Share - end) / size;
                     int[] otherBefore = other.Take(j).Select(piece => piece.VariableId).ToArray();
@@ -105,12 +107,23 @@ namespace CaeMesh
                     {
                         if (j > 0)
                             problem.AddAtLeastDifference(name, IntervalRowTierEnum.Preferred, before, otherBefore,
-                                                         Math.Max(1, (int)toStart));
+                                                         GetNumOfElements(toStart * size, side[i], other[j]));
                         if (j < other.Length - 1)
                             problem.AddAtLeastDifference(name, IntervalRowTierEnum.Preferred, otherAfter, before,
-                                                         Math.Max(1, (int)toEnd));
+                                                         GetNumOfElements(toEnd * size, side[i + 1], other[j]));
                     }
                 }
+            }
+            double GetSize((int VariableId, double Share) piece)
+            {
+                return piece.Share / problem.EdgeIdTarget[piece.VariableId];
+            }
+            // One element does not fill the room of nearly two, the plans could not join over it (MaxSizeRatio)
+            int GetNumOfElements(double share, (int VariableId, double Share) own, (int VariableId, double Share) opposite)
+            {
+                double ownRoom = share / GetSize(own);
+                double room = share / GetSize(opposite);
+                return Math.Max(0.5 * (ownRoom + room) < MinRoomOfTwo ? 1 : 2, (int)room);
             }
         }
         /// <summary>

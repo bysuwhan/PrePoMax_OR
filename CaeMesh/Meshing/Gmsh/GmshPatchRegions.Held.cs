@@ -146,7 +146,11 @@ namespace CaeMesh
             int[] vertexNodeIds = keptA.Select(k => a.VertexNodeIds[k]).Concat(keptB.Select(k => b.VertexNodeIds[k])).ToArray();
             int[] edgeIds = keptA.Select(k => a.EdgeIds[k]).Concat(keptB.Select(k => b.EdgeIds[k])).ToArray();
             SubmapFace[] holes = (a.Holes ?? new SubmapFace[0]).Concat(b.Holes ?? new SubmapFace[0]).ToArray();
-            return new SubmapFace(a.FaceId, vertexNodeIds, edgeIds, null, angles, null, holes) { Stations = stations };
+            return new SubmapFace(a.FaceId, vertexNodeIds, edgeIds, null, angles, null, holes)
+            {
+                Stations = stations,
+                IsFrameRegion = a.IsFrameRegion
+            };
         }
         // The region without the stations no cut ends at any more, the pieces of the edge beside each of them joined
         private static SubmapFace JoinPieces(SubmapFace region, HashSet<int> otherVertexIds)
@@ -166,7 +170,8 @@ namespace CaeMesh
             return new SubmapFace(region.FaceId, vertices.ToArray(), edges.ToArray(), null, angles.ToArray(), null, region.Holes)
             {
                 Stations = region.Stations.Where(station => vertices.Contains(station.Key) || otherVertexIds.Contains(station.Key))
-                                          .ToDictionary(station => station.Key, station => station.Value)
+                                          .ToDictionary(station => station.Key, station => station.Value),
+                IsFrameRegion = region.IsFrameRegion
             };
         }
         /// <summary>
@@ -277,6 +282,25 @@ namespace CaeMesh
                         problem.RaiseTarget(sideIds[0], entry.Target);
                         problem.AddAtLeastSum(name + " hole", IntervalRowTierEnum.Preferred, sideIds, entry.Minimum, surfaceId);
                     }
+                    foreach (var entry in separationRegion)
+                    {
+                        int numOfRows = GetNumOfHoleRows(entry.Value, entry.Key, targets);
+                        if (numOfRows == 0) continue;
+                        int[] towards = Variables(entry.Key.TowardsEdgeIds);
+                        int[] back = Variables(entry.Key.BackEdgeIds);
+                        problem.AddAtLeastDifference(name + " hole", IntervalRowTierEnum.Preferred, towards, back,
+                                                     entry.Key.Unit * numOfRows, surfaceId);
+                        // The only straight edge on the way makes up for the others
+                        int[] lines = entry.Key.TowardsEdgeIds.Distinct().Where(id => Gmsh.Model.GetType(1, id) == "Line").ToArray();
+                        if (lines.Length != 1) continue;
+                        int line = Variables(lines)[0];
+                        double others = towards.Where(id => id != line).Sum(id => problem.EdgeIdTarget[id]) -
+                                        back.Sum(id => problem.EdgeIdTarget[id]);
+                        problem.RaiseTarget(line, (int)Math.Ceiling((entry.Key.Unit * numOfRows - others) /
+                                                                    towards.Count(id => id == line)));
+                    }
+                    foreach (var split in group._splitEdges)
+                        RaiseTargetsBesideFiner(problem, split.Value.Pieces, Variables(split.Value.Pieces));
                     foreach (var row in mapped.SelectMany(region => region.GetBalancedArcStripRows()))
                         problem.AddAtLeastDifference(name + " strip", IntervalRowTierEnum.Preferred, Variables(row.TowardsEdgeIds),
                                                      Variables(row.BackEdgeIds), row.Bound, surfaceId);
@@ -375,6 +399,30 @@ namespace CaeMesh
             }
         }
         /// <summary>
+        /// Adds the same numbers of elements on the pieces of every split edge and on those of its mirror image to the problem.
+        /// The pieces run from the first vertex of an edge on.
+        /// </summary>
+        public static void AddMirrorRows(IntervalProblem problem, string name, GmshMirrorPlane plane,
+                                         List<(int EdgeId, (int VariableId, double Share)[] Pieces)> splitEdges)
+        {
+            double[][] centers = splitEdges.Select(edge => GmshHoleGrading.GetCenter(edge.EdgeId)).ToArray();
+            for (int i = 0; i < splitEdges.Count; i++)
+            {
+                double tolerance = MirrorToleranceShare * GmshHoleGrading.GetLength(splitEdges[i].EdgeId);
+                double[] image = plane.Mirror(centers[i]);
+                int other = Array.FindIndex(centers, center => GetDistance(center, image) < tolerance);
+                if (other <= i || splitEdges[other].Pieces.Length != splitEdges[i].Pieces.Length) continue;
+                double[] start = plane.Mirror(GetVertexPoint(splitEdges[i].EdgeId, 0));
+                bool isReversed = GetDistance(start, GetVertexPoint(splitEdges[other].EdgeId, 0)) >
+                                  GetDistance(start, GetVertexPoint(splitEdges[other].EdgeId, 1));
+                var pieces = isReversed ? splitEdges[other].Pieces.Reverse().ToArray() : splitEdges[other].Pieces;
+                for (int k = 0; k < pieces.Length; k++)
+                    if (Math.Abs(pieces[k].Share - splitEdges[i].Pieces[k].Share) < MirrorToleranceShare)
+                        problem.AddEqualSums(name + " mirrored", IntervalRowTierEnum.Preferred,
+                                             new[] { splitEdges[i].Pieces[k].VariableId }, new[] { pieces[k].VariableId });
+            }
+        }
+        /// <summary>
         /// The numbers of elements the single edges on the sides of the region need beside its round holes: a quarter of the
         /// elements of the hole and the rows that find room between it and the sides across.
         /// </summary>
@@ -409,6 +457,45 @@ namespace CaeMesh
                 }
             }
             return rows;
+        }
+        /// <summary>
+        /// The rows that find room beside the round holes on the way of a separation across a region, 0 where each of its sides
+        /// is a single edge (GetHoleRowTargets) or a hole has another shape.
+        /// </summary>
+        private static int GetNumOfHoleRows(SubmapFace region, SubmapSeparation separation, Dictionary<int, int> targets)
+        {
+            if (separation.Gaps == null || !region.HasHoles) return 0;
+            SubmapFace[] holes = separation.HoleEdgeIds.Select(id => region.Holes.First(hole => hole.EdgeIds[0] == id)).ToArray();
+            HashSet<int> holeEdgeIds = new HashSet<int>(holes.SelectMany(hole => hole.EdgeIds));
+            if (holes.Any(hole => !hole.IsRound) ||
+                separation.TowardsEdgeIds.Concat(separation.BackEdgeIds).Where(id => !holeEdgeIds.Contains(id))
+                                         .Distinct().Count() < 2) return 0;
+            double size = region.EdgeIds.Sum(GmshHoleGrading.GetLength) / region.EdgeIds.Sum(id => targets[id]);
+            double[] starts = holes.Select(hole => hole.EdgeIds.Sum(GmshHoleGrading.GetLength) /
+                                                   hole.EdgeIds.Sum(id => targets[id])).ToArray();
+            int count = GmshHoleGrading.GetNumOfRows(separation.Gaps[0], starts[0], size) +
+                        GmshHoleGrading.GetNumOfRows(separation.Gaps.Last(), starts.Last(), size);
+            for (int i = 1; i < holes.Length; i++)
+                count += GmshHoleGrading.GetNumOfRows(0.5 * separation.Gaps[i], starts[i - 1], size) +
+                         GmshHoleGrading.GetNumOfRows(0.5 * separation.Gaps[i], starts[i], size);
+            return count;
+        }
+        /// <summary>
+        /// Raises the numbers of elements the pieces of a split edge aim at beside finer ones, so that the sizes grow by steps
+        /// from one piece to the next.
+        /// </summary>
+        private static void RaiseTargetsBesideFiner(IntervalProblem problem, int[] pieces, int[] ids)
+        {
+            double[] lengths = pieces.Select(GmshHoleGrading.GetLength).ToArray();
+            double[] sizes = lengths.Select((length, k) => length / problem.EdgeIdTarget[ids[k]]).ToArray();
+            for (int k = 0; k < pieces.Length; k++)
+            {
+                double[] finer = new[] { k - 1, k + 1 }.Where(i => i >= 0 && i < pieces.Length && sizes[i] < sizes[k])
+                                                       .Select(i => sizes[i]).ToArray();
+                if (finer.Length > 0)
+                    problem.RaiseTarget(ids[k], finer.Sum(size => GmshHoleGrading.GetNumOfRows(lengths[k] / finer.Length, size,
+                                                                                               sizes[k])));
+            }
         }
         /// <summary>
         /// The numbers of elements for the cuts and the pieces of the split edges with which every region that keeps its
@@ -581,6 +668,7 @@ namespace CaeMesh
                 region.EdgeTurns, region.Holes)
             {
                 HasSearchedTurns = region.HasSearchedTurns,
+                IsFrameRegion = region.IsFrameRegion,
                 Stations = region.Loops.SelectMany(loop => loop.VertexNodeIds).Where(points.ContainsKey).Distinct()
                                  .ToDictionary(id => id, id => points[id])
             }).ToArray();
