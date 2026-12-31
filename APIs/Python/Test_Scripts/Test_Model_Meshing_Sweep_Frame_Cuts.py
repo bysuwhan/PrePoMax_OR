@@ -9,6 +9,7 @@
 #    their holes, and every region is a structured grid: the irregular nodes are the four around every hole and at most one at
 #    every window.
 #  - The mesh lines of the rectangular regions between the windows and the near edge of the top plate are straight and square.
+#    Those beside the windows run straight on across the bends into the flanges, whose cuts lie at other places.
 #  - The mesh is mirrored as the cover is, although gmsh spaces the nodes of its edges a little unevenly, and the nodes under
 #    the top plate lie straight below those on it, also beside the bends, whose walls lean.
 #  - The same cover without submapping takes no cuts.
@@ -29,6 +30,9 @@ NUM_WINDOWS = 2
 NUM_PLATE_HOLES = 5
 WINDOW_SIDE = (26, 66)
 WINDOW_BOTTOM = 34
+WINDOW_EDGE = 76
+WINDOW_STRAIGHT = (44, 68)
+BEND_RADIUS = 8
 
 
 def check(condition, message):
@@ -97,6 +101,20 @@ def measure(name, quads, xyz):
     return min(worst), mean, irregular
 
 
+def get_bend_slant(hexahedra, xyz):
+    """How far apart along the bends the two ends of a mesh line across an element of them lie at most."""
+    slant, count = 0, 0
+    for quad in [[h[i] for i in side] for h in hexahedra for side in SIDES]:
+        angles = [math.atan2(abs(xyz[n][0]) - HALF_WIDTH + BEND_RADIUS, xyz[n][2] + BEND_RADIUS) for n in quad]
+        radii = [math.hypot(abs(xyz[n][0]) - HALF_WIDTH + BEND_RADIUS, xyz[n][2] + BEND_RADIUS) for n in quad]
+        if any(abs(r - BEND_RADIUS) > 1E-6 for r in radii) or min(angles) < -1E-6 or max(angles) > math.pi / 2 + 1E-6: continue
+        count += 1
+        for c in range(4):
+            if abs(angles[c] - angles[c - 1]) > 0.1: slant = max(slant, abs(xyz[quad[c]][1] - xyz[quad[c - 1]][1]))
+    print("bends: %d quads, mesh lines slanted by at most %.4f mm" % (count, slant))
+    return slant
+
+
 def count_missing(points, others):
     """How many of the points have none of the others within 1E-3 mm."""
     cells = {}
@@ -124,8 +142,13 @@ for side in (-1, 1):
         WINDOW_SIDE[0] - 0.01 < side * xyz[n][0] < WINDOW_SIDE[1] + 0.01 and xyz[n][1] < WINDOW_BOTTOM + 0.01
         for n in quad)], xyz)
     check(low > 0.9999, "the mesh lines below a window bend")
+    low, mean, irregular = measure("beside a window", [quad for quad in plate if all(
+        side * xyz[n][0] > WINDOW_EDGE - 0.01 and WINDOW_STRAIGHT[0] - 0.01 < xyz[n][1] < WINDOW_STRAIGHT[1] + 0.01
+        for n in quad)], xyz)
+    check(low > 0.99, "the mesh lines beside a window do not run straight to the bend")
     low, mean, irregular = measure("flange", get_quads(hexahedra, xyz, 0, side * HALF_WIDTH), xyz)
     check(low > 0.3 and mean > 0.8, "the cuts skew a flange")
+check(get_bend_slant(hexahedra, xyz) < 0.2, "the mesh lines do not run straight across the bends")
 points = list(xyz.values())
 check(count_missing([[-p[0], p[1], p[2]] for p in points], points) == 0, "the mesh is not mirrored as the cover is")
 below = [xyz[n] for n in set(n for quad in get_quads(hexahedra, xyz, 2, -THICKNESS) for n in quad)]
