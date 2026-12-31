@@ -28,12 +28,26 @@ namespace PrePoMax.Forms
         private Controller _controller;
         private SectionViewParameters _sectionViewParameters;
         private bool _pause;
+        private bool _scrolling;
         private string _armedPropertyName;
         private Vec3D _projHalfSize;
         private Octree.Plane _plane;
+        private Form _companionForm;
 
 
         // Properties                                                                                                               
+        // The dialog this one is open beside. It keeps the selection, which is only lent to pick a point here
+        public Form CompanionForm
+        {
+            get { return _companionForm; }
+            set
+            {
+                if (_companionForm != null) _companionForm.EnabledChanged -= CompanionForm_EnabledChanged;
+                _companionForm = value;
+                if (_companionForm != null) _companionForm.EnabledChanged += CompanionForm_EnabledChanged;
+                Enabled = _companionForm == null || _companionForm.Enabled;
+            }
+        }
 
 
         // Constructors                                                                                                             
@@ -66,6 +80,10 @@ namespace PrePoMax.Forms
                 btnCancel_Click(null, null);
             }
         }
+        private void CompanionForm_EnabledChanged(object sender, EventArgs e)
+        {
+            Enabled = _companionForm.Enabled;
+        }
         private void FrmSectionView_VisibleChanged(object sender, EventArgs e)
         {
             try
@@ -93,7 +111,8 @@ namespace PrePoMax.Forms
                                                   _sectionViewParameters.ElementWise, _sectionViewParameters.Hatch);
                     //
                     _armedPropertyName = null;
-                    ArmSelectedRow();
+                    if (_companionForm == null) ArmSelectedRow();
+                    else _controller.RefreshSelectionHighlight();
                 }
                 else
                 {
@@ -111,6 +130,8 @@ namespace PrePoMax.Forms
                             UpdateSectionView();
                         }
                     }
+                    //
+                    if (_companionForm != null) ReturnSelectionToCompanionForm();
                 }
             }
             catch
@@ -125,14 +146,36 @@ namespace PrePoMax.Forms
         {
             string propertyName = e.ChangedItem?.PropertyDescriptor?.Name;
             // A single point picked before the direction was chosen from the list
-            if (propertyName == nameof(_sectionViewParameters.NormalDirection)) _controller.ClearSelectionHistory();
+            if (propertyName == nameof(_sectionViewParameters.NormalDirection))
+            {
+                if (_companionForm == null) _controller.ClearSelectionHistory();
+                else if (_sectionViewParameters.NormalDirection == DirectionNames.TwoPoints) PickBesideCompanionForm();
+                else _controller.ReturnSelection();
+            }
             //
             PointOrNormalChanged();
         }
 
         private void propertyGrid_SelectedGridItemChanged(object sender, SelectedGridItemChangedEventArgs e)
         {
-            if (Visible) ArmSelectedRow();
+            if (!Visible) return;
+            //
+            if (_companionForm == null) ArmSelectedRow();
+            else if (_controller.IsSelectionLent)
+            {
+                if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) PickBesideCompanionForm();
+                else _controller.ReturnSelection();
+            }
+        }
+        private void propertyGrid_RowMouseDown(object sender, EventArgs e)
+        {
+            if (_companionForm == null) return;
+            // The row under the mouse is selected after the click
+            BeginInvoke(new Action(() =>
+            {
+                if (Visible && _companionForm != null && !_controller.IsSelectionLent &&
+                    SinglePointDataEditor.IsPointRowSelected(propertyGrid)) PickBesideCompanionForm();
+            }));
         }
         private void resetToolStripMenuItem_Click(object sender, EventArgs e)
         {
@@ -144,7 +187,12 @@ namespace PrePoMax.Forms
 
         private void hsbPosition_Scroll(object sender, ScrollEventArgs e)
         {
-            if (e.Type == ScrollEventType.EndScroll) return;
+            _scrolling = e.Type == ScrollEventType.ThumbTrack;
+            if (e.Type == ScrollEventType.EndScroll)
+            {
+                if (_companionForm != null) timerUpdate.Start();
+                return;
+            }
             //
             UpdateProjHalfSize();
             //
@@ -186,10 +234,14 @@ namespace PrePoMax.Forms
         public bool PrepareForm(string stepName, string partToEditName)
         {
             this.DialogResult = DialogResult.None;
-            // Clear selection
-            _controller.ClearSelectionHistoryAndCallSelectionChanged();
-            // Disable selection
-            _controller.SetSelectByToOff();
+            //
+            if (_companionForm == null)
+            {
+                // Clear selection
+                _controller.ClearSelectionHistoryAndCallSelectionChanged();
+                // Disable selection
+                _controller.SetSelectByToOff();
+            }
             //
             _sectionViewParameters.Clear();
             //
@@ -247,9 +299,27 @@ namespace PrePoMax.Forms
                 PointOrNormalChanged();
                 //
                 UpdateSectionView();
+                // The other dialog goes on with its selection
+                if (_companionForm != null && ids.Length > 0) _controller.ReturnSelection();
             }
         }
         //
+        public void CloseWithCompanionForm()
+        {
+            this.DialogResult = DialogResult.OK;
+            Hide();
+        }
+        private void ReturnSelectionToCompanionForm()
+        {
+            if (_controller.IsSelectionLent) _controller.ReturnSelection();
+            else if (_companionForm.Visible) _controller.RefreshSelectionHighlight();
+        }
+        private void PickBesideCompanionForm()
+        {
+            _controller.LendSelection();
+            _controller.ClearSelectionHistory();
+            SinglePointDataEditor.StartPicking();
+        }
         private void ArmSelectedRow()
         {
             string propertyName = null;
@@ -333,6 +403,9 @@ namespace PrePoMax.Forms
                 _controller.UpdateSectionView(_sectionViewParameters.Point, _sectionViewParameters.Normal,
                                               _sectionViewParameters.LightenColors, _sectionViewParameters.SectionColor,
                                               _sectionViewParameters.ElementWise, _sectionViewParameters.Hatch);
+                //
+                if (Visible && _companionForm != null && !_scrolling && !_controller.IsSelectionLent)
+                    _controller.RefreshSelectionHighlight();
                 //
                 //System.Diagnostics.Debug.WriteLine("Section cut time: " + DateTime.Now.ToLongTimeString() + "   Duration: " + watch.ElapsedMilliseconds);
             }

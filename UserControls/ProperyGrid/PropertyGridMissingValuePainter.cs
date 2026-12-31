@@ -33,6 +33,7 @@ namespace UserControls
         }
         private const int WM_PAINT = 0x000F;
         private const int WM_PRINTCLIENT = 0x0318;
+        private const int WM_LBUTTONDOWN = 0x0201;
         private const int RowLabelRectangle = 1;
         private const int RowValueRectangle = 2;
         private static readonly FieldInfo _gridViewField =
@@ -67,6 +68,11 @@ namespace UserControls
         private static extern IntPtr BeginPaint(IntPtr hWnd, out PAINTSTRUCT paintStruct);
         [DllImport("user32.dll")]
         private static extern bool EndPaint(IntPtr hWnd, ref PAINTSTRUCT paintStruct);
+
+
+        // Events
+        // The grid view does not raise its own mouse down event
+        public event EventHandler GridViewMouseDown;
 
 
         // Constructors
@@ -108,6 +114,7 @@ namespace UserControls
             {
                 base.WndProc(ref m);
                 if (m.Msg == WM_PRINTCLIENT) PaintCategoryIcons(m.WParam);
+                else if (m.Msg == WM_LBUTTONDOWN) GridViewMouseDown?.Invoke(this, EventArgs.Empty);
                 return;
             }
             //

@@ -65,6 +65,10 @@ namespace UserControls
         }
 
 
+        // Events                                                                                                       
+        public event EventHandler RowMouseDown;
+
+
         // Constructors                                                                                                             
         public TabEnabledPropertyGrid() : base()
         {
@@ -84,6 +88,7 @@ namespace UserControls
             BuildAutocompleteMenu(new string[0]);
             //
             _missingValuePainter = new PropertyGridMissingValuePainter(this);
+            _missingValuePainter.GridViewMouseDown += GridView_MouseDown;
             //
             Control gridView = GetGridView();
             gridView.ControlAdded += GridView_ControlAdded;
@@ -117,6 +122,14 @@ namespace UserControls
         private void GridView_MouseEnter(object sender, EventArgs e)
         {
             ApplyToolTipTheme();
+        }
+        private void GridView_MouseDown(object sender, EventArgs e)
+        {
+            RowMouseDown?.Invoke(this, EventArgs.Empty);
+        }
+        private void EditBox_MouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) RowMouseDown?.Invoke(this, EventArgs.Empty);
         }
         private void EditBox_MouseEnter(object sender, EventArgs e)
         {
@@ -528,6 +541,7 @@ namespace UserControls
             if (editBox == null) return;
             //
             editBox.MouseEnter += EditBox_MouseEnter;
+            editBox.MouseDown += EditBox_MouseDown;
             editBox.HandleCreated += EditBox_Changed;
             editBox.FontChanged += EditBox_Changed;
             editBox.VisibleChanged += EditBox_Changed;

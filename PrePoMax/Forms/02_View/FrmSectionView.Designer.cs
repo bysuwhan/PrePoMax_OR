@@ -120,6 +120,7 @@ namespace PrePoMax.Forms
             this.propertyGrid.Size = new System.Drawing.Size(298, 377);
             this.propertyGrid.TabIndex = 16;
             this.propertyGrid.ToolbarVisible = false;
+            this.propertyGrid.RowMouseDown += new System.EventHandler(this.propertyGrid_RowMouseDown);
             this.propertyGrid.PropertyValueChanged += new System.Windows.Forms.PropertyValueChangedEventHandler(this.propertyGrid_PropertyValueChanged);
             this.propertyGrid.SelectedGridItemChanged += new System.Windows.Forms.SelectedGridItemChangedEventHandler(this.propertyGrid_SelectedGridItemChanged);
             // 

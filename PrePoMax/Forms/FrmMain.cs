@@ -1896,6 +1896,24 @@ namespace PrePoMax
             {
                 SetMenuAndToolStripVisibilityByItemForm(menusActive);
             }
+            // The Section View dialog open beside another dialog leaves it as it was, and closes with it
+            if (form == _frmSectionView && _frmSectionView.CompanionForm != null)
+            {
+                if (form.Visible) return;
+                //
+                Form companionForm = _frmSectionView.CompanionForm;
+                _frmSectionView.CompanionForm = null;
+                if (companionForm.Visible)
+                {
+                    SetMenuAndToolStripVisibilityByItemForm(false);
+                    companionForm.Focus();
+                    return;
+                }
+            }
+            else if (menusActive && _frmSectionView != null && _frmSectionView.CompanionForm == form)
+            {
+                _frmSectionView.CloseWithCompanionForm();
+            }
             // This gets also called from item selection form: by angle, by edge ...
             if (menusActive)
             {
@@ -1912,12 +1930,17 @@ namespace PrePoMax
             Form form = sender as Form;
             //
             if (form is FrmSelectItemSet) return;
+            if (form == _frmSectionView && _frmSectionView.CompanionForm != null) return;
             //Size screenSize =  Screen.GetWorkingArea(form).Size;
             //if (form.Left < 0) form.Left = 0;
             //else if (form.Left + form.Width > screenSize.Width) form.Left = screenSize.Width - form.Width;
             //if (form.Top < 0) form.Top = 0;
             //else if (form.Top + form.Height > screenSize.Height) form.Top = screenSize.Height - form.Height;
             SaveFormLocation(form);
+        }
+        private void itemForm_Activated(object sender, EventArgs e)
+        {
+            if (sender != _frmSectionView) _controller.ReturnSelection();
         }
         // Keyboard
         private void KeyboardHook_KeyDown(KeyboardHook.VKeys vKey)
@@ -1936,7 +1959,10 @@ namespace PrePoMax
             }
             if (key == Keys.Escape)
             {
-                if (!_vtk.IsBoxSelectionActive) CloseAllForms();
+                if (_vtk.IsBoxSelectionActive) return;
+                //
+                if (IsSectionViewBesideAnotherForm()) _frmSectionView.Hide();
+                else CloseAllForms();
                 return;
             }
             // Check for toolstrip
@@ -2282,6 +2308,8 @@ namespace PrePoMax
         // A part clicked in the tree while a dialog is open goes to the dialog
         private void ModelTree_PartsPickedWhenDisabledEvent(BasePart[] parts, Keys modifierKeys)
         {
+            if (_controller.IsSelectionLent) return;
+            //
             string[] partNames = parts.Select(part => part.Name).ToArray();
             //
             if (_frmSelectEntity != null && _frmSelectEntity.Visible)
@@ -2333,6 +2361,8 @@ namespace PrePoMax
             //
             foreach (Form form in _allForms)
             {
+                if (IsSectionViewBesideAnotherForm() && _controller.IsSelectionLent != (form == _frmSectionView)) continue;
+                //
                 if (form.Visible && form.AcceptButton != null)
                 {
                     form.AcceptButton.PerformClick();
@@ -4366,8 +4396,12 @@ namespace PrePoMax
             EnsureDialogsCreated();
             try
             {
-                SinglePointDataEditor.ParentForm = _frmSectionView;
+                if (_frmSectionView.Visible) return;
+                //
+                Form companionForm = GetCompanionFormOfSectionView();
+                if (companionForm == null) SinglePointDataEditor.ParentForm = _frmSectionView;
                 SinglePointDataEditor.Controller = _controller;
+                _frmSectionView.CompanionForm = companionForm;
                 //
                 ShowForm(_frmSectionView, tsmiSectionView.Text, null);
             }
@@ -4375,6 +4409,21 @@ namespace PrePoMax
             {
                 ExceptionTools.Show(this, ex);
             }
+        }
+        // The view dialogs and the animation change what the section cuts, so they do not stay open beside it
+        private Form GetCompanionFormOfSectionView()
+        {
+            Form[] forms = _allForms.Where(form => form.Visible && form != _frmSelectItemSet).ToArray();
+            if (forms.Length != 1) return null;
+            //
+            Form companionForm = forms[0];
+            if (companionForm == _frmAnimation || companionForm == _frmUserView || companionForm == _frmExplodedView ||
+                companionForm == _frmFollowerView) return null;
+            return companionForm;
+        }
+        private bool IsSectionViewBesideAnotherForm()
+        {
+            return _frmSectionView != null && _frmSectionView.Visible && _frmSectionView.CompanionForm != null;
         }
         private void TurnSectionViewOnOff()
         {
@@ -12082,10 +12131,12 @@ namespace PrePoMax
                                           selectOperation, pickedPartNames);
             //
             int[] ids = _controller.GetSelectionIds();
-            _controller.RunKeepingSelectionForUndo(() =>
+            if (_controller.IsSelectionLent) _frmSectionView.PickedIds(ids);
+            else _controller.RunKeepingSelectionForUndo(() =>
             {
                 // Must be here since it calls Clear which calls SelectionChanged
-                if (_frmSectionView != null && _frmSectionView.Visible) _frmSectionView.PickedIds(ids);
+                if (_frmSectionView != null && _frmSectionView.Visible && _frmSectionView.CompanionForm == null)
+                    _frmSectionView.PickedIds(ids);
                 if (_frmFollowerView != null && _frmFollowerView.Visible) _frmFollowerView.PickedIds(ids);
                 if (_frmTranslate != null && _frmTranslate.Visible) _frmTranslate.PickedIds(ids);
                 if (_frmRotate != null && _frmRotate.Visible) _frmRotate.PickedIds(ids);
@@ -12110,6 +12161,8 @@ namespace PrePoMax
                 InvokeIfRequired(() => SelectionChanged(ids));
                 return;
             }
+            //
+            if (_controller.IsSelectionLent) return;
             //
             if (ids == null) ids = _controller.GetSelectionIds();
             //
@@ -12309,6 +12362,7 @@ namespace PrePoMax
             form.Owner = this;
             form.Move += itemForm_Move;
             form.VisibleChanged += itemForm_VisibleChanged;
+            form.Activated += itemForm_Activated;
             UserControls.FormDpiScaler.Attach(form);
             _allForms.Add(form);
         }
@@ -12320,7 +12374,7 @@ namespace PrePoMax
         {
             if (!form.Visible)
             {
-                CloseAllForms();
+                if (form != _frmSectionView || _frmSectionView.CompanionForm == null) CloseAllForms();
                 form.Text = text;
                 if (itemToEditName != null) form.Text += ": " + itemToEditName;
                 SetFormLocation((Form)form);
@@ -12391,10 +12445,26 @@ namespace PrePoMax
         }
         private void SetFormLocation(Form form)
         {
+            if (form == _frmSectionView && _frmSectionView.CompanionForm != null)
+            {
+                SetSectionViewLocationBesideCompanionForm();
+                return;
+            }
+            //
             Point location = new Point(Left + _formLocation.X, Top + _formLocation.Y);
             if (!Screen.AllScreens.Any(screen => screen.Bounds.Contains(location))) location = Location;
             //
             form.SetLocationInsideWorkingArea(location);
+        }
+        private void SetSectionViewLocationBesideCompanionForm()
+        {
+            Rectangle bounds = _frmSectionView.CompanionForm.Bounds;
+            if (_frmSelectItemSet.Visible) bounds = Rectangle.Union(bounds, _frmSelectItemSet.Bounds);
+            //
+            Rectangle workingArea = Screen.FromRectangle(bounds).WorkingArea;
+            int left = bounds.Left - _frmSectionView.Width;
+            if (left < workingArea.Left) left = bounds.Right;
+            _frmSectionView.SetLocationInsideWorkingArea(new Point(left, bounds.Top));
         }
         private void SaveFormLocation(Form form)
         {
@@ -14748,7 +14818,7 @@ namespace PrePoMax
         }
         private bool PickSymbolItemInVisibleForm(NamedClass item, Keys modifierKeys)
         {
-            if (_allForms == null) return false;
+            if (_allForms == null || _controller.IsSelectionLent) return false;
             //
             foreach (Form form in _allForms)
             {

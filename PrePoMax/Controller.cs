@@ -113,6 +113,7 @@ namespace PrePoMax
         [NonSerialized] protected bool _highlightSelectionBothSides;
         [NonSerialized] protected Selection _selectionBeforeNewPick;
         [NonSerialized] protected int _selectionNodeCountAfterNewPick;
+        [NonSerialized] private LentSelection _lentSelection;
         [NonSerialized] protected Dictionary<string, string> _colorBarTitles;
         [NonSerialized] protected ShowItemIdsEnum _showItemIds;
         [NonSerialized] protected bool _itemIdsSuppressed;
@@ -479,6 +480,7 @@ namespace PrePoMax
         }
         public double SelectAngle { get { return _selectAngle; } set { _selectAngle = value; } }
         public Selection Selection { get { return _selection; } set { _selection = value; } }
+        public bool IsSelectionLent { get { return _lentSelection != null; } }
         // Results
         public ResultsCollection AllResults { get { return _allResults; } }
         public FeResults CurrentResult { get { return _allResults != null ? _allResults.CurrentResult : null; } }
@@ -27231,6 +27233,40 @@ namespace PrePoMax
             int nodeCountAfterNewPick = _selectionNodeCountAfterNewPick;
             action();
             KeepSelectionForUndo(selectionBeforeNewPick, nodeCountAfterNewPick);
+        }
+        // The Section View dialog picks its points beside another open dialog, which gets its selection back as it was
+        public void LendSelection()
+        {
+            if (_lentSelection != null) return;
+            //
+            _lentSelection = new LentSelection(_selection, _selectionBeforeNewPick, _selectionNodeCountAfterNewPick,
+                                               _selectBy, _selectAngle, _form.GetQuerySelection());
+            _selection = new Selection();
+            _selectionBeforeNewPick = null;
+            _form.SetQuerySelection(false);
+            Clear3DSelection();
+        }
+        public void ReturnSelection()
+        {
+            if (_lentSelection == null) return;
+            //
+            LentSelection lentSelection = _lentSelection;
+            _lentSelection = null;
+            _selection = lentSelection.Selection;
+            _selectionBeforeNewPick = lentSelection.SelectionBeforeNewPick;
+            _selectionNodeCountAfterNewPick = lentSelection.NodeCountAfterNewPick;
+            SelectItem = _selection.SelectItem;
+            SelectBy = lentSelection.SelectBy;
+            SelectAngle = lentSelection.SelectAngle;
+            _form.SetQuerySelection(lentSelection.QuerySelection);
+            //
+            RefreshSelectionHighlight();
+        }
+        // The highlight is drawn on the parts as the section cuts them
+        public void RefreshSelectionHighlight()
+        {
+            HighlightSelection();
+            RunKeepingSelectionForUndo(_form.UpdateHighlight);
         }
         public void RemoveLastSelectionNode()
         {
