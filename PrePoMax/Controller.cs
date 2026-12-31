@@ -264,6 +264,7 @@ namespace PrePoMax
         public bool IsHistoryWrittenToOpeningFile { get { return _historyWrittenToOpeningFile; } }
         public bool IsCommandRecordingSuppressed { get { return _commands.IsCommandRecordingSuppressed; } }
         public bool IsReplayingHistory { get { return _commands.IsReplayingHistory; } }
+        internal bool IsImportLostInReplay(CImportFile command) { return _commands.IsImportLostInReplay(command); }
         // A recorded script running again - Regenerate, Undo, Redo, Edit History or a batch regeneration - rather than
         // on the run that recorded it
         public bool IsRerunningRecordedScript { get { return _recordedScriptRerunCount > 0; } }
@@ -954,6 +955,7 @@ namespace PrePoMax
         }
         public void ClearModel()
         {
+            RemoveExplodedViewOfHeldModel();
             // Section view
             _sectionViews.ClearModelSectionViews();
             // Exploded view
@@ -975,7 +977,7 @@ namespace PrePoMax
             _showItemIds = ShowItemIdsEnum.None;
             _itemIdsSuppressed = false;
             _drawSymbolName = null;
-            _jobs.Clear();
+            ClearJobs();
             ClearAllSelection();
             //
             _modelChanged = false;
@@ -984,6 +986,7 @@ namespace PrePoMax
         {
             // A failed file read leaves the results collection null; the model is recreated the same way
             if (_allResults == null) _allResults = new ResultsCollection();
+            RemoveExplodedViewOfHeldResults();
             // Section view
             _sectionViews.ClearResultsSectionViews();
             // Exploded view
@@ -996,7 +999,7 @@ namespace PrePoMax
             if (_allResults != null && _allResults.Count > 0)
             {
                 _modelChanged = true;
-                _allResults.Clear();
+                ClearAllResults();
             }
             //
             _currentFieldData = null;
@@ -4361,6 +4364,7 @@ namespace PrePoMax
         }
         private void UpdateGeometryBasedItems(bool feModelUpdate, bool applyValid, HashSet<int> inactiveNodeIds = null)
         {
+            _checkMovedPicks = true;
             UpdateTreeInOneStep(() =>
             {
                 UpdateAllNodeSetsBasedOnCreationData(feModelUpdate, applyValid, inactiveNodeIds);
@@ -5149,20 +5153,46 @@ namespace PrePoMax
         //******************************************************************************************
         public void UndoHistory(RegenerateTypeEnum regenerateType)
         {
+            const string refusal = "The last step was not undone.";
             if (!_commands.MoveBackForUndo(ref regenerateType)) return;
+            //
+            try
+            {
+                RefuseReplayWithoutFiles(regenerateType, true, refusal);
+            }
+            catch
+            {
+                _commands.MoveForwardAfterFailedUndo();
+                throw;
+            }
             //
             ViewGeometryModelResults prevView = _currentView;
             Dictionary<string, bool>[] treeState = _form.GetStableTreeExpandCollapseState();
             string lastFileName = OpenedFileName;
-            //
-            bool fromLastSave = ExecuteCommandsFromLastSave(regenerateType, true);
-            _commands.OnEnableDisableUndoRedo();
-            //
-            OpenedFileName = lastFileName;
-            // Opening the saved file chooses its own view
-            if (fromLastSave && (prevView != ViewGeometryModelResults.Results || ResultsInitialized))
-                CurrentView = prevView;
-            _form.SetStableTreeExpandCollapseState(treeState);
+            string[] unreadableFiles;
+            _checkMovedPicks = true;
+            HoldStateBeforeReplay();
+            try
+            {
+                bool fromLastSave = ExecuteCommandsFromLastSave(regenerateType, true);
+                if (PutBackStateOfFailedReplay(out unreadableFiles))
+                {
+                    _commands.MoveForwardAfterFailedUndo();
+                    _form.SetStableTreeExpandCollapseState(treeState);
+                    throw new CaeException(GetReplayRefusal(refusal, unreadableFiles));
+                }
+                _commands.OnEnableDisableUndoRedo();
+                //
+                OpenedFileName = lastFileName;
+                // Opening the saved file chooses its own view
+                if (fromLastSave && (prevView != ViewGeometryModelResults.Results || ResultsInitialized))
+                    CurrentView = prevView;
+                _form.SetStableTreeExpandCollapseState(treeState);
+            }
+            finally
+            {
+                _stateBeforeReplay = null;
+            }
             //
             _modelChanged = true;
         }
@@ -5170,15 +5200,42 @@ namespace PrePoMax
         {
             _commands.Redo();
         }
+        // Before anything is closed or cleared for the regeneration
+        public void CheckFilesOfRegeneration(bool showFileDialog, RegenerateTypeEnum regenerateType)
+        {
+            if (!showFileDialog) RefuseReplayWithoutFiles(regenerateType, false, _regenerationRefusal);
+        }
         public void RegenerateHistoryCommands(bool showFileDialog, bool showMeshDialog, RegenerateTypeEnum regenerateType)
         {
+            if (!_batchRegenerationMode) CheckFilesOfRegeneration(showFileDialog, regenerateType);
+            //
             ViewGeometryModelResults prevView = _currentView;
             // The replay empties the trees and opens every node it adds, so what the user opened and closed
             // is taken before it and put back after it
             Dictionary<string, bool>[] treeState = _form.GetStableTreeExpandCollapseState();
             //
             string lastFileName = OpenedFileName;
-            _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
+            RememberRegionsBeforeRegeneration();
+            // An unattended regeneration reports the unread files and fails, and its model is not used further
+            if (_batchRegenerationMode) _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
+            else
+            {
+                HoldStateBeforeReplay();
+                try
+                {
+                    _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
+                    string[] unreadableFiles;
+                    if (PutBackStateOfFailedReplay(out unreadableFiles))
+                    {
+                        _form.SetStableTreeExpandCollapseState(treeState);
+                        throw new CaeException(GetReplayRefusal(_regenerationRefusal, unreadableFiles));
+                    }
+                }
+                finally
+                {
+                    _stateBeforeReplay = null;
+                }
+            }
             OpenedFileName = lastFileName;
             //
             Command command = _commands.GetLastExecutedCommand(regenerateType);
@@ -14894,6 +14951,7 @@ namespace PrePoMax
             _lastInvertedElementPartNames = new string[0];
             successfulPartNames = new string[0];
             //
+            RememberNumberedPointsBeforeMeshing();
             string workDirectory = _settings.GetWorkDirectory();
             if (workDirectory == null || !Directory.Exists(workDirectory))
             {
@@ -16532,6 +16590,7 @@ namespace PrePoMax
         //
         private void UpdateMeshSetupItems(bool updateSelection = true)
         {
+            _checkMovedPicks = true;
             if (_model != null && _model.Geometry != null)
             {
                 UpdateTreeInOneStep(() =>
@@ -23936,6 +23995,10 @@ namespace PrePoMax
         {
             _model.Parameters.AddOverriddenParametersFromString(parametersString, _model.GetPropertyParameters());
         }
+        public string[] GetUnusedOverriddenParameterNames()
+        {
+            return _model.Parameters.GetUnusedOverriddenParameterNames();
+        }
         public void ReplaceParameter(string oldParameterName, EquationParameter parameter)
         {
             _model.Parameters.Replace(oldParameterName, parameter);
@@ -24973,6 +25036,7 @@ namespace PrePoMax
         public PythonEngineResult RunPythonScript(string script, string fileName = null, string[] arguments = null,
                                                   bool isRerun = false)
         {
+            _checkMovedPicks = true;
             _commands.BeginCommandRecordingSuppression();
             if (isRerun) _recordedScriptRerunCount++;
             try

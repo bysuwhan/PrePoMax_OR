@@ -16,7 +16,7 @@ using CaeGlobals;
 namespace PrePoMax.Commands
 {
     [PmxType(10078)]
-    partial class CCreateBoundaryLayer : PreprocessCommand
+    partial class CCreateBoundaryLayer : PreprocessCommand, ICommandWithSelections
     {
         // Variables
         [PmxKey(0)] private GeometrySelection _geometrySelection;
@@ -37,6 +37,10 @@ namespace PrePoMax.Commands
         {
             receiver.CreateBoundaryLayer(_geometrySelection, _thickness);
             return true;
+        }
+        public Selection[] GetSelections()
+        {
+            return new Selection[] { _geometrySelection.CreationData };
         }
         public override void ToPython(PythonJournalWriter writer)
         {

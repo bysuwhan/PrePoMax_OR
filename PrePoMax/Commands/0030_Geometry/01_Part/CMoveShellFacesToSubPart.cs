@@ -22,7 +22,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10552)]
-    class CMoveShellFacesToSubPart : PreprocessCommand
+    class CMoveShellFacesToSubPart : PreprocessCommand, ICommandWithSelections
     {
         // Variables
         [PmxKey(0)] private GeometrySelection _geometrySelection;
@@ -43,6 +43,10 @@ namespace PrePoMax.Commands
         {
             receiver.MoveShellFacesToSubPart(_geometrySelection.DeepClone(), _subPartName);
             return true;
+        }
+        public Selection[] GetSelections()
+        {
+            return new Selection[] { _geometrySelection.CreationData };
         }
         public override void ToPython(PythonJournalWriter writer)
         {

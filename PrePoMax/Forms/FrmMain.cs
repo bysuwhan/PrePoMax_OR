@@ -1238,11 +1238,13 @@ namespace PrePoMax
                             _controller.AddOverriddenParametersFromString(_cmdOptions.Parameters);
                         // Regenerate
                         await Task.Run(() => _controller.RegenerateHistoryCommands(false, false, _cmdOptions.GetRegenerateType()));
+                        _controller.WarnAboutMovedPicks();
                         // Check for errors
                         List<string> regenerationErrors = _controller.GetCommandCollectionErrors();
                         if (regenerationErrors != null && regenerationErrors.Count > 0)
                             throw new CaeException("Failed to regenerate some commands." + Environment.NewLine +
                                                    string.Join(Environment.NewLine, regenerationErrors));
+                        CheckOverriddenParameters();
                         // Overwrite
                         if (_cmdOptions.Overwrite == "Yes")
                         {
@@ -1449,6 +1451,20 @@ namespace PrePoMax
                 }
             }
         }
+        // A mistyped name would pass an unchanged model for the changed one. A parameters file can serve several models,
+        // so its other names are only reported
+        private void CheckOverriddenParameters()
+        {
+            string[] unusedNames = _controller.GetUnusedOverriddenParameterNames();
+            if (unusedNames.Length == 0) return;
+            //
+            string message = "The model has no parameter named " + string.Join(", ", unusedNames) + ".";
+            string[] names = _controller.Model.Parameters.Keys.ToArray();
+            if (names.Length > 0) message += " Its parameters are " + string.Join(", ", names) + ".";
+            //
+            if (_cmdOptions.Parameters.Contains("=")) throw new CaeException(message);
+            WriteDataToOutput("Warning: " + message);
+        }
         private async Task RunBatchScriptAsync()
         {
             EnsureDialogsCreated();
@@ -1471,6 +1487,7 @@ namespace PrePoMax
                 if (!string.IsNullOrEmpty(result.Output)) WriteDataToOutput(result.Output);
                 // What the script printed to stderr is shown, but only the error it ended with fails the run
                 if (!string.IsNullOrEmpty(result.ErrorOutput)) WriteDataToOutput(result.ErrorOutput);
+                _controller.WarnAboutMovedPicks();
                 if (!string.IsNullOrEmpty(result.Error)) throw new PythonScriptException(result.Error.TrimEnd());
             }
             // Save after the script command was recorded, so that the saved history can be regenerated
@@ -3709,6 +3726,7 @@ namespace PrePoMax
                 _controller.RedoHistory();
                 //
                 SetMenuAndToolStripVisibility();
+                WarnAboutMovedPicksWhenReady();
             }
             catch (Exception ex)
             {
@@ -3773,6 +3791,16 @@ namespace PrePoMax
         //
         public async void RegenerateHistory(bool showFileDialog, bool showMeshDialog, RegenerateTypeEnum regenerateType)
         {
+            try
+            {
+                _controller.CheckFilesOfRegeneration(showFileDialog, regenerateType);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+                return;
+            }
+            //
             try
             {
                 CloseAllForms();
@@ -13308,12 +13336,23 @@ namespace PrePoMax
                 SetMenuAndToolStripVisibilityBySetState(menusActive, IsStateOfUserInterfaceThreadOnly(text));
             });
         }
+        private void WarnAboutMovedPicksWhenReady()
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            BeginInvoke((Action)(() =>
+            {
+                // Another operation that has started meanwhile warns at its end
+                if (tsslState.Text == Globals.ReadyText) _controller.WarnAboutMovedPicks();
+            }));
+        }
         public void SetStateReady(string currentText)
         {
             if (tsslState.Text == currentText) // check that the same command is being canceled
             {
                 SetState(Globals.ReadyText, false);
                 tsslCancel.Visible = false;
+                // After the operation that ends here has drawn its result
+                WarnAboutMovedPicksWhenReady();
             }
         }
         public bool SetStateWorking(string text, bool showCancelButton = false)
