@@ -10579,7 +10579,12 @@ namespace CaeMesh
                         }
                     }
                 }
-                else if (entry.Value is LocalMeshSize || entry.Value is FaceMeshing || entry.Value is SweepMesh)
+                else if (entry.Value is LocalMeshSize || entry.Value is FaceMeshing)
+                {
+                    if (!(keepGeometrySelections && entry.Value.CreationData.IsGeometryBased()))
+                        RemoveDeletedPartsFromGeometrySelection(entry.Value);
+                }
+                else if (entry.Value is SweepMesh)
                 {
                     if (!(keepGeometrySelections && entry.Value.CreationData.IsGeometryBased()))
                     {
@@ -10599,6 +10604,153 @@ namespace CaeMesh
                 }
                 else throw new NotSupportedException("MeshSetupItemTypeException");
             }
+        }
+        private void RemoveDeletedPartsFromGeometrySelection(MeshSetupItem meshSetupItem)
+        {
+            if (meshSetupItem.CreationIds == null || meshSetupItem.CreationIds.Length == 0) return;
+            //
+            HashSet<int> partIds = new HashSet<int>(GetPartIdsFromGeometryIds(meshSetupItem.CreationIds));
+            HashSet<int> deletedPartIds = new HashSet<int>(partIds.Where(partId => GetPartFromId(partId) == null));
+            if (deletedPartIds.Count == 0) return;
+            //
+            int[] remainingIds = meshSetupItem.CreationIds
+                .Where(id => !deletedPartIds.Contains(GetPartIdFromGeometryId(id))).ToArray();
+            List<SelectionNode> remainingNodes = new List<SelectionNode>();
+            if (remainingIds.Length == 0) meshSetupItem.Valid = false;  // mark it as invalid to highlight it for the user
+            else remainingNodes = GetSelectionNodesWithoutParts(meshSetupItem.CreationData, partIds, deletedPartIds) ??
+                                  new List<SelectionNode>()
+                                  {
+                                      new SelectionNodeIds(vtkSelectOperation.None, false, remainingIds, true)
+                                  };
+            meshSetupItem.CreationIds = remainingIds;
+            meshSetupItem.CreationData.Nodes = remainingNodes;
+        }
+        /// <summary>
+        /// The nodes of a geometry selection without the deleted parts, or null when the picks do not tell which of the
+        /// selected parts each of them stands for, so that only the selected ids can be kept.
+        /// </summary>
+        private static List<SelectionNode> GetSelectionNodesWithoutParts(Selection selection, HashSet<int> selectedPartIds,
+                                                                         HashSet<int> deletedPartIds)
+        {
+            HashSet<int> nodePartIds = new HashSet<int>();
+            List<SelectionNode> remainingNodes = new List<SelectionNode>();
+            for (int i = 0; i < selection.Nodes.Count; i++)
+            {
+                SelectionNode node = selection.Nodes[i];
+                bool subtract = node.SelectOperation == vtkSelectOperation.Subtract;
+                if (!(subtract || node.SelectOperation == vtkSelectOperation.Add ||
+                      (node.SelectOperation == vtkSelectOperation.None && i == 0))) return null;
+                //
+                if (node is SelectionNodeIds nodeIds)
+                {
+                    if (nodeIds.SelectAll || !nodeIds.IsGeometryBased || nodeIds.ItemIds == null) return null;
+                    if (!subtract) nodePartIds.UnionWith(GetPartIdsFromGeometryIds(nodeIds.ItemIds));
+                    int[] itemIds = nodeIds.ItemIds.Where(id => !deletedPartIds.Contains(GetPartIdFromGeometryId(id)))
+                                                   .ToArray();
+                    if (itemIds.Length == 0) continue;
+                    //
+                    SelectionNodeIds remainingNode = nodeIds.DeepClone();
+                    remainingNode.ItemIds = itemIds;
+                    remainingNodes.Add(remainingNode);
+                }
+                else if (node is SelectionNodeMouse nodeMouse)
+                {
+                    if (!nodeMouse.IsGeometryBased || nodeMouse.PartIds == null) return null;
+                    if (nodeMouse.PickedPoint != null &&
+                        (nodeMouse.PartIds.Length != 1 ||
+                         (!subtract && !selectedPartIds.Contains(nodeMouse.PartIds[0])))) return null;
+                    if (!subtract) nodePartIds.UnionWith(nodeMouse.PartIds);
+                    //
+                    SelectionNodeMouse remainingNode = nodeMouse.DeepClone();
+                    remainingNode.RemovePartIds(deletedPartIds);
+                    if (remainingNode.PartIds.Length > 0) remainingNodes.Add(remainingNode);
+                }
+                else return null;
+            }
+            return selectedPartIds.IsSubsetOf(nodePartIds) ? remainingNodes : null;
+        }
+        /// <summary>
+        /// Called before the parts are deleted, so that the mesh setup items remember what they are about to lose.
+        /// Answers the changed items.
+        /// </summary>
+        public MeshSetupItem[] AddMissingReferencesToMeshSetupItems(IEnumerable<string> partNames)
+        {
+            HashSet<int> partIds = new HashSet<int>();
+            foreach (var partName in partNames)
+            {
+                if (_parts.TryGetValue(partName, out BasePart part)) partIds.Add(part.PartId);
+            }
+            //
+            List<MeshSetupItem> changedItems = new List<MeshSetupItem>();
+            foreach (var entry in _meshSetupItems)
+            {
+                if (entry.Value.CreationIds == null) continue;
+                //
+                MissingReference[] missingReferences =
+                    entry.Value.CreationIds.Where(id => partIds.Contains(GetPartIdFromGeometryId(id)))
+                                           .Select(id => GetMissingReference(id)).Where(x => x != null).ToArray();
+                if (missingReferences.Length == 0) continue;
+                //
+                entry.Value.MissingReferences = entry.Value.MissingReferences.Concat(missingReferences).ToArray();
+                changedItems.Add(entry.Value);
+            }
+            return changedItems.ToArray();
+        }
+        private MissingReference GetMissingReference(int geometryId)
+        {
+            int[] itemTypePartIds = GetItemTypePartIdsFromGeometryId(geometryId);
+            BasePart part = GetPartFromId(itemTypePartIds[2]);
+            if (part == null || part.Visualization == null) return null;
+            //
+            int itemId = itemTypePartIds[0];
+            bool wholePart = IsPartGeometryId(geometryId);
+            GeometryType geomType = (GeometryType)itemTypePartIds[1];
+            VisualizationData vis = part.Visualization;
+            int[][] faceCells = new int[0][];
+            int[][] edgeCells = new int[0][];
+            //
+            if (wholePart)
+            {
+                if (vis.EdgeCells != null) edgeCells = vis.EdgeCells;
+                if (edgeCells.Length == 0 && vis.Cells != null) faceCells = vis.Cells;
+            }
+            else if (geomType == GeometryType.ShellEdgeSurface || geomType.IsEdge())
+            {
+                if (vis.EdgeCellIdsByEdge == null || itemId >= vis.EdgeCellIdsByEdge.Length) return null;
+                edgeCells = vis.EdgeCellIdsByEdge[itemId].Select(id => vis.EdgeCells[id]).ToArray();
+            }
+            else if (!HasGeometryItem(part, geomType, itemId)) return null;
+            else if (geomType == GeometryType.Vertex) edgeCells = new int[][] { new int[] { vis.VertexNodeIds[itemId] } };
+            else
+            {
+                faceCells = vis.CellIdsByFace[itemId].Select(id => vis.Cells[id]).ToArray();
+                if (vis.FaceEdgeIds != null && vis.FaceEdgeIds[itemId] != null)
+                    edgeCells = vis.FaceEdgeIds[itemId].SelectMany(edgeId => vis.EdgeCellIdsByEdge[edgeId])
+                                                       .Select(id => vis.EdgeCells[id]).ToArray();
+            }
+            //
+            PartExchangeData faces = null;
+            if (faceCells.Length > 0)
+            {
+                faces = new PartExchangeData();
+                faces.Cells.CellNodeIds = faceCells.Select(cell => cell.ToArray()).ToArray();
+                GetSurfaceGeometry(faces.Cells.CellNodeIds, out faces.Nodes.Ids, out faces.Nodes.Coor, out faces.Cells.Types);
+                faces.Nodes.Coor = GetCoorWithoutOffset(faces.Nodes.Coor, part.Offset);
+            }
+            PartExchangeData edges = null;
+            if (edgeCells.Length > 0)
+            {
+                edges = new PartExchangeData();
+                GetNodesAndCellsForEdges(edgeCells, out edges.Nodes.Ids, out edges.Nodes.Coor, out edges.Cells.CellNodeIds,
+                                         out edges.Cells.Types);
+                edges.Nodes.Coor = GetCoorWithoutOffset(edges.Nodes.Coor, part.Offset);
+            }
+            return new MissingReference(part.Name, geometryId, faces, edges);
+        }
+        private static double[][] GetCoorWithoutOffset(double[][] coor, double[] offset)
+        {
+            if (offset == null) return coor.Select(x => x.ToArray()).ToArray();
+            return coor.Select(x => new double[] { x[0] - offset[0], x[1] - offset[1], x[2] - offset[2] }).ToArray();
         }
         public HashSet<int> RemoveUnreferencedNodesOld(HashSet<int> possiblyUnrefNodeIds, bool removeEmptyNodeSets,
                                                     bool removeForRemeshing)

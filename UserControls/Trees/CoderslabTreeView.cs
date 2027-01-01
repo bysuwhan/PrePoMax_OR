@@ -612,6 +612,8 @@ namespace UserControls
                 if (color == Color.Black || color == DarkTheme.Text) color = DarkTheme.Ink;
                 else if (color == Color.Gray || color == DarkTheme.Muted) color = DarkTheme.HiddenText;
                 else if (color == Color.Red || color == DarkTheme.DeleteColor) color = HighlightForeErrorColor;
+                else if (color == DarkTheme.IncompleteOnLight || color == DarkTheme.IncompleteOnDark)
+                    color = DarkTheme.IncompleteText;
                 if (original != null)
                 {
                     original[1] = color;

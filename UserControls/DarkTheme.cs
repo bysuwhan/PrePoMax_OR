@@ -30,6 +30,8 @@ namespace UserControls
         public static readonly Color GridLine = Color.FromArgb(56, 56, 56);
         public static readonly Color CurrentHeader = Color.FromArgb(62, 62, 62);
         public static readonly Color DeleteColor = Color.FromArgb(255, 107, 102);
+        internal static readonly Color IncompleteOnDark = Color.FromArgb(240, 168, 72);
+        internal static readonly Color IncompleteOnLight = Color.FromArgb(184, 92, 0);
         private static readonly ConditionalWeakTable<TextStyle, Action> _editorStyles =
             new ConditionalWeakTable<TextStyle, Action>();
         private static readonly ConditionalWeakTable<Button, Action> _standardButtons = new ConditionalWeakTable<Button, Action>();
@@ -63,6 +65,8 @@ namespace UserControls
             }
         }
         internal static Color HiddenText { get { return Enabled ? Muted : Color.Gray; } }
+        // The text of an item that is used without the references it lost
+        internal static Color IncompleteText { get { return Enabled ? IncompleteOnDark : IncompleteOnLight; } }
         public static Color Ink { get { return Enabled ? Text : Color.Black; } }
 
 

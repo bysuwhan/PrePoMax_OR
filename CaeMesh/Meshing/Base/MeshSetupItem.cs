@@ -24,11 +24,18 @@ namespace CaeMesh
         [PmxKey(0)] protected int[] _creationIds;
         [PmxKey(2)] protected PropertyEquations _propertyEquations;
         [PmxKey(1)] protected Selection _creationData;
+        [PmxKey(3)] protected MissingReference[] _missingReferences;
 
 
         // Properties                                                                                                               
         public int[] CreationIds { get { return _creationIds; } set { _creationIds = value; } }
         public Selection CreationData { get { return _creationData; } set { _creationData = value; } }
+        public MissingReference[] MissingReferences
+        {
+            get { return _missingReferences ?? new MissingReference[0]; }
+            set { _missingReferences = value == null || value.Length == 0 ? null : value; }
+        }
+        public bool HasMissingReferences { get { return _missingReferences != null; } }
         public virtual MesherTypeEnum MesherType { get { return MesherTypeEnum.None; } }
         public PropertyEquations PropertyEquations
         {
@@ -69,6 +76,7 @@ namespace CaeMesh
             _creationIds = meshSetupItem.CreationIds?.ToArray();
             _creationData = meshSetupItem.CreationData?.DeepCopy(true, false);
             _propertyEquations = meshSetupItem.PropertyEquations.DeepClone();
+            MissingReferences = meshSetupItem.MissingReferences.ToArray();
         }
 
     }

@@ -8390,7 +8390,7 @@ namespace PrePoMax
             });
         }
         public void RemoveGeometryParts(string[] partNames, bool keepGeometrySelections, bool checkValidity = true,
-                                        bool drawGeometry = true)
+                                        bool drawGeometry = true, bool rememberMissingReferences = false)
         {
             UpdateTreeInOneStep(() =>
             {
@@ -8414,6 +8414,7 @@ namespace PrePoMax
                 // A sub part named on its own is one solid of the brep of its compound, so that brep has to
                 // lose the solid as well, and the compound may stop being one
                 List<CompoundGeometryPart> changedSplitCompounds = new List<CompoundGeometryPart>();
+                string[] deletedCompoundPartNames = compoundPartNamesToRemove.ToArray();
                 bool compoundChanged = RemoveCompoundSubParts(partNamesToRemove, compoundPartNamesToRemove,
                                                               changedSplitCompounds);
                 // The cell left alone by a split compound that goes takes the name of its sub part while the
@@ -8430,6 +8431,11 @@ namespace PrePoMax
                 // Remove annotations
                 _annotations.RemoveCurrentArrowAnnotationsByParts(partNamesToRemove.ToArray(), view);
                 //
+                MeshSetupItem[] incompleteItems = new MeshSetupItem[0];
+                if (rememberMissingReferences)
+                    incompleteItems = _model.Geometry.AddMissingReferencesToMeshSetupItems(
+                        partNamesToRemove.Concat(deletedCompoundPartNames));
+                //
                 string[] removedParts;
                 _model.Geometry.RemoveParts(orderedPartsToRemove.ToArray(), out removedParts, keepGeometrySelections);
                 //
@@ -8439,6 +8445,13 @@ namespace PrePoMax
                 if (compoundChanged) _form.RegenerateTree();
                 //
                 if (checkValidity) CheckAndUpdateModelValidity(true);
+                //
+                foreach (var item in incompleteItems)
+                {
+                    _form.UpdateTreeNode(view, item.Name, item, null, false);
+                    _form.WriteDataToOutput("Warning: The mesh setup item " + item.Name + " lost a part of its selection. " +
+                                            "Missing references: " + item.MissingReferences.Length + ".");
+                }
                 //
                 if (drawGeometry) DrawGeometry(false);
                 // The cells that are left are numbered again once the deleted ones have given up their names,
@@ -13813,7 +13826,7 @@ namespace PrePoMax
                 // A part carries only its own faces, so all of them selected is the whole part
                 if (kernelFaceIdsByPartId[partId].Count >= facesBefore)
                 {
-                    RemoveGeometryParts(new string[] { partName }, false);
+                    RemoveGeometryParts(new string[] { partName }, false, rememberMissingReferences: true);
                     _lastGeometryOperationCounts[partName] = facesBefore;
                     openedMessages.Add("Delete cad part faces: the part " + partName + " was deleted with its last " +
                                        "face.");
@@ -16101,6 +16114,7 @@ namespace PrePoMax
         public void ReplaceMeshSetupItemCommand(string oldMeshSetupItemName, MeshSetupItem newMeshSetupItem)
         {
             RemoveChangedEquations(newMeshSetupItem);
+            newMeshSetupItem.MissingReferences = null;
             CReplaceMeshSetupItem comm = new CReplaceMeshSetupItem(oldMeshSetupItemName, newMeshSetupItem);
             _commands.AddAndExecute(comm);
         }
@@ -35780,6 +35794,30 @@ namespace PrePoMax
             else if (meshSetupItem is FaceMeshing) HighlightShellInMeshSetupItem(meshSetupItem, useSecondaryHighlightColor);
             else if (meshSetupItem is SweepMesh sm) HighlightSweepMesh(sm, useSecondaryHighlightColor);
             else throw new NotSupportedException();
+            //
+            HighlightMissingReferences(meshSetupItem);
+        }
+        public void HighlightMissingReferences(MeshSetupItem meshSetupItem)
+        {
+            if (_currentView != ViewGeometryModelResults.Geometry || !meshSetupItem.HasMissingReferences) return;
+            //
+            HighlightMissingGeometry(MissingReference.MergeGeometry(meshSetupItem.MissingReferences.Select(x => x.Faces)), true);
+            HighlightMissingGeometry(MissingReference.MergeGeometry(meshSetupItem.MissingReferences.Select(x => x.Edges)), false);
+        }
+        private void HighlightMissingGeometry(PartExchangeData geometry, bool faces)
+        {
+            if (geometry == null) return;
+            //
+            vtkMaxActorData data = new vtkMaxActorData();
+            data.Name = "missing_references" + Globals.NameSeparator + (faces ? "Faces" : "Edges");
+            data.Color = Color.Red;
+            data.KeepOwnColor = true;
+            data.SelectionTint = faces;
+            data.BackfaceCulling = false;
+            data.LineWidth = 2;
+            data.NodeSize = _settings.Pre.NodeSymbolSize + 2;
+            data.Geometry = geometry;
+            HighlightActorData(data);
         }
         // A hidden part shows nothing of itself, so a mesh setup item highlights only the parts on display
         public void HighlightMeshSetupItemParts(MeshSetupItem meshSetupItem, bool useSecondaryHighlightColor = false)

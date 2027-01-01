@@ -2103,7 +2103,17 @@ namespace vtkn
     // and a line of the default width as thick as the outline of a selection
     void PartActor::ApplySelectionFormatting(const HighlightColors& colors)
     {
-        if (Style.keep_own_color) return;
+        if (Style.keep_own_color)
+        {
+            if (Style.selection_tint != 0)
+            {
+                Geometry->GetProperty()->SetAmbient(0.6);
+                Geometry->GetProperty()->SetDiffuse(0.6);
+                Geometry->GetProperty()->SetOpacity(SelectionTintOpacity);
+                Geometry->PickableOff();
+            }
+            return;
+        }
         vtkPolyData* polyData = GetPolyData();
         bool onlyEdges = true;
         bool onlyNodes = true;

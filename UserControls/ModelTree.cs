@@ -5385,7 +5385,9 @@ namespace UserControls
                     else
                     {
                         bool hidden = !item.Visible && CanHide(item);
-                        cltv.SetNodeForeColor(node, hidden ? DarkTheme.HiddenText : DarkTheme.Ink);
+                        bool incomplete = item is MeshSetupItem meshSetupItem && meshSetupItem.HasMissingReferences;
+                        cltv.SetNodeForeColor(node, hidden ? DarkTheme.HiddenText :
+                                                    incomplete ? DarkTheme.IncompleteText : DarkTheme.Ink);
                         SetNodeImage(node, GetItemImageName(node), hidden);
                     }
                 }

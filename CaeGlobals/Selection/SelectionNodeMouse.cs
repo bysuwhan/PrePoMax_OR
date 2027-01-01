@@ -76,6 +76,15 @@ namespace CaeGlobals
             _partIds = new int[] { partId };
             _partOffsets = partOffset == null ? null : new double[][] { partOffset };
         }
+        public void RemovePartIds(HashSet<int> partIds)
+        {
+            if (_partIds == null) return;
+            //
+            int[] keptIndices = Enumerable.Range(0, _partIds.Length).Where(i => !partIds.Contains(_partIds[i])).ToArray();
+            if (_partOffsets != null && _partOffsets.Length == _partIds.Length)
+                _partOffsets = keptIndices.Select(i => _partOffsets[i]).ToArray();
+            _partIds = keptIndices.Select(i => _partIds[i]).ToArray();
+        }
         public void AddOffset(double[] offset)
         {
             if (offset == null) return;

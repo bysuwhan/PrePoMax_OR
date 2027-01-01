@@ -738,6 +738,7 @@ T 2093 class CaeMesh.MeshSetupItem
 F 2093.0 System.Int32[] _creationIds
 F 2093.1 #1025 _creationData
 F 2093.2 #1035 _propertyEquations
+F 2093.3 #2173[] _missingReferences
 T 2094 class CaeMesh.RemeshingParameters
 F 2094.0 #1014 _regionType
 F 2094.1 System.String _regionName
@@ -1258,6 +1259,11 @@ T 2172 enum CaeMesh.VolumeElementsEnum
 E 2172.0 member PartSettings
 E 2172.1 member Pyramids
 E 2172.2 member Tetrahedra
+T 2173 class CaeMesh.MissingReference
+F 2173.0 System.String _partName
+F 2173.1 System.Int32 _geometryId
+F 2173.2 #1003 _faces
+F 2173.3 #1003 _edges
 T 3000 enum CaeModel.AmplitudeTimeSpanEnum
 E 3000.0 member StepTime
 E 3000.1 member TotalTime
