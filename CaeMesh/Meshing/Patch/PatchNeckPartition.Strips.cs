@@ -926,7 +926,8 @@ namespace CaeMesh
                         double start = 0;
                         double[][] Part(double end, int target)
                         {
-                            if (vertices[h].Length > 1) return new[] { points[a], points[target] };
+                            if (vertices[h].Length > 1 && Math.Abs(PatchPiece.GetTurnDeg(loops[h][j])) <= 1E-5)
+                                return new[] { points[a], points[target] };
                             var section = new List<double[]> { points[a] };
                             for (int n = (int)Math.Floor(start) + 1; n < end - 1E-8; n++)
                                 if (n > start + 1E-8) section.Add(loops[h][j][n]);

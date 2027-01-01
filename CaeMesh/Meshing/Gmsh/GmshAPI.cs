@@ -1672,13 +1672,14 @@ namespace CaeMesh
             while (true)
             {
                 group = GmshPatchRegions.CreateOnNodes(surfaceId, ref regions, _mirrorPlanes.FirstOrDefault()?.Splits,
-                                                       GetSourceRoomRows, HasPinnedRectangularHole, solvedCounts);
+                                                       region => GetSourceRoomRows(region, surfaceId),
+                                                       HasPinnedRectangularHole, solvedCounts);
                 if (group == null) return false;
                 structuredSurfaceIds.Clear();
                 HashSet<int> refusedSurfaceIds;
                 try
                 {
-                    refusedSurfaceIds = MeshRegions(group, structuredSurfaceIds);
+                    refusedSurfaceIds = MeshRegions(group, structuredSurfaceIds, before == null);
                     if (refusedSurfaceIds.Count == 0) break;
                 }
                 catch
@@ -1720,16 +1721,22 @@ namespace CaeMesh
                                                   numOfStructured + " structured, " + (numOfRegions - numOfStructured) + " free)."));
             return true;
         }
-        private List<SubmapSeparation> GetSourceRoomRows(SubmapFace region)
+        // The rows beside the holes of a region of the source, whose elements can be much smaller than the largest size allowed
+        private List<SubmapSeparation> GetSourceRoomRows(SubmapFace region, int surfaceId)
         {
-            return region.GetRoomRows(GetLoopVertexPoints(region), 1, GetMaxElementSize(), HasPinnedRectangularHole);
+            Gmsh.Model.GetBoundary(new[] { Tuple.Create(2, surfaceId) }, out Tuple<int, int>[] boundary, false, false, false);
+            int[] edgeIds = boundary.Select(dimTag => dimTag.Item2).ToArray();
+            double size = Math.Min(GetMaxElementSize(), edgeIds.Sum(GmshHoleGrading.GetLength) /
+                                                        Math.Max(1, edgeIds.Sum(SweepWallTopology.GetElementCount)));
+            return region.GetRoomRows(GetLoopVertexPoints(region), 1, size, HasPinnedRectangularHole);
         }
         /// <summary>
         /// Meshes the regions of a split source, those with a lattice structured and the others freely, turned into quads.
         /// Returns the regions to mesh freely with their free neighbours instead: those no grid could be laid in, or a region
-        /// whose rim crosses itself, with the ones around it where it is a free one.
+        /// whose rim crosses itself, with the ones around it where it is a free one. Without any, the free regions are finished
+        /// where asked for (FinishFreeRegions).
         /// </summary>
-        private HashSet<int> MeshRegions(GmshPatchRegions group, HashSet<int> structuredSurfaceIds)
+        private HashSet<int> MeshRegions(GmshPatchRegions group, HashSet<int> structuredSurfaceIds, bool finishesFree)
         {
             HashSet<int> regionIds = new HashSet<int>(group.Surfaces);
             foreach (int id in regionIds)
@@ -1746,8 +1753,22 @@ namespace CaeMesh
             }
             MeshQuadDominantSurfaces(regionIds.Where(id => !structuredSurfaceIds.Contains(id)),
                                      regionIds.ToDictionary(id => id, id => (string)null));
-            return new HashSet<int>(group.MappedRegions.Select(region => region.FaceId)
-                                                       .Where(id => !structuredSurfaceIds.Contains(id)));
+            int[] refusedSurfaceIds = group.MappedRegions.Select(region => region.FaceId)
+                                                         .Where(id => !structuredSurfaceIds.Contains(id)).ToArray();
+            if (finishesFree && refusedSurfaceIds.Length == 0)
+                FinishFreeRegions(new HashSet<int>(regionIds.Except(structuredSurfaceIds)));
+            return new HashSet<int>(refusedSurfaceIds);
+        }
+        // The rows, the corners and the lines of the free regions, each judged by itself as a free face is
+        private void FinishFreeRegions(HashSet<int> regionIds)
+        {
+            if (regionIds.Count == 0) return;
+            InsertBoundaryRows(GmshBoundaryLayerEnum.Irregular, new HashSet<int>(), true, true, true, regionIds);
+            foreach (int id in regionIds)
+            {
+                GmshBoundaryRows.RaiseWeakElements(id, false, GmshBoundaryLayerEnum.Irregular, GmshBoundaryRows.NoMirrors);
+                GmshBoundaryRows.SmoothLines(id, false, GmshBoundaryLayerEnum.Irregular, GmshBoundaryRows.NoMirrors);
+            }
         }
         /// <summary>
         /// Leaves the faces split into regions whole where the rim of a region crosses itself, and their mirror images.
@@ -7525,16 +7546,20 @@ namespace CaeMesh
             HashSet<int> targetSurfaceIds = new HashSet<int>(_sweepBlocks.SelectMany(block => block.TargetSurfaceIds));
             HashSet<int> sourceSurfaceIds = new HashSet<int>(_sweepBlocks.SelectMany(block => block.SourceSurfaceIds));
             int nextId = Math.Min(PatchVariableBase, problem.EdgeIds.Min() - 1);
-            foreach (var regions in _gmshData.PatchRegions.GroupBy(region => region.FaceId).OrderBy(group => group.Key))
+            foreach (var regions in _gmshData.PatchRegions
+                                             .Where(region => region.IsFrameRegion == _frameSourceIds.Contains(region.FaceId))
+                                             .GroupBy(region => region.FaceId).OrderBy(group => group.Key))
             {
                 if (!_frameSourceIds.Contains(regions.Key) && _sourcesWithoutRegions?.ContainsKey(regions.Key) != true ||
                     !sourceSurfaceIds.Contains(regions.Key) ||
                     IsSetFree(regions.Key) || !IsFreeSource(regions.Key, wallSurfaceIds, targetSurfaceIds)) continue;
                 Gmsh.Model.GetAdjacencies(2, regions.Key, out _, out int[] edgeIds);
-                if (!edgeIds.All(id => problem.EdgeIdTarget.ContainsKey(Math.Abs(id)))) continue;
+                // An edge no wall asks anything of keeps the number of elements it has
+                foreach (int edgeId in edgeIds.Select(Math.Abs).Where(id => !problem.EdgeIdTarget.ContainsKey(id)).ToArray())
+                    problem.FixEdge(edgeId, SweepWallTopology.GetElementCount(edgeId));
                 SubmapFace[] sourceRegions = regions.ToArray();
                 int[] ids = GmshPatchRegions.AddCountRows(problem, _regionRowPrefix + regions.Key, regions.Key, ref sourceRegions,
-                                                          _mirrorPlanes, GetSourceRoomRows,
+                                                          _mirrorPlanes, region => GetSourceRoomRows(region, regions.Key),
                                                           HasPinnedRectangularHole, pieceTargetCounts, ref nextId,
                                                           out var edgePieces, out var facingPieces);
                 if (ids == null) continue;
@@ -7549,7 +7574,11 @@ namespace CaeMesh
                     (edge.Key, edge.Value.Select(piece => (_sourceRegionVariables[entry.Key][piece.Index], piece.Share)).ToArray()))
                 .ToList();
             if (splitEdges.Count > 1)
+            {
                 GmshStripShares.AddCountRows(problem, _regionRowPrefix + "strips", GetSourceStrips(), splitEdges);
+                foreach (GmshMirrorPlane plane in _mirrorPlanes)
+                    GmshPatchRegions.AddMirrorRows(problem, _regionRowPrefix + "pieces", plane, splitEdges);
+            }
         }
         /// <summary>
         /// What the curved patch sources and the transition strips ask of the counts once they join, as the curved shell
@@ -8643,6 +8672,7 @@ namespace CaeMesh
         {
             _plannedEdgeShares.Clear();
             List<GmshEdgePlan> plans = new List<GmshEdgePlan>();
+            var piecesBesideFiner = new List<((int EdgeId, int Piece) Place, int NumOfFiner, double Size)>();
             foreach (int surfaceId in _frameSourceIds.OrderBy(id => id))
             {
                 if (!_sourceRegionCounts.TryGetValue(surfaceId, out int[] pieceCounts)) continue;
@@ -8658,7 +8688,11 @@ namespace CaeMesh
             if (plans.Count == 0) return;
             Dictionary<int, double[]> joined = GmshStripShares.Join(plans, GetSourceStrips());
             foreach (var edge in joined) _plannedEdgeShares[edge.Key] = edge.Value;
-            PlanAcrossRegions(new HashSet<int>(joined.Keys), counts);
+            // By their sizes, as the numbers of the edges differ on mirrored faces
+            PlanAcrossRegions(new HashSet<int>(joined.Keys),
+                              piecesBesideFiner.OrderByDescending(piece => piece.NumOfFiner)
+                                               .ThenBy(piece => Math.Round(piece.Size, 6)).ThenBy(piece => piece.Place)
+                                               .Select(piece => piece.Place), counts);
             //
             void AddPlan(int edgeId, IEnumerable<(double Share, int Count)> parts, GmshHoleGrading grading)
             {
@@ -8666,12 +8700,28 @@ namespace CaeMesh
                 List<double> shares = new List<double>();
                 List<(int, double)> stations = new List<(int, double)>();
                 double from = 0;
-                foreach (var part in parts)
+                double length = GmshStripShares.GetDistance(ends[0], ends[1]);
+                bool isLine = Gmsh.Model.GetType(1, edgeId) == "Line";
+                (double Share, int Count)[] pieces = parts.ToArray();
+                for (int i = 0; i < pieces.Length; i++)
                 {
-                    double[] inner = grading == null || Gmsh.Model.GetType(1, edgeId) != "Line" ?
+                    var part = pieces[i];
+                    double[] start = GmshHoleGrading.GetPoint(ends[0], ends[1], from);
+                    double[] end = GmshHoleGrading.GetPoint(ends[0], ends[1], from + part.Share);
+                    // The sizes grow by steps from a finer part beside this one on
+                    var finer = new[] { (Index: i - 1, Point: start), (Index: i + 1, Point: end) }
+                        .Where(side => isLine && side.Index >= 0 && side.Index < pieces.Length)
+                        .Select(side => (side.Point, Size: length * pieces[side.Index].Share / pieces[side.Index].Count))
+                        .Where(side => side.Size < length * part.Share / part.Count).ToArray();
+                    GmshHoleGrading sizes = finer.Length > 0 ? GmshHoleGrading.AddPoints(grading, finer) : grading;
+                    double[] inner = sizes == null || !isLine ?
                                      Enumerable.Range(1, part.Count - 1).Select(k => (double)k / part.Count).ToArray() :
-                                     grading.GetShares(GmshHoleGrading.GetPoint(ends[0], ends[1], from),
-                                                       GmshHoleGrading.GetPoint(ends[0], ends[1], from + part.Share), part.Count);
+                                     sizes.GetShares(start, end, part.Count);
+                    if (finer.Length > 0)
+                    {
+                        double smallest = inner.Append(1).Zip(inner.Prepend(0), (next, last) => next - last).Min();
+                        piecesBesideFiner.Add(((edgeId, i), finer.Length, length * part.Share * smallest));
+                    }
                     if (from > 0)
                     {
                         shares.Add(from);
@@ -8686,28 +8736,36 @@ namespace CaeMesh
         }
         /// <summary>
         /// Gives the edges, or the pieces of them, that face one of the given edges across a region the nodes of it, and those
-        /// that face them across the next one, so that the lines run straight on through the regions.
+        /// that face them across the next one, so that the lines run straight on through the regions, and then those that face
+        /// one of the given pieces likewise.
         /// </summary>
-        private void PlanAcrossRegions(HashSet<int> edgeIds, Dictionary<int, int> counts)
+        private void PlanAcrossRegions(HashSet<int> edgeIds, IEnumerable<(int EdgeId, int Piece)> pieces,
+                                       Dictionary<int, int> counts)
         {
             HashSet<(int, int)> plannedPieces = new HashSet<(int, int)>();
-            foreach (int surfaceId in _frameSourceIds.Where(_sourceRegionCounts.ContainsKey).OrderBy(id => id))
+            CopyAcross();
+            foreach (var piece in pieces)
+                if (!edgeIds.Contains(piece.EdgeId) && plannedPieces.Add(piece)) CopyAcross();
+            //
+            void CopyAcross()
             {
-                var pairs = _sourceRegionFacingPieces[surfaceId];
-                bool isPlanned = true;
-                while (isPlanned)
+                foreach (int surfaceId in _frameSourceIds.Where(_sourceRegionCounts.ContainsKey).OrderBy(id => id))
                 {
-                    isPlanned = false;
-                    foreach (var pair in pairs.Concat(pairs.Select(pair => (A: pair.B, B: pair.A))))
+                    var pairs = _sourceRegionFacingPieces[surfaceId];
+                    bool isPlanned = true;
+                    while (isPlanned)
                     {
-                        if (!edgeIds.Contains(pair.A.EdgeId) && !plannedPieces.Contains(pair.A) ||
-                            edgeIds.Contains(pair.B.EdgeId) || !plannedPieces.Add(pair.B)) continue;
-                        CopyShares(surfaceId, pair.A, pair.B);
-                        isPlanned = true;
+                        isPlanned = false;
+                        foreach (var pair in pairs.Concat(pairs.Select(pair => (A: pair.B, B: pair.A))))
+                        {
+                            if (!edgeIds.Contains(pair.A.EdgeId) && !plannedPieces.Contains(pair.A) ||
+                                edgeIds.Contains(pair.B.EdgeId) || !plannedPieces.Add(pair.B)) continue;
+                            CopyShares(surfaceId, pair.A, pair.B);
+                            isPlanned = true;
+                        }
                     }
                 }
             }
-            //
             void CopyShares(int surfaceId, (int EdgeId, int Piece) from, (int EdgeId, int Piece) to)
             {
                 if (Gmsh.Model.GetType(1, from.EdgeId) != "Line" || Gmsh.Model.GetType(1, to.EdgeId) != "Line") return;

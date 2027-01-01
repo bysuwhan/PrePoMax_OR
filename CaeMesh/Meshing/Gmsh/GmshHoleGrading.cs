@@ -36,6 +36,10 @@ namespace CaeMesh
                 _holes.Add((GetCenter(hole.EdgeIds), length / (2 * Math.PI), length / hole.EdgeIds.Sum(getCount)));
             }
         }
+        private GmshHoleGrading(List<(double[] Center, double Radius, double Size)> holes)
+        {
+            _holes = holes;
+        }
 
 
         // Methods                                                                                                                  
@@ -47,6 +51,14 @@ namespace CaeMesh
             SubmapFace[] holes = regions.Where(region => region.HasHoles).SelectMany(region => region.Holes)
                                         .Where(hole => hole.IsRound).ToArray();
             return holes.Length > 0 ? new GmshHoleGrading(holes, getCount) : null;
+        }
+        /// <summary>
+        /// The sizes beside the holes of a grading, where there is one, and beside points with elements of the given sizes.
+        /// </summary>
+        public static GmshHoleGrading AddPoints(GmshHoleGrading grading, IEnumerable<(double[] Point, double Size)> points)
+        {
+            return new GmshHoleGrading((grading?._holes ?? new List<(double[], double, double)>())
+                                       .Concat(points.Select(point => (point.Point, 0.0, point.Size))).ToList());
         }
         /// <summary>
         /// The number of rows that fill the distance from a rim, every one higher than the one before it by the same factor from

@@ -31,6 +31,10 @@ namespace CaeMesh
         public bool IsCornerRow;
         public bool IsThinWallRow;
         internal SubmapSeparation PreferredOuterSpan;
+        // Of a row of room, the distances between the sides and the holes from the first side on, and what its sums and its
+        // bound are multiplied by
+        internal double[] Gaps;
+        internal int Unit;
 
 
         // Constructors                                                                                                             
