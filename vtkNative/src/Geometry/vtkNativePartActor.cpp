@@ -114,6 +114,9 @@ namespace vtkn
         // The edges are translucent and drawn in the translucent pass after every face, as VTK 5.8 drew them: they
         // blend over the face that is in front, the color of a selected surface drawn on the part among them. The
         // renderers blend in the multisampled frame (no order independent translucency), so they stay smooth
+        // The text color of the widgets on a dark background
+        const double LightWireframeColor[3] = { 0.77, 0.80, 0.84 };
+
         void SetEdgeLine(vtkActor* actor, double width, double opacity)
         {
             vtkProperty* property = actor->GetProperty();
@@ -1749,6 +1752,10 @@ namespace vtkn
         // width again, which a supersampled view had scaled
         bool asAdded = HasSourceKey() && IsAsAdded();
         const double* color = Style.color;
+        // A black wire has no face behind it either, so on a dark background it is drawn light
+        const double lightWire[4] = { LightWireframeColor[0], LightWireframeColor[1], LightWireframeColor[2],
+                                      Style.color[3] };
+        if (DarkBackground && IsBlackWire()) color = lightWire;
         double opacity = color[3];
         vtkProperty* property = Geometry->GetProperty();
         if (!ColorTable.empty())
@@ -1914,6 +1921,8 @@ namespace vtkn
     {
         AppliedEdgesVisibility = edgesVisibility;
         AppliedSectionViewActive = sectionViewActive;
+        DrawnAsWireframe = layer == VTKN_LAYER_BASE && Style.use_edge_visibility &&
+                           edgesVisibility == VTKN_EDGES_WIREFRAME;
         bool visible = Style.visible != 0 && !GeometryHiddenBySectionView;
         if (layer != VTKN_LAYER_OVERLAY)
         {
@@ -1954,6 +1963,20 @@ namespace vtkn
         }
     }
 
+    void PartActor::SetDarkBackground(bool dark)
+    {
+        if (DarkBackground == dark) return;
+        DarkBackground = dark;
+        if (IsBlackWire()) UpdateColor();
+        else FormatModelEdges();
+    }
+
+    bool PartActor::IsBlackWire() const
+    {
+        return Style.representation == VTKN_REPRESENTATION_WIRE && Style.color[0] == 0 && Style.color[1] == 0 &&
+               Style.color[2] == 0;
+    }
+
     // A section of contours has no single color to fill the crack with
     bool PartActor::IsOutlineFillingSectionCrack() const
     {
@@ -1965,7 +1988,12 @@ namespace vtkn
     void PartActor::FormatModelEdges()
     {
         if (ModelEdges == nullptr) return;
-        if (!IsOutlineFillingSectionCrack()) SetEdgeLine(ModelEdges, 1.0, Style.color[3] * 0.7);
+        if (!IsOutlineFillingSectionCrack())
+        {
+            SetEdgeLine(ModelEdges, 1.0, Style.color[3] * 0.7);
+            if (DrawnAsWireframe && DarkBackground)
+                ModelEdges->GetProperty()->SetColor(LightWireframeColor[0], LightWireframeColor[1], LightWireframeColor[2]);
+        }
         else
         {
             vtkProperty* property = ModelEdges->GetProperty();
@@ -2075,7 +2103,17 @@ namespace vtkn
     // and a line of the default width as thick as the outline of a selection
     void PartActor::ApplySelectionFormatting(const HighlightColors& colors)
     {
-        if (Style.keep_own_color) return;
+        if (Style.keep_own_color)
+        {
+            if (Style.selection_tint != 0)
+            {
+                Geometry->GetProperty()->SetAmbient(0.6);
+                Geometry->GetProperty()->SetDiffuse(0.6);
+                Geometry->GetProperty()->SetOpacity(SelectionTintOpacity);
+                Geometry->PickableOff();
+            }
+            return;
+        }
         vtkPolyData* polyData = GetPolyData();
         bool onlyEdges = true;
         bool onlyNodes = true;

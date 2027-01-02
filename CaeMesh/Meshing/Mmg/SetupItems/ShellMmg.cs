@@ -8,21 +8,20 @@
 // Contributors:
 
 using System;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeMesh
 {
     [PmxType(2123)]
-    public class ShellMmg : MeshSetupItem
+    public partial class ShellMmg : MeshSetupItem
     {
         // Variables
         public static readonly double DefaultRelativeHausdorff = 0.01;
         //
-        [PmxKey(0)] private bool _relativeSize;                 //ISerializable
-        [PmxKey(1)] private double _relativeHausdorff;          //ISerializable
-        [PmxKey(2)] private double _hausdorff;                  //ISerializable
-        [PmxKey(3)] private bool _keepModelEdges;               //ISerializable
+        [PmxKey(0)] private bool _relativeSize;
+        [PmxKey(1)] private double _relativeHausdorff;
+        [PmxKey(2)] private double _hausdorff;
+        [PmxKey(3)] private bool _keepModelEdges;
 
 
         // Properties
@@ -59,27 +58,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(shellMmg);
-        }
-        public ShellMmg(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            Reset();
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_relativeSize":
-                        _relativeSize = (bool)entry.Value; break;
-                    case "_relativeHausdorff":
-                        _relativeHausdorff = (double)entry.Value; break;
-                    case "_hausdorff":
-                        _hausdorff = (double)entry.Value; break;
-                    case "_keepModelEdges":
-                        _keepModelEdges = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

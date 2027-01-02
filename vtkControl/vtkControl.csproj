@@ -48,11 +48,12 @@
   <!-- vtkNative: the native VTK 9.7 library, built with CMake before this project. The post build event of PrePoMax
        copies vtkNative\build\runtime into the lib folder. VtkNativeVtkDir defaults to the prebuilt VTK SDK, which is
        downloaded from VtkNativeSdkUrl into vtkNative\sdk on the first build; set it (e.g. as an environment
-       variable) to use a local VTK build instead. CMake defaults to the one installed with Visual Studio.
+       variable) to use a local VTK build instead. CMake defaults to the one installed with Visual Studio,
+       which vswhere finds when dotnet build runs, so both builds use the same one and share vtkNative\build.
        Set VtkNativeSkipBuild=true to skip. -->
   <PropertyGroup>
     <VtkNativeCMake Condition="'$(VtkNativeCMake)' == '' And Exists('$(VsInstallRoot)\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe')">$(VsInstallRoot)\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</VtkNativeCMake>
-    <VtkNativeCMake Condition="'$(VtkNativeCMake)' == ''">C:\Program Files\CMake\bin\cmake.exe</VtkNativeCMake>
+    <VsWherePath>$([System.Environment]::GetFolderPath(SpecialFolder.ProgramFilesX86))\Microsoft Visual Studio\Installer\vswhere.exe</VsWherePath>
     <VtkNativeSourceDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\vtkNative'))</VtkNativeSourceDir>
     <VtkNativeBuildDir>$(VtkNativeSourceDir)\build</VtkNativeBuildDir>
     <VtkNativeSdkName>vtk-9.7.1-pmx1-win-x64</VtkNativeSdkName>
@@ -61,8 +62,17 @@
     <VtkNativeSdkVtkDir>$(VtkNativeSdkDir)\lib\cmake\vtk-9.7</VtkNativeSdkVtkDir>
     <VtkNativeVtkDir Condition="'$(VtkNativeVtkDir)' == ''">$(VtkNativeSdkVtkDir)</VtkNativeVtkDir>
     <VtkNativeConfigureStamp>$(VtkNativeBuildDir)\vtkNative.configure.txt</VtkNativeConfigureStamp>
-    <VtkNativeConfiguration>$(VtkNativeCMake)|$(VtkNativeVtkDir)</VtkNativeConfiguration>
   </PropertyGroup>
+  <Target Name="FindVtkNativeCMake" Condition="'$(VtkNativeSkipBuild)' != 'true'">
+    <Exec Condition="'$(VtkNativeCMake)' == '' And Exists('$(VsWherePath)')" Command="&quot;$(VsWherePath)&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.CMake.Project -property installationPath" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="VtkNativeVsInstallDir" />
+    </Exec>
+    <PropertyGroup>
+      <VtkNativeCMake Condition="'$(VtkNativeCMake)' == '' And Exists('$(VtkNativeVsInstallDir)\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe')">$(VtkNativeVsInstallDir)\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</VtkNativeCMake>
+      <VtkNativeCMake Condition="'$(VtkNativeCMake)' == ''">C:\Program Files\CMake\bin\cmake.exe</VtkNativeCMake>
+      <VtkNativeConfiguration>$(VtkNativeCMake)|$(VtkNativeVtkDir)</VtkNativeConfiguration>
+    </PropertyGroup>
+  </Target>
   <Target Name="DownloadVtkNativeSdk" Condition="'$(VtkNativeSkipBuild)' != 'true' And '$(VtkNativeVtkDir)' == '$(VtkNativeSdkVtkDir)' And !Exists('$(VtkNativeSdkDir)\sdk.complete')">
     <Message Importance="high" Text="vtkNative: downloading the VTK SDK from $(VtkNativeSdkUrl)" />
     <RemoveDir Directories="$(VtkNativeSdkDir)" />
@@ -71,7 +81,7 @@
     <Delete Files="$(VtkNativeSourceDir)\sdk\$(VtkNativeSdkName).zip" />
     <Touch Files="$(VtkNativeSdkDir)\sdk.complete" AlwaysCreate="true" />
   </Target>
-  <Target Name="BuildVtkNative" BeforeTargets="BeforeBuild" DependsOnTargets="DownloadVtkNativeSdk" Condition="'$(VtkNativeSkipBuild)' != 'true'">
+  <Target Name="BuildVtkNative" BeforeTargets="BeforeBuild" DependsOnTargets="FindVtkNativeCMake;DownloadVtkNativeSdk" Condition="'$(VtkNativeSkipBuild)' != 'true'">
     <Error Condition="!Exists('$(VtkNativeCMake)')" Text="vtkNative cannot be built: CMake was not found at $(VtkNativeCMake). Install the 'C++ CMake tools for Windows' component of Visual Studio, or set VtkNativeCMake." />
     <Error Condition="!Exists('$(VtkNativeVtkDir)\vtk-config.cmake')" Text="vtkNative cannot be built: VTK 9.7 was not found at $(VtkNativeVtkDir)." />
     <ReadLinesFromFile Condition="Exists('$(VtkNativeConfigureStamp)')" File="$(VtkNativeConfigureStamp)">

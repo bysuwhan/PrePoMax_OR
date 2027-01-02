@@ -86,7 +86,7 @@ namespace CaeGlobals
                         if (double.IsPositiveInfinity(valueDouble)) return _fixed;
                         else
                         {
-                            string valueString = valueDouble.ToString("G15");
+                            string valueString = valueDouble.ToEngineeringString();
                             if ((int)_angleUnit != MyUnit.NoUnit) valueString += " " + Angle.GetAbbreviation(_angleUnit);
                             return valueString;
                         }

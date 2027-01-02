@@ -12,18 +12,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3242)]
-    public class HeatTransferStep : StaticStep
+    public partial class HeatTransferStep : StaticStep
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _steadyState;                  //ISerializable
-        [PmxKey(1)] private double _deltmx;                     //ISerializable
+        [PmxKey(0)] private bool _steadyState;
+        [PmxKey(1)] private double _deltmx;
 
 
         // Properties                                                                                                               
@@ -49,26 +48,13 @@ namespace CaeModel
                 AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.HFL));
             }
         }
-        //ISerializable
-        public HeatTransferStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_steadyState":
-                        _steadyState = (bool)entry.Value; break;
-                    case "_deltmx":
-                        _deltmx = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-        }
 
 
         // Methods                                                                                                                  
+        public override bool IsNlgeomSupported()
+        {
+            return false;
+        }
         public override bool IsPerturbationSupported()
         {
             return false;

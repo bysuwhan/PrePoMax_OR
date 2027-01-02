@@ -31,6 +31,7 @@
 #include <vtkMath.h>
 #include <vtkObjectFactory.h>
 #include <vtkOpaquePass.h>
+#include <vtkOpenGLRenderWindow.h>
 #include <vtkOpenGLRenderer.h>
 #include <vtkOverlayPass.h>
 #include <vtkPolyData.h>
@@ -42,6 +43,7 @@
 #include <vtkSSAAPass.h>
 #include <vtkSSAOPass.h>
 #include <vtkSequencePass.h>
+#include <vtkTextureObject.h>
 #include <vtkTranslucentPass.h>
 
 #include <algorithm>
@@ -113,6 +115,40 @@ namespace vtkn
 
         vtkStandardNewMacro(KeyedPass);
 
+        // The textures of vtkSSAAPass repeat, so its filter mixes the opposite border of the view into the pixels at a
+        // border. The pass uses the textures it finds, so they are made here with their borders clamped
+        class SupersamplingPass : public vtkSSAAPass
+        {
+        public:
+            static SupersamplingPass* New();
+            vtkTypeMacro(SupersamplingPass, vtkSSAAPass);
+
+            void Render(const vtkRenderState* state) override
+            {
+                vtkOpenGLRenderWindow* renderWindow =
+                    static_cast<vtkOpenGLRenderWindow*>(state->GetRenderer()->GetRenderWindow());
+                if (this->Pass1 == nullptr) this->Pass1 = CreateClampedTexture(renderWindow);
+                if (this->Pass2 == nullptr) this->Pass2 = CreateClampedTexture(renderWindow);
+                this->Superclass::Render(state);
+            }
+
+        protected:
+            SupersamplingPass() = default;
+            ~SupersamplingPass() override = default;
+
+        private:
+            static vtkSmartPointer<vtkTextureObject> CreateClampedTexture(vtkOpenGLRenderWindow* renderWindow)
+            {
+                vtkSmartPointer<vtkTextureObject> texture = vtkSmartPointer<vtkTextureObject>::New();
+                texture->SetContext(renderWindow);
+                texture->SetWrapS(vtkTextureObject::ClampToEdge);
+                texture->SetWrapT(vtkTextureObject::ClampToEdge);
+                return texture;
+            }
+        };
+
+        vtkStandardNewMacro(SupersamplingPass);
+
         // The origins of tiles of the given size that cover the length, each overlapping the next by two guards
         std::vector<int> GetTileOrigins(int length, int tileSize, int guard)
         {
@@ -176,7 +212,7 @@ namespace vtkn
         stepsPass->SetPasses(steps);
         vtkNew<vtkCameraPass> cameraPass;
         cameraPass->SetDelegatePass(stepsPass);
-        vtkNew<vtkSSAAPass> supersamplingPass;
+        vtkNew<SupersamplingPass> supersamplingPass;
         supersamplingPass->SetDelegatePass(cameraPass);
         vtkNew<vtkOverlayPass> overlayPass;
         vtkNew<vtkRenderPassCollection> passes;

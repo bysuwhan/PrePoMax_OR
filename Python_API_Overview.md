@@ -1007,7 +1007,7 @@ or removed. `pmx.model.tree.set_layout` changes the order.
 | --- | --- |
 | `add_meshing_parameters(name, selection, ...)` | Meshing parameters. Every value that is not given keeps the application default. |
 | `add_local_mesh_size(name, selection, element_size=None, number_of_elements=None)` | A local mesh size. Exactly one of the two values is given. The mesh keeps it or `generate` refuses the part, naming the conflict: an element size outside the minimum and the maximum element size of the meshing parameters, a number of elements that makes them shorter than the minimum, and sizes a structured grid or a sweep cannot keep on the edges it links are refused, never changed. A number of elements coarser than the maximum element size is kept, and so is a single element on an edge shorter than the minimum. |
-| `add_face_meshing(name, selection, mesh_type='Transfinite', triangle_pattern=None, volume_elements='PartSettings')` | How the selected surfaces of CAD parts are meshed, whatever the mesher item of their part asks: `Transfinite` lays a structured grid over a surface with 3 or 4 sides, `Free` keeps every kind of structured grid off it - transfinite, submapped, ring, tube, cap, lens and patches. A surface without the item is meshed as its mesher item asks. `triangle_pattern` is `AlternateLeft` (default), `AlternateRight`, `Left` or `Right`, refused with `Free`; it changes triangles only, and gmsh and Netgen lay the same one. `Left` and `Right` depend on the order of the corners of the surface. A 3-sided surface takes other patterns than the default only with the `Polar` grid. `volume_elements`, the elements that stand on the surfaces, is `PartSettings` (default), those the mesher item of the part makes, `Pyramids` or `Tetrahedra`. `Pyramids` combines the triangles of a `Transfinite` surface to quadrilaterals and stands a pyramid on each of them, with tetrahedra behind; it takes no `triangle_pattern`, needs a solid part and a Netgen item or a tetrahedral gmsh item, whose volumes Netgen then fills on the surface mesh of gmsh, and applies as well to the tetrahedral cells of a swept compound. `generate` refuses it on a surface with only swept or transfinite volumes behind it. `Tetrahedra` keeps the triangles of a `Transfinite` or a `Free` surface and the tetrahedra on them, which turns the quadrilaterals of a quad-dominated Netgen mesh off surface by surface; `generate` refuses it where gmsh or QuadWild makes quadrilaterals. A surface two cells of a compound share may be selected on either. `generate` refuses the part, naming the surface and the reason, when a surface cannot be meshed as asked: a `Transfinite` one with other than 3 or 4 corners by the transfinite angle of the mesher item or with unequal numbers of elements on its opposite sides, and a `Free` one that is a side of a swept cell or bounds a transfinite volume. A sweep copies one mesh from its source over the faces between the cells to its target, so an item on any of these faces is taken for all of them, and two that differ are refused; where a cell has several sources, an item on its target is taken for every source without one of its own. A `Transfinite` surface gets the same number of elements on its opposite sides, so a local mesh size beside it is carried across; `Free` stops that. |
+| `add_face_meshing(name, selection, mesh_type='Transfinite', triangle_pattern=None, volume_elements='PartSettings')` | How the selected surfaces of CAD parts are meshed, whatever the mesher item of their part asks: `Transfinite` lays a structured grid over a surface with 3 or 4 sides, `Free` keeps every kind of structured grid off it - transfinite, submapped, ring, tube, cap, lens and patches. A surface without the item is meshed as its mesher item asks. `triangle_pattern` is `AlternateLeft` (default), `AlternateRight`, `Left` or `Right`, refused with `Free`; it changes triangles only, and gmsh and Netgen lay the same one. `Left` and `Right` depend on the order of the corners of the surface. A 3-sided surface takes other patterns than the default only with the `Polar` grid. `volume_elements`, the elements that stand on the surfaces, is `PartSettings` (default), those the mesher item of the part makes, `Pyramids` or `Tetrahedra`. `Pyramids` combines the triangles of a `Transfinite` surface to quadrilaterals and stands a pyramid on each of them, with tetrahedra behind; it takes no `triangle_pattern`, needs a solid part and a Netgen item or a tetrahedral gmsh item, whose volumes Netgen then fills on the surface mesh of gmsh, and applies as well to the tetrahedral cells of a swept compound. `generate` refuses it on a surface with only swept or transfinite volumes behind it. `Tetrahedra` keeps the triangles of a `Transfinite` or a `Free` surface and the tetrahedra on them, which turns the quadrilaterals of a quad-dominated Netgen mesh or of a recombined tetrahedral gmsh one off surface by surface; `generate` refuses it on a recombined gmsh shell, by QuadWild and on a volume with a structured mesh of quadrilaterals. A surface two cells of a compound share may be selected on either. `generate` refuses the part, naming the surface and the reason, when a surface cannot be meshed as asked: a `Transfinite` one with other than 3 or 4 corners by the transfinite angle of the mesher item or with unequal numbers of elements on its opposite sides, and a `Free` one that is a side of a swept cell or bounds a transfinite volume. A sweep copies one mesh from its source over the faces between the cells to its target, so an item on any of these faces is taken for all of them, and two that differ are refused; where a cell has several sources, an item on its target is taken for every source without one of its own. A `Transfinite` surface gets the same number of elements on its opposite sides, so a local mesh size beside it is carried across; `Free` stops that. |
 | `add_shell_mmg(name, selection, ...)` | An MMG shell mesh item. It selects MMG for STL shell parts and defines its geometry approximation. |
 | `add_thicken_shell_mesh(name, selection, thickness, number_of_layers=1, offset=0, keep_model_edges=False)` | Thickens a shell mesh. |
 | `add_netgen_mesh(name, selection, number_of_optimize_steps_2d=None, number_of_optimize_steps_3d=None, quad_dominated=None, transfinite_three_sided=None, transfinite_four_sided=None, transfinite_min_angle_deg=None)` | A Netgen mesh item for solid and shell parts - tetrahedra on a solid, triangles or a quad-dominated mesh on a shell. The mesh size comes from the meshing parameters; the item carries the settings that apply to Netgen alone; it meshes the 3-sided and 4-sided faces free by default (`transfinite_three_sided='No'`, `transfinite_four_sided=False`). It asks for Netgen on a solid part whose geometry would otherwise be meshed transfinitely or swept. A part meshed by Netgen without this item uses its default values. |
@@ -1140,7 +1140,11 @@ at least one and a half maximum element sizes of room asks for as many elements 
 ring, which is longer than the hole, at the maximum element size, where its curvature has not given it as many
 already; a number of elements or an element size set on its edges is kept. A
 hole turned off the outline by more than 20 degrees from a multiple of 90, such as a diamond, an elliptic hole, and a
-disc are not submapped. A face of exactly two loops that run roughly parallel - an annulus, a washer, an elliptic ring,
+disc are not submapped. Neither is a face with holes that has a rounded end - a side that lies for the most part on edges
+the grid turns at - and sides across it more than 1.9 times as long, as a lug that widens has: both would carry as many
+elements, those along the arc much shorter than the element size. With one hole such a face is split into patches, with
+several it is meshed freely, with the cuts below, as the rows of patches would wind around the holes.
+A face of exactly two loops that run roughly parallel - an annulus, a washer, an elliptic ring,
 a tube with or without corner radii, a plate with a large bore, a diamond or an elliptic hole - is meshed as a ring
 instead, unless its inner loop is shorter than a quarter of its outer one, as a small hole is, or its loops do not run
 side by side, as with a bore far off the centre or a round hole in a long face, where a line of the ring would meet a
@@ -1225,6 +1229,21 @@ cuts of the sweep sources to compare."), which takes about as long again. The se
 better by the rule above and the finished solids are no worse: no more hexahedra and wedges with a corner below 0.3 or
 0.5, hardly more below 0.7, and about the same worst and mean corner. Otherwise the first mesh stays as it was
 ("Submapping: the mesh without the cuts is kept.").
+
+A plane source with windows is cut at once instead, before the sweep is meshed: its webs are cut square across where the
+straight sides of the windows end at their rounded corners, and at the reentrant corners of its outer loop. A rectangle
+with a row of round holes is cut beside these. All regions are laid as lattices, and the edges carry the numbers of elements
+that all of them agree on, alike on both sides of a mirror plane, closer together beside the holes. A region whose lattice
+is square to within eight degrees keeps its straight mesh lines where they run on nearly straight outside it, by a mean turn
+of at most 15 degrees; the others are smoothed together. Across a strip between two such sources that is at most half as wide
+as it is long, such as the bend between a plate and its flange, the cuts of both ask for matching numbers of elements and the
+edges get the same nodes, so that the mesh lines run straight from one source into the other. A hole beside a wall
+thinner than three quarters of its radius carries a multiple of eight elements where its vertex lies in a direction of the
+grid. Not cut are a web wider than the side of the window is long or narrower than a tenth of it, a web with a hole in the
+way of the cut, and a slot that has a ring of elements around it; a rectangle keeps a single grid that is a good one. Where
+the regions give no grids, the sweep is meshed as described above ("Submapping: meshing without the cuts beside the windows
+and holes."). The sources of a revolved sweep and those optimized by gmsh or meshed with quasi-structured quads are not cut
+this way.
 
 The numbers of elements the edges got for patches or regions that are then refused may leave a poor free mesh. When the
 faces of a shell part whose cuts were refused hold half of its elements or more, the part is meshed once more without
@@ -1496,14 +1515,33 @@ beyond that ratio or its own. No side grows longer than the longest one of the f
 0.7 or below the worst one around its node, and the nodes on the edges stay, as do those of the rows a `boundary_layer`
 of `All` or `Holes` lays.
 On a part with mirror planes both steps move a node and its mirror image alike.
-A plane structured face - 4-sided, submapped, lens, ring or patches - whose finished grid is sheared throughout, its worst
-corners below 0.8 in the mean, as on a ring open at one side, is meshed free as well, and the free mesh is kept where it
-is much the better one: what its elements lack to a good one, squared and summed, is below 0.6 of that of the grid, and
-its worst corner is no lower or at least 0.6. The output says so ("... is meshed free - its grid is sheared, the worst
-corners of its quads having a mean scaled Jacobian of 0.58, and the free mesh is better"). A face set as transfinite
-and one of three, five or six sides keep their grid. The free and structured sources of a `QuadDominant` sweep are
-treated the same way in all three respects, the walls of the sweep carrying the moved nodes to the targets. The
-`QuasiStructuredQuad` algorithm takes no part in the thin walls and the sheared grids.
+The inner nodes of every face are then moved on its surface once more, so that the lines of the mesh run smoothly, meet
+the edges of the face about squarely and neighbouring elements have similar sizes. A line goes on through every inner
+node that lies in four quads. The mesh is graded between 0 and 1: 1 over 1 plus the squares of four faults, in the mean
+over the elements. The faults are the turn of a line at a node beyond its mean turn at the nodes before and after, or
+beyond that of the edge of the face beside it, in parts of 30 degrees, the ratio of the lengths of two neighbours across
+their common side, the size of an element against that of the elements around it, both as powers of two, and half the
+power of two of the ratio of opposite sides. The moved nodes are kept only where this raises the grade by 0.005 or more
+and the worst corner of the face does not become weaker. Hardly a quad gets a side longer than 2.9 times its shortest
+one unless it had one before, no side becomes longer than the longest one of the face was, no line turns more sharply
+than the sharpest one did, and none comes to lean by more than about 20 degrees at an edge of the face. The lines of a
+structured grid may bow a little by this. The nodes on the edges, those of the rows a `boundary_layer` of `All` or
+`Holes` lays, the mirror image a face is of itself and a grid of right angles stay.
+A plane structured face - 4-sided, submapped, lens, ring or patches - whose finished grid is sheared throughout, its
+worst corners below 0.8 in the mean, as on a ring open at one side, is meshed free as well, and the free mesh is kept
+where it is much the better one: what its elements lack to a good one, squared and summed, is below 0.6 of that of the
+grid, and its worst corner is no lower or at least 0.6. The output says so ("... is meshed free - its grid is sheared,
+the worst corners of its quads having a mean scaled Jacobian of 0.58, and the free mesh is better"). One of three, five
+or six sides is not judged so. A face whose lines stay uneven is meshed once more too: a plane structured face graded
+below 0.84, or below 0.93 with a node on its edges in a wrong number of elements, free, and a free one graded below
+0.75 by gmsh's Frontal-Delaunay algorithm for quads where the default algorithm was used. The new mesh is kept when its
+grade is higher by 0.05 for a structured face and by 0.02 for a free one, or for one with fewer irregular nodes at its
+edges than the grid, and when it has no more triangles, no more irregular nodes at the edges and no much weaker corner
+("... is meshed free - the lines and the sizes of its free mesh are more even"). A face set as transfinite, one whose
+mesh is its own mirror image and one with very many irregular nodes at its edges keep their mesh in any case. The free
+and structured sources of a `QuadDominant` sweep are treated the same way in all these respects, the walls of the sweep
+carrying the moved nodes to the targets. The `QuasiStructuredQuad` algorithm takes no part in the thin walls, and none
+of its faces is meshed once more.
 Second order elements and the full-quad recombinations work as before; gmsh refuses a full-quad recombination of a
 surface closed along a seam, so such a face fails the meshing under `SimpleFullQuad` and `BlossomFullQuad` unless it is
 a tube, which gmsh leaves unrecombined and the grid replaces, or a cap, both on even counts; gmsh also refuses it on
@@ -2770,7 +2808,7 @@ Every `add_*` has a matching `replace_*` that takes `old_name` first and `name` 
 
 | Shared argument | Description |
 | --- | --- |
-| `nlgeom` | Accounts for the geometric nonlinearity. A heat transfer and a boundary displacement step do not use it. |
+| `nlgeom` | Accounts for the geometric nonlinearity. A heat transfer and a boundary displacement step do not use it. The solver keeps it for the next steps, so a static, dynamic or temperature displacement step without it after a step with it is written with `Nlgeom=NO`. |
 | `max_increments` | The maximum number of increments, at least 1. A step of the `add_static` arguments uses it under the incrementation type `Automatic` or `Direct` only, and refuses it under `Default`; a frequency, complex frequency, buckle, steady state dynamics or boundary displacement step never uses it. |
 | `incrementation_type` | `Default`, `Automatic` or `Direct`. Only a step of the `add_static` arguments other than a modal dynamics step uses it; the other types accept only the type their dialog keeps, `Automatic` for a modal dynamics step and `Default` for the rest, or the value the step carries. |
 | `solver_type` | `Default`, `PaStiX`, `Pardiso`, `Spooles`, `IterativeScaling` or `IterativeCholesky`. A new step starts from the solver type in the application settings. A complex frequency step does not use it. |
@@ -2921,7 +2959,7 @@ controller keeps in a node set.
 | `add_shell_edge_load(name, region, magnitude, ...)` | surfaces | A normal shell edge load (`*Dload EDNOR`). The dialog offers it only to edit an existing one; `add_edge_load` with `normal` replaces it. |
 | `add_edge_load(name, region, f1=None, f2=None, f3=None, normal=None, distribution_name=None, ...)` | edges | A force per unit length on geometry edges of solid, shell or 2D parts, written as the equivalent nodal forces in `*Cload` lines. Named, the region is a `NodeSetName` region of a node set created by picking geometry edges. A distribution is evaluated at the edge nodes and multiplies the components; in a cylindrical `coordinate_system_name` the components are radial, tangential and axial. Instead of the components, a `normal` acts normal to the edge in the plane of the shell or 2D part, a positive value pushing into the part as a pressure and `*Dload EDNOR` do; it needs edges that each bound one shell or 2D element, a scalar distribution and no coordinate system. On a shell the `normal` is written as `*Dload EDNOR` with the mean value over each element edge, so it follows the shell under NLGEOM; on a 2D part it is written as nodal forces. Giving the components or the `normal` on a replace switches between the two. An axisymmetric model refuses it. |
 | `add_gravity(name, region, f1=None, f2=None, f3=None, ...)` | parts | A gravity load. A `WholeModel` region applies it to every active part and every mass section. |
-| `add_centrifugal(name, region, axis_point=None, axis_direction=None, rotational_speed=None, ...)` | parts | A centrifugal load. The `rotational_speed` is in rad/s. The defaults of `axis_direction` and `rotational_speed` are zero, so a model that is not axisymmetric needs the direction, and every model the speed. |
+| `add_centrifugal(name, region, axis_point=None, axis_direction=None, rotational_speed=None, ...)` | parts | A centrifugal load. The `rotational_speed` is in rad/s. The defaults of `axis_direction` and `rotational_speed` are zero, so a model that is not axisymmetric needs the direction, and every model the speed. In a steady state dynamics step the solver takes only the speed of the Coriolis forces from it, so its `phase_deg` has no effect. |
 | `add_body_force(name, region, f1=None, f2=None, f3=None, distribution_name=None, ...)` | parts | A force per unit volume, written as `*Dload` `BX`, `BY` and `BZ`. A distribution is evaluated at the element centroids and multiplies the components; in a cylindrical `coordinate_system_name` the components are radial, tangential and axial. |
 | `add_pre_tension(name, region, magnitude, direction=None, tension_type=None, ..., auto_direction=None)` | surfaces | A pre-tension load. `tension_type` is `Force` or `Displacement`. |
 | `add_concentrated_flux(name, region, magnitude, add_flux=None, ...)` | nodes | A concentrated flux. |
@@ -3370,7 +3408,7 @@ moved the view should put it back itself rather than expecting replay to.
 | `undeformed_model` | The undeformed model drawn behind a `ColorContours`, `VectorPlot` or `TensorPlot` result: `None`, `WireframeBody` or `SolidBody`. Settable; setting it needs an open result, and is refused for the `Undeformed` and `Deformed` plots, which would discard it. |
 | `set_legend_range(min_value, max_value)` | Fixes the color legend range of the plotted field component, so pictures of different increments or models share one color scale. Kept per field component while the result is open, the way the legend settings keep it. Needs an open result in the results view. |
 | `reset_legend_range()` | Puts the legend of the plotted field component back to the automatic range. |
-| `save_image(file_name=None, transparent_background=False, magnification=1)` | Writes a PNG of the viewport and returns the path. A file name that is not given means a new file in the `PrePoMax` folder of the temporary folder, and a relative one is placed in that folder too, as the `screenshot` tool of the automation server places it; a missing directory is created, and a name that is no valid path or no `.png` is refused naming `file_name`. A transparent background leaves out the background the viewport shows, so the picture can be put on a page of any color; the model, the legend and the labels keep their own colors. The magnification, 1 to 4, renders the picture that many times larger than the viewport, for one that is going to be printed - only the model is drawn larger, the legend, the scale bar and the triad keep the size they have on screen. |
+| `save_image(file_name=None, transparent_background=False, magnification=1, light_picture=True)` | Writes a PNG of the viewport and returns the path. A file name that is not given means a new file in the `PrePoMax` folder of the temporary folder, and a relative one is placed in that folder too, as the `screenshot` tool of the automation server places it; a missing directory is created, and a name that is no valid path or no `.png` is refused naming `file_name`. A transparent background leaves out the background the viewport shows, so the picture can be put on a page of any color; the model, the legend and the labels keep their own colors. The magnification, 1 to 4, renders the picture that many times larger than the viewport, for one that is going to be printed - only the model is drawn larger, the legend, the scale bar and the triad keep the size they have on screen. A light picture, the default, shows a dark viewport with the light background and dark text, so the picture does not depend on the theme of the session and suits a white page; `False` takes the picture as the viewport shows it. The viewport on screen is not changed by it. |
 | `apply_exploded_view(scale_factor=0.5, method='Disassembly', magnification=2, axes='XYZ', step_by_step=None, tolerance=None, center=None)` | Pulls the parts of the displayed view apart, the way the exploded view dialog does. `method` is `Disassembly`, `AssemblyCenter` or `CenterPoint`, in any case, and `CenterPoint` needs `center`. The scale factor, 0 to 1, is the position of the dialog's slider; the magnification is 1 to 10 for `Disassembly`, 25 for `AssemblyCenter` and 1000 for `CenterPoint`. `axes` limits the movement to the coordinate axes `XYZ`, `X`, `Y`, `Z`, `XY`, `XZ` or `YZ`, in any case. A compound part moves as one body. `step_by_step`, off when not given, and `tolerance`, where 0 - the value when not given - means one thousandth of the assembly diagonal, are taken only by `Disassembly`, and `center` only by `CenterPoint`; another method refuses them rather than ignoring them. A value out of range is refused, not clamped, and so is a NaN or an infinity, a coordinate of `center` included. |
 | `remove_exploded_view()` | Puts the parts of the displayed view back, the way the dialog's Disable button does. Nothing happens when no exploded view is applied. |
 | `exploded_view_active` | True when the displayed view is pulled apart by an exploded view. |
@@ -3568,7 +3606,9 @@ all_but_top = pmx.create.selection_by_box('femodel', 'nodes', [0, 0, 0.9], [1, 1
 Seven things to know about how the application resolves a selection:
 
 - **A point pick takes the nearest entity.** A point that does not lie on the model still resolves, to
-  whatever is closest, so a mistyped coordinate selects the wrong face rather than failing. An **area
+  whatever is closest, so a mistyped coordinate selects the wrong face rather than failing. An item made
+  from such a pick is named in one warning once the script ends, with the distance of the point; the same
+  warning names the items whose region moved when the history is regenerated on a changed part. An **area
   pick does not**: it selects only what lies inside its planes, so an empty box resolves to nothing
   and is reported.
 - **Only the named parts are searched.** `part_ids` limits a pick; when it is not given the whole mesh
@@ -4430,8 +4470,8 @@ A result `ReferencePoint`:
 | `created_from` | How the point was created: `Coordinates`, `OnPoint`, `BetweenTwoPoints`, `CircleCenter`, `CenterOfGravity` or `BoundingBoxCenter`. |
 | `name_visible`, `color`, `visible` | Whether the name is drawn next to the symbol, the symbol colour as a plain list `[R, G, B, A]`, and the visibility. |
 | `get_coordinates()` | The coordinates computed on the result mesh, as `[x, y, z]`. |
-| `get_nodal_value(step_id, increment_id, field_name, component_name)` | One displacement component of the point, as `result.get_nodal_value` returns it for a node, computed from the displacements of the nodes the point is connected to, since CalculiX writes no values for a reference point: the rigid motion of the region of a rigid body or of the surface of a kinematic coupling - the motion CalculiX computes for the point - and the mean motion of the surface of a distributing coupling, weighted as CalculiX distributes the load of the point (by edge length in a 2D model), plus its least squares rotation times the lever arm of the point. A mode and a harmonic response are fitted as a small rotation, a static increment also by a rotation of any size, whichever matches the nodes better. Only `DISP` or `DISPR` with `U1`, `U2`, `U3` or `ALL` is computed; another field is refused. A direction a kinematic coupling does not couple is free and refused, and so is a direction the coupled nodes do not determine, because a rotation about the point moves them in it as its translation does. A point nothing moves is refused, and so is every point when the results were opened without the model or do not hold its nodes. |
-| `get_deformed_coordinates(step_id, increment_id)` | The true-scale deformed coordinates of the point using `DISP`, as `[x, y, z]`, computed as `get_nodal_value` computes them; a direction that is not computed stays undeformed, and a point without a displacement is refused. The results view draws the point the same way, with the deformation scale of the plot and in an animation, and a point without a displacement undeformed. |
+| `get_nodal_value(step_id, increment_id, field_name, component_name)` | One displacement component of the point, fitted from its connected nodes. A rigid body or kinematic coupling uses a rigid motion fit. A distributing coupling uses the weighted mean and least-squares rotation about the weighted centre, with the same weights that CalculiX uses to distribute the load (edge lengths in 2D). Modes and harmonic responses use small rotations. Static increments also allow finite rotations when they fit better. Only `DISP` or `DISPR` with `U1`, `U2`, `U3` or `ALL` is accepted, when present in the selected view. The fitted real and imaginary displacements determine magnitude and phase. Extrema of `ALL` and their first angles use one-degree samples. Free or indeterminate directions are refused. The point needs the model and results for its coupled nodes. |
+| `get_deformed_coordinates(step_id, increment_id)` | The true-scale deformed coordinates of the point using `DISP` as `[x, y, z]`. For complex results the point follows the real displacement, evaluated at the selected angle in `RealAtAngle`. A direction that cannot be computed stays undeformed. A point without a displacement is refused. The results view applies the deformation scale of the plot and leaves a point without a displacement undeformed. |
 | `get_equations()` | The coordinates entered as expressions, under the argument `coordinates` as a list `[x, y, z]` that goes back into `add` and `replace`; a coordinate entered as a plain number stays a number in the list. Coordinates entered as plain numbers, or computed from a selection, are left out; `get_coordinates()` returns them. |
 | `get_construction()` | How the point is built, under `created_from`, `region_type` and `region_name`. `region_type` and `region_name` are `None` unless `created_from` is `CenterOfGravity` or `BoundingBoxCenter`, the modes `add_from_region` takes. |
 
@@ -4741,6 +4781,14 @@ is added - by these calls or from a draft - is refused naming the option outside
 as the output's does, and takes `None` as the unused angle 0, so the read-back of either goes back into it. The
 draft form is kept here as well, because a
 history output draft carries a lot of state and is sometimes easier to build in steps.
+
+The displayed result type does not restrict a history. For example, while displaying phase, a script can request
+the real displacement norm. For a complex history the field must supply complex data in at least one selected
+increment. Only those increments contribute to the history. A spinning disc can have
+complex displacement and only real stress. A harmonic history of that stress is refused. A complex frequency step
+with both `DISP` and `PDISP` can use displacement magnitude and phase to supply the imaginary part when CalculiX
+omits `DISPI`. Explicit imaginary components take precedence. Imaginary, magnitude and phase histories use direct
+components such as `U1`. Extrema and their angles use invariants such as `ALL` or `MISES`.
 
 ### `HistoryOutputFilter`
 

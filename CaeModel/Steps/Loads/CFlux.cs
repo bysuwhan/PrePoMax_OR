@@ -19,13 +19,13 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3256)]
-    public class CFlux : Load
+    public partial class CFlux : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                 //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(2)] private bool _addFlux;                      //ISerializable
-        [PmxKey(3)] private EquationContainer _magnitude;       //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private bool _addFlux;
+        [PmxKey(3)] private EquationContainer _magnitude;
 
 
         // Properties                                                                                                               
@@ -43,33 +43,6 @@ namespace CaeModel
             RegionType = regionType;
             _addFlux = false;
             Magnitude = new EquationContainer(typeof(StringPowerConverter), magnitude);
-        }
-        public CFlux(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_addFlux":
-                    case "<AddFlux>k__BackingField":
-                        _addFlux = (bool)entry.Value; break;
-                    case "_magnitude":
-                    case "<Magnitude>k__BackingField":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueDouble)
-                            Magnitude = new EquationContainer(typeof(StringPowerConverter), valueDouble);
-                        else
-                            SetMagnitude((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

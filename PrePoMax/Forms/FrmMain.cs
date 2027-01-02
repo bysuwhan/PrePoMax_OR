@@ -69,6 +69,7 @@ namespace PrePoMax
         private ModelTree _modelTree;
         private Controller _controller;
         private CommandLineOptions _cmdOptions;
+        private SettingsContainer _startupSettings;
         private bool _hideWindow;
         private bool _openBehindAnotherApplication;
         private bool _maximizeWhenActivated;
@@ -97,6 +98,8 @@ namespace PrePoMax
         private Dictionary<Control, float> _startFontSizes;
         private Dictionary<ToolStrip, Size> _startImageScalingSizes;
         private Dictionary<ToolStripItem, int> _startToolStripControlWidths;
+        private Padding _startMenuPadding;
+        private HashSet<ToolStripDropDown> _scaledDropDowns = new HashSet<ToolStripDropDown>();
         private Queue<Action> _dialogCreations;
         private System.Windows.Forms.Timer _dialogCreationTimer;
         private bool _dialogCreationFailed;
@@ -129,6 +132,8 @@ namespace PrePoMax
         //
         private Point _formLocation;
         private List<Form> _allForms;
+        // Windows remembers the last folder of the dialogs with this identifier apart from the other dialogs
+        private static readonly Guid _importDialogGuid = new Guid("5C0E7B0B-6E0B-4B7C-9A53-3F1D2E8A7C46");
         private FrmSelectEntity _frmSelectEntity;
         private FrmSelectItemSet _frmSelectItemSet;
         private FrmUserVew _frmUserView;
@@ -278,8 +283,9 @@ namespace PrePoMax
 
 
         // Constructors                                                                                                             
-        public FrmMain(CommandLineOptions cmdOptions)
+        public FrmMain(CommandLineOptions cmdOptions, SettingsContainer startupSettings)
         {
+            _startupSettings = startupSettings;
             // The splash is shown before the form is built, so that it appears while the application that started
             // PrePoMax is still the one in the foreground
             if (cmdOptions.ShowGui == "Yes")
@@ -293,6 +299,12 @@ namespace PrePoMax
             {
                 UserControls.SvgIcons.Register(Properties.Resources.ResourceManager, typeof(FrmMain).Assembly);
                 InitializeComponent();
+                UserControls.DpiScaledForm.ApplicationIcon = Icon;
+                // The window is created on the primary display, where its size and place are applied before it is shown;
+                // created on a display of another scale it would be scaled there and back while it is loading
+                Rectangle primaryArea = Screen.PrimaryScreen.WorkingArea;
+                Location = new Point(primaryArea.X + (primaryArea.Width - Width) / 2,
+                                     primaryArea.Y + (primaryArea.Height - Height) / 2);
                 SetOutputHeightToLines(5);
                 ScaleToolStripControlWidths();
                 SetStartToolStripSizes();
@@ -394,8 +406,65 @@ namespace PrePoMax
                 tsmiFind_Click(this, EventArgs.Empty);
                 return true;
             }
+            if (IsShortcutOfUnavailableMenu(keyData)) return true;
+            if (!IsBusyForUserInput() && ProcessShortcutOfTreeSelection(keyData)) return true;
+            if (keyData == (Keys.Control | Keys.D) && CanInvertActivationOfTreeSelection())
+            {
+                _modelTree.InvertActivationOfSelection();
+                return true;
+            }
 
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+        // A menu is not available in every view, and an open dialog leaves only the view and the file to the shortcuts
+        private bool IsShortcutOfUnavailableMenu(Keys keyData)
+        {
+            foreach (ToolStripItem item in menuStripMain.Items)
+            {
+                if (item is ToolStripMenuItem menu && IsMenuShortcut(menu.DropDownItems, keyData))
+                    return !menu.Enabled ||
+                           (menuStripMain.DisableMouseButtons && (menu == tsmiMesh || menu == tsmiAnalysis));
+            }
+            return false;
+        }
+        // Mesh and analysis shortcuts work on the selected items without the selection form
+        private bool ProcessShortcutOfTreeSelection(Keys keyData)
+        {
+            try
+            {
+                if (keyData == tsmiCreateMesh.ShortcutKeys)
+                {
+                    string[] partNames = _modelTree.GetSelectedPartNamesToMesh();
+                    if (partNames.Length == 0) return false;
+                    //
+                    EnsureDialogsCreated();
+                    CreatePartMeshes(partNames);
+                    return true;
+                }
+                //
+                Action<string> operateOnJob = null;
+                if (keyData == tsmiRunAnalysis.ShortcutKeys) operateOnJob = RunAnalysis;
+                else if (keyData == tsmiMonitorAnalysis.ShortcutKeys) operateOnJob = MonitorAnalysis;
+                else if (keyData == tsmiResultsAnalysis.ShortcutKeys) operateOnJob = ResultsAnalysis;
+                if (operateOnJob == null) return false;
+                //
+                string[] jobNames = _modelTree.IntersectSelectionWithList(_controller.GetAllJobs());
+                if (jobNames.Length != 1) return false;
+                //
+                EnsureDialogsCreated();
+                operateOnJob(jobNames[0]);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+            }
+            return true;
+        }
+        private bool CanInvertActivationOfTreeSelection()
+        {
+            return !IsBusyForUserInput() && !IsMenuActive() && !menuStripMain.DisableMouseButtons &&
+                   !_modelTree.EditModeActive && !viewportTextEditor.Visible && !tbOutput.Focused &&
+                   !(_visibleSidePanel != null && _visibleSidePanel.ContainsFocus);
         }
         // The busy state disables the mouse on the menus, but Alt and the arrows still open one. Its dialogs would then be
         // shown on a view that takes no pick until the operation ends, so the menus stay closed as they do for the mouse
@@ -404,8 +473,20 @@ namespace PrePoMax
             if (IsBusyForUserInput()) e.Cancel = true;
         }
         // Event handling                                                                                                           
+        private void SystemEvents_UserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != Microsoft.Win32.UserPreferenceCategory.General || IsDisposed) return;
+            if (InvokeRequired) BeginInvoke(new Action(FollowSystemTheme));
+            else FollowSystemTheme();
+        }
+        private void FrmMain_Disposed(object sender, EventArgs e)
+        {
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+        }
         private void FrmMain_Load(object sender, EventArgs e)
         {
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
+            Disposed += FrmMain_Disposed;
             if (TestWriteAccess() == false)
             {
                 CloseSplash();
@@ -450,7 +531,8 @@ namespace PrePoMax
                 // Tree
                 _modelTree = new ModelTree();
                 // Controller
-                _controller = new Controller(this);
+                _controller = new Controller(this, _startupSettings);
+                _startupSettings = null;
                 UiText.Initialize(_controller.Settings.General.Language, Globals.SystemUICulture);
                 InitializeReloadGeometryMenu();
                 UiTranslation.Apply(this);
@@ -479,6 +561,9 @@ namespace PrePoMax
                 _modelTree.SelectEvent += ModelTree_SelectEvent;
                 _modelTree.ClearSelectionEvent += Clear3DSelection;
                 _modelTree.ContextMenuForPartsClosedEvent += UpdateHighlight;
+                _modelTree.PartsPickedWhenDisabledEvent += ModelTree_PartsPickedWhenDisabledEvent;
+                _modelTree.MouseOverPartsWhenDisabledEvent += ModelTree_MouseOverPartsWhenDisabledEvent;
+                _modelTree.ConfirmWhenDisabledEvent += () => ConfirmVisibleForm();
                 _modelTree.CreateEvent += ModelTree_CreateEvent;
                 _modelTree.EditEvent += ModelTree_EditEvent;
                 _modelTree.RenameEvent += ModelTree_RenameEvent;
@@ -555,6 +640,7 @@ namespace PrePoMax
                 _vtk.Controller_GetCellActorData = _controller.GetCellHighlightData;
                 _vtk.Controller_GetCellFaceActorData = _controller.GetCellFaceActorData;
                 _vtk.Controller_GetHoverFaceId = _controller.GetHoverFaceId;
+                _vtk.Controller_GetAngleSelectionNodeIds = _controller.GetAngleSelectionNodeIds;
                 _vtk.Controller_GetEdgeActorData = _controller.GetEdgeActorData;
                 _vtk.Controller_GetSurfaceEdgesActorDataFromElementId = _controller.GetSurfaceEdgesActorDataFromElementId;
                 _vtk.Controller_GetSurfaceEdgesActorDataFromNodeAndElementIds =
@@ -1171,11 +1257,13 @@ namespace PrePoMax
                             _controller.AddOverriddenParametersFromString(_cmdOptions.Parameters);
                         // Regenerate
                         await Task.Run(() => _controller.RegenerateHistoryCommands(false, false, _cmdOptions.GetRegenerateType()));
+                        _controller.WarnAboutMovedPicks();
                         // Check for errors
                         List<string> regenerationErrors = _controller.GetCommandCollectionErrors();
                         if (regenerationErrors != null && regenerationErrors.Count > 0)
                             throw new CaeException("Failed to regenerate some commands." + Environment.NewLine +
                                                    string.Join(Environment.NewLine, regenerationErrors));
+                        CheckOverriddenParameters();
                         // Overwrite
                         if (_cmdOptions.Overwrite == "Yes")
                         {
@@ -1241,6 +1329,7 @@ namespace PrePoMax
                         }
                         string question = endedSessionFile ? GetEndedSessionRecoveryQuestion(recoveryFileName)
                                                            : "A recovery file from a previous PrePoMax session exists. " +
+                                                             GetRecoveredModelDescription(recoveryFileName) +
                                                              "Would you like to try to recover it?";
                         if (MessageBoxes.ShowWarningQuestionOKCancel(question) == DialogResult.OK)
                         {
@@ -1381,6 +1470,20 @@ namespace PrePoMax
                 }
             }
         }
+        // A mistyped name would pass an unchanged model for the changed one. A parameters file can serve several models,
+        // so its other names are only reported
+        private void CheckOverriddenParameters()
+        {
+            string[] unusedNames = _controller.GetUnusedOverriddenParameterNames();
+            if (unusedNames.Length == 0) return;
+            //
+            string message = "The model has no parameter named " + string.Join(", ", unusedNames) + ".";
+            string[] names = _controller.Model.Parameters.Keys.ToArray();
+            if (names.Length > 0) message += " Its parameters are " + string.Join(", ", names) + ".";
+            //
+            if (_cmdOptions.Parameters.Contains("=")) throw new CaeException(message);
+            WriteDataToOutput("Warning: " + message);
+        }
         private async Task RunBatchScriptAsync()
         {
             EnsureDialogsCreated();
@@ -1403,6 +1506,7 @@ namespace PrePoMax
                 if (!string.IsNullOrEmpty(result.Output)) WriteDataToOutput(result.Output);
                 // What the script printed to stderr is shown, but only the error it ended with fails the run
                 if (!string.IsNullOrEmpty(result.ErrorOutput)) WriteDataToOutput(result.ErrorOutput);
+                _controller.WarnAboutMovedPicks();
                 if (!string.IsNullOrEmpty(result.Error)) throw new PythonScriptException(result.Error.TrimEnd());
             }
             // Save after the script command was recorded, so that the saved history can be regenerated
@@ -1466,10 +1570,42 @@ namespace PrePoMax
             }
             return false;
         }
+        // Names the file the model of a history was last saved to, or else the last opened or the first imported file
+        private static string GetRecoveredModelDescription(string fileName)
+        {
+            string savedFileName = null;
+            string openedFileName = null;
+            string importedFileName = null;
+            try
+            {
+                List<Command> commands;
+                CommandsCollection.ReadFromFile(fileName, out commands);
+                //
+                foreach (Command command in commands)
+                {
+                    if (command is CSaveToPmx saveToPmx) savedFileName = saveToPmx.FileName;
+                    else if (command is COpenFile openFile) openedFileName = openFile.FileName;
+                    else if (command is CImportFile importFile && importedFileName == null)
+                        importedFileName = importFile.FileName;
+                }
+            }
+            catch (Exception)
+            {
+                return "";
+            }
+            //
+            string description;
+            if (savedFileName != null) description = "Last saved as: " + Tools.GetGlobalPath(savedFileName);
+            else if (openedFileName != null) description = "Opened file: " + Tools.GetGlobalPath(openedFileName);
+            else if (importedFileName != null) description = "Imported file: " + Tools.GetGlobalPath(importedFileName);
+            else return "";
+            return Environment.NewLine + Environment.NewLine + description + Environment.NewLine + Environment.NewLine;
+        }
         private static string GetEndedSessionRecoveryQuestion(string fileName)
         {
             return "A recovery file of another PrePoMax session, which has ended, exists (" + Path.GetFileName(fileName) +
                    ", last changed " + File.GetLastWriteTime(fileName).ToString("g", Globals.SystemCulture) + "). " +
+                   GetRecoveredModelDescription(fileName) +
                    "Would you like to try to recover it?" + Environment.NewLine + Environment.NewLine +
                    "Cancel deletes the file.";
         }
@@ -1601,9 +1737,12 @@ namespace PrePoMax
                 }
             }
         }
-        private void SetToolStripLocations()
+        private void SetToolStripLocations(bool addedAgain = false)
         {
             tsFile.Location = new Point(0, 0);
+            // A tool strip that was added again is placed by the margin of its row further on each time
+            int rowMargin = toolStripContainer1.TopToolStripPanel.RowMargin.Left;
+            if (addedAgain && tsFile.Left > rowMargin) tsFile.Location = new Point(rowMargin, 0);
             tsViews.Location = new Point(tsFile.Left + tsFile.Width, 0);
             tsSymbols.Location = new Point(tsViews.Left + tsViews.Width, 0);
             int secondRowTop = Math.Max(tsFile.Bottom, Math.Max(tsViews.Bottom, tsSymbols.Bottom));
@@ -1630,6 +1769,7 @@ namespace PrePoMax
             _startFontSizes = new Dictionary<Control, float>();
             _startImageScalingSizes = new Dictionary<ToolStrip, Size>();
             _startToolStripControlWidths = new Dictionary<ToolStripItem, int>();
+            _startMenuPadding = menuStripMain.Padding;
             //
             _startFontSizes.Add(tbOutput, tbOutput.Font.SizeInPoints);
             foreach (ToolStrip toolStrip in GetMainToolStrips())
@@ -1648,6 +1788,8 @@ namespace PrePoMax
             //
             float factor = (float)DeviceDpi / _startDpi;
             toolStripContainer1.TopToolStripPanel.SuspendLayout();
+            List<ToolStrip> toolStrips = GetMainToolStrips();
+            foreach (ToolStrip toolStrip in toolStrips) toolStrip.SuspendLayout();
             foreach (var entry in _startFontSizes)
             {
                 Control control = entry.Key;
@@ -1674,8 +1816,16 @@ namespace PrePoMax
             }
             foreach (var entry in _startToolStripControlWidths)
             {
-                if (entry.Key != tscbResultNames) entry.Key.Width = (int)Math.Round(entry.Value * factor);
+                if (entry.Key == tscbResultNames) continue;
+                //
+                entry.Key.AutoSize = false;
+                entry.Key.Width = (int)Math.Round(entry.Value * factor);
             }
+            menuStripMain.Padding = new Padding((int)Math.Round(_startMenuPadding.Left * factor),
+                                                (int)Math.Round(_startMenuPadding.Top * factor),
+                                                (int)Math.Round(_startMenuPadding.Right * factor),
+                                                (int)Math.Round(_startMenuPadding.Bottom * factor));
+            foreach (ToolStrip toolStrip in toolStrips) toolStrip.ResumeLayout(true);
             toolStripContainer1.TopToolStripPanel.ResumeLayout(true);
             ApplySvgIcons();
         }
@@ -1696,7 +1846,12 @@ namespace PrePoMax
             panel.Controls.Clear();
             panel.Controls.AddRange(toolStrips);
             panel.ResumeLayout(true);
-            SetToolStripLocations();
+            SetToolStripLocations(true);
+        }
+        private void ScaledDropDown_Opening(object sender, CancelEventArgs e)
+        {
+            ToolStripDropDown dropDown = (ToolStripDropDown)sender;
+            SetDropDownFonts(dropDown.Items, dropDown.Font);
         }
         private void SetDropDownFonts(ToolStripItemCollection items, Font font)
         {
@@ -1704,8 +1859,12 @@ namespace PrePoMax
             {
                 if (item is ToolStripDropDownItem dropDownItem && dropDownItem.HasDropDownItems)
                 {
+                    // A drop down that gets its handle on a display of another scale is scaled once more and is not scaled
+                    // back later, so it gets it here, where it is not yet placed on that display
+                    IntPtr handle = dropDownItem.DropDown.Handle;
                     dropDownItem.DropDown.Font = font;
-                    SetDropDownFonts(dropDownItem.DropDownItems, font);
+                    // The drop downs of its items are set when it opens, since there are hundreds of them
+                    if (_scaledDropDowns.Add(dropDownItem.DropDown)) dropDownItem.DropDown.Opening += ScaledDropDown_Opening;
                 }
             }
         }
@@ -1735,6 +1894,7 @@ namespace PrePoMax
         }
         private void UpdateVtkControlSize()
         {
+            if (_vtk == null) return;
             // Update vtk control size
             Rectangle bounds = panelControl.Bounds;
             bounds.Inflate(-2, -2);
@@ -1772,6 +1932,24 @@ namespace PrePoMax
             {
                 SetMenuAndToolStripVisibilityByItemForm(menusActive);
             }
+            // The Section View dialog open beside another dialog leaves it as it was, and closes with it
+            if (form == _frmSectionView && _frmSectionView.CompanionForm != null)
+            {
+                if (form.Visible) return;
+                //
+                Form companionForm = _frmSectionView.CompanionForm;
+                _frmSectionView.CompanionForm = null;
+                if (companionForm.Visible)
+                {
+                    SetMenuAndToolStripVisibilityByItemForm(false);
+                    companionForm.Focus();
+                    return;
+                }
+            }
+            else if (menusActive && _frmSectionView != null && _frmSectionView.CompanionForm == form)
+            {
+                _frmSectionView.CloseWithCompanionForm();
+            }
             // This gets also called from item selection form: by angle, by edge ...
             if (menusActive)
             {
@@ -1788,12 +1966,17 @@ namespace PrePoMax
             Form form = sender as Form;
             //
             if (form is FrmSelectItemSet) return;
+            if (form == _frmSectionView && _frmSectionView.CompanionForm != null) return;
             //Size screenSize =  Screen.GetWorkingArea(form).Size;
             //if (form.Left < 0) form.Left = 0;
             //else if (form.Left + form.Width > screenSize.Width) form.Left = screenSize.Width - form.Width;
             //if (form.Top < 0) form.Top = 0;
             //else if (form.Top + form.Height > screenSize.Height) form.Top = screenSize.Height - form.Height;
             SaveFormLocation(form);
+        }
+        private void itemForm_Activated(object sender, EventArgs e)
+        {
+            if (sender != _frmSectionView) _controller.ReturnSelection();
         }
         // Keyboard
         private void KeyboardHook_KeyDown(KeyboardHook.VKeys vKey)
@@ -1812,7 +1995,10 @@ namespace PrePoMax
             }
             if (key == Keys.Escape)
             {
-                if (!_vtk.IsBoxSelectionActive) CloseAllForms();
+                if (_vtk.IsBoxSelectionActive) return;
+                //
+                if (IsSectionViewBesideAnotherForm()) _frmSectionView.Hide();
+                else CloseAllForms();
                 return;
             }
             // Check for toolstrip
@@ -1830,6 +2016,7 @@ namespace PrePoMax
             BeginInvoke((System.Windows.Forms.MethodInvoker)(() =>
             {
                 if (IsMenuActive()) return;
+                if (key == Keys.Enter && ConfirmVisibleForm()) return;
                 EnsureDialogsCreated();
                 _modelTree.cltv_KeyDown(this, new KeyEventArgs(key));
             }));
@@ -2154,6 +2341,72 @@ namespace PrePoMax
         }
         //
         // Hiding or showing items of several kinds, or showing only some of them, is painted in the tree once
+        // A part clicked in the tree while a dialog is open goes to the dialog
+        private void ModelTree_PartsPickedWhenDisabledEvent(BasePart[] parts, Keys modifierKeys)
+        {
+            if (_controller.IsSelectionLent) return;
+            //
+            string[] partNames = parts.Select(part => part.Name).ToArray();
+            //
+            if (_frmSelectEntity != null && _frmSelectEntity.Visible)
+            {
+                if (_frmSelectEntity.PicksParts) _frmSelectEntity.PickParts(partNames, modifierKeys);
+            }
+            else if (IsSelectionOfVisibleFormActive())
+            {
+                vtkSelectOperation selectOperation = vtkSelectOperation.None;
+                if (modifierKeys == (Keys.Shift | Keys.Control)) selectOperation = vtkSelectOperation.Intersect;
+                else if (modifierKeys == Keys.Shift) selectOperation = vtkSelectOperation.Add;
+                else if (modifierKeys == Keys.Control) selectOperation = vtkSelectOperation.Subtract;
+                //
+                _controller.SelectOnParts(partNames, selectOperation);
+            }
+            else
+            {
+                UpdateHighlight();
+                _controller.Highlight3DObjects(GetCurrentView(), parts, false, false);
+            }
+        }
+        private void ModelTree_MouseOverPartsWhenDisabledEvent(BasePart[] parts)
+        {
+            HashSet<string> partNames = new HashSet<string>();
+            foreach (BasePart part in parts)
+            {
+                if (part is CompoundGeometryPart compoundPart) partNames.UnionWith(compoundPart.SubPartNames);
+                else partNames.Add(part.Name);
+            }
+            _vtk.HighlightPartsUnderMouse(partNames.ToArray());
+        }
+        private bool IsSelectionOfVisibleFormActive()
+        {
+            if (_controller.SelectBy == vtkSelectBy.Off || _controller.SelectBy == vtkSelectBy.Default ||
+                _controller.SelectBy == vtkSelectBy.Widget || _controller.SelectItem == vtkSelectItem.None) return false;
+            //
+            foreach (Form form in _allForms)
+            {
+                if (form.Visible && form is IFormItemSetDataParent)
+                    return !(form is FrmProperties formProperties &&
+                             SinglePointDataEditor.IsPointRowSelected(formProperties.PropertyGrid));
+            }
+            return false;
+        }
+        // Enter confirms the open dialog also from the 3D view and the tree
+        private bool ConfirmVisibleForm()
+        {
+            if (_allForms == null) return false;
+            //
+            foreach (Form form in _allForms)
+            {
+                if (IsSectionViewBesideAnotherForm() && _controller.IsSelectionLent != (form == _frmSectionView)) continue;
+                //
+                if (form.Visible && form.AcceptButton != null)
+                {
+                    form.AcceptButton.PerformClick();
+                    return true;
+                }
+            }
+            return false;
+        }
         private void ModelTree_HideShowEvent(NamedClass[] items, HideShowOperation operation, string[] stepNames)
         {
             BeginTreeUpdateBatch();
@@ -2427,14 +2680,11 @@ namespace PrePoMax
                 // Toolbar View
                 tsViews.DisableMouseButtons = true;
                 // Toolbar Symbols
-                tslColorBy.Enabled = false;
-                tscbColorBy.Enabled = false;
-                tslSymbols.Enabled = false;
-                tscbSymbols.Enabled = false;
+                bool colorByEnabled = false;
+                bool symbolsEnabled = false;
                 UpdateSymbolsList();
                 // Toolbar Results
-                tsResultDeformation.Enabled = false;
-                tsResults.Enabled = false;
+                bool resultsEnabled = false;
                 // Vtk
                 bool vtkVisible = false;
                 // Tree
@@ -2486,8 +2736,7 @@ namespace PrePoMax
                     // Toolbar View
                     tsViews.DisableMouseButtons = false;
                     // Toolbar Symbols
-                    tslColorBy.Enabled = true;
-                    tscbColorBy.Enabled = true;
+                    colorByEnabled = true;
                     // Vtk
                     vtkVisible = true;
                 }
@@ -2508,10 +2757,8 @@ namespace PrePoMax
                     // Toolbar View
                     tsViews.DisableMouseButtons = false;
                     // Toolbar Symbols
-                    tslColorBy.Enabled = true;
-                    tscbColorBy.Enabled = true;
-                    tslSymbols.Enabled = true;
-                    tscbSymbols.Enabled = true;
+                    colorByEnabled = true;
+                    symbolsEnabled = true;
                     // Vtk
                     vtkVisible = true;
                 }
@@ -2527,16 +2774,20 @@ namespace PrePoMax
                     // Toolbar View
                     tsViews.DisableMouseButtons = false;
                     // Toolbar Symbols
-                    tslColorBy.Enabled = true;
-                    tscbColorBy.Enabled = true;
-                    tslSymbols.Enabled = true;
-                    tscbSymbols.Enabled = true;
+                    colorByEnabled = true;
+                    symbolsEnabled = true;
                     // Toolbar Results
-                    tsResultDeformation.Enabled = true;
-                    tsResults.Enabled = true;
+                    resultsEnabled = true;
                     // Vtk
                     vtkVisible = true;
                 }
+                // The combo boxes are painted at once when disabled, so their tool strips get only the final state
+                tslColorBy.Enabled = colorByEnabled;
+                tscbColorBy.Enabled = colorByEnabled;
+                tslSymbols.Enabled = symbolsEnabled;
+                tscbSymbols.Enabled = symbolsEnabled;
+                tsResultDeformation.Enabled = resultsEnabled;
+                tsResults.Enabled = resultsEnabled;
                 // Tree
                 SetStateReady(Globals.RenderingText);
                 //                      Buttons                                                         
@@ -2557,6 +2808,7 @@ namespace PrePoMax
         private void SetMenuAndToolStripVisibilityByItemForm(bool menusActive)
         {
             _modelTree.DisableMouse = !menusActive;
+            _modelTree.PartsEnabledWhenDisabled = !menusActive;
             menuStripMain.DisableMouseButtons = !menusActive;
             tsFile.DisableMouseButtons = !menusActive;
             tsSymbols.Enabled = menusActive; // changing the symbols clears the selection - unwanted during selection
@@ -2564,7 +2816,10 @@ namespace PrePoMax
         private void SetMenuAndToolStripVisibilityBySetState(bool menusActive, bool keepDropDowns)
         {
             // Do not use Enable here - use DisableMouseButtons
-            _modelTree.DisableMouse = !menusActive;
+            // A dialog that stays open after its command, as a transformation, goes on picking parts in the tree
+            bool selectionFormVisible = menusActive && IsSelectionFormVisible();
+            _modelTree.DisableMouse = !menusActive || selectionFormVisible;
+            _modelTree.PartsEnabledWhenDisabled = selectionFormVisible;
             menuStripMain.DisableMouseButtons = !menusActive;
             tsFile.DisableMouseButtons = !menusActive;
             tsViews.DisableMouseButtons = !menusActive;
@@ -2578,6 +2833,12 @@ namespace PrePoMax
                 SetDropDownsEnabled(menuStripMain.Items, menusActive);
                 _menuDropDownsDisabled = !menusActive;
             }
+        }
+        private bool IsSelectionFormVisible()
+        {
+            if (_allForms == null) return false;
+            //
+            return _allForms.Any(form => form.Visible && form is IFormItemSetDataParent);
         }
         private static bool IsStateOfUserInterfaceThreadOnly(string stateText)
         {
@@ -2606,6 +2867,7 @@ namespace PrePoMax
             _vtk.SetWidgetInteractionEnabled(menusActive);
             //
             _modelTree.DisableMouse = !menusActive;
+            _modelTree.PartsEnabledWhenDisabled = false;
             menuStripMain.DisableMouseButtons = !menusActive;
             // DisableMouseButtons does not work for combo boxes so use .Enabled
             tsFile.Enabled = menusActive;
@@ -2638,6 +2900,7 @@ namespace PrePoMax
             states.Add(tsResultDeformation.DisableMouseButtons);    // SetMenuAndToolStripVisibilityBySetState
             states.Add(tsResults.DisableMouseButtons);              // SetMenuAndToolStripVisibilityBySetState
             states.Add(tsSymbols.Enabled);                          // SetMenuAndToolStripVisibilityByItemForm
+            states.Add(_modelTree.PartsEnabledWhenDisabled);        // SetMenuAndToolStripVisibilityByItemForm
             //
             _prevMenuStates.Push(states.ToArray());
         }
@@ -2655,6 +2918,7 @@ namespace PrePoMax
                 tsResultDeformation.DisableMouseButtons = states[n++];
                 tsResults.DisableMouseButtons = states[n++];
                 tsSymbols.Enabled = states[n++];
+                _modelTree.PartsEnabledWhenDisabled = states[n++];
             }
             //else throw new NotSupportedException();
         }
@@ -3066,11 +3330,12 @@ namespace PrePoMax
         {
             if (_controller.CurrentResult != null && _controller.CurrentResult.Mesh != null)
             {
-                SetResultNames();
                 // Reset the previous step and increment
                 SetAllStepAndIncrementIds(true);
                 // Set last increment
                 SetDefaultStepAndIncrementIds();
+                // This paints the tool strips, so the other lists are already set
+                SetResultNames();
                 // Show the selection in the results tree
                 SelectFirstComponentOfFirstFieldOutput();
             }
@@ -3495,6 +3760,7 @@ namespace PrePoMax
                 _controller.RedoHistory();
                 //
                 SetMenuAndToolStripVisibility();
+                WarnAboutMovedPicksWhenReady();
             }
             catch (Exception ex)
             {
@@ -3559,6 +3825,16 @@ namespace PrePoMax
         //
         public async void RegenerateHistory(bool showFileDialog, bool showMeshDialog, RegenerateTypeEnum regenerateType)
         {
+            try
+            {
+                _controller.CheckFilesOfRegeneration(showFileDialog, regenerateType);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+                return;
+            }
+            //
             try
             {
                 CloseAllForms();
@@ -4182,8 +4458,12 @@ namespace PrePoMax
             EnsureDialogsCreated();
             try
             {
-                SinglePointDataEditor.ParentForm = _frmSectionView;
+                if (_frmSectionView.Visible) return;
+                //
+                Form companionForm = GetCompanionFormOfSectionView();
+                if (companionForm == null) SinglePointDataEditor.ParentForm = _frmSectionView;
                 SinglePointDataEditor.Controller = _controller;
+                _frmSectionView.CompanionForm = companionForm;
                 //
                 ShowForm(_frmSectionView, tsmiSectionView.Text, null);
             }
@@ -4191,6 +4471,21 @@ namespace PrePoMax
             {
                 ExceptionTools.Show(this, ex);
             }
+        }
+        // The view dialogs and the animation change what the section cuts, so they do not stay open beside it
+        private Form GetCompanionFormOfSectionView()
+        {
+            Form[] forms = _allForms.Where(form => form.Visible && form != _frmSelectItemSet).ToArray();
+            if (forms.Length != 1) return null;
+            //
+            Form companionForm = forms[0];
+            if (companionForm == _frmAnimation || companionForm == _frmUserView || companionForm == _frmExplodedView ||
+                companionForm == _frmFollowerView) return null;
+            return companionForm;
+        }
+        private bool IsSectionViewBesideAnotherForm()
+        {
+            return _frmSectionView != null && _frmSectionView.Visible && _frmSectionView.CompanionForm != null;
         }
         private void TurnSectionViewOnOff()
         {
@@ -4771,7 +5066,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), TranslateGeometryParts);
+                TranslateGeometryParts();
             }
             catch (Exception ex)
             {
@@ -4782,7 +5077,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), RotateGeometryParts);
+                RotateGeometryParts();
             }
             catch (Exception ex)
             {
@@ -4793,7 +5088,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), MirrorGeometryParts);
+                MirrorGeometryParts();
             }
             catch (Exception ex)
             {
@@ -4804,7 +5099,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetGeometryPartsWithoutSubParts(), ScaleGeometryParts);
+                ScaleGeometryParts();
             }
             catch (Exception ex)
             {
@@ -4979,15 +5274,27 @@ namespace PrePoMax
             ShowForm(_frmPartProperties, "Edit Part", partName);
         }
         // Transform
-        private void TranslateGeometryParts(string[] partNames)
+        private void ShowTransformPartsForm(FrmTransformParts form, string text)
+        {
+            NamedClass[] parts;
+            bool geometryView = _controller.CurrentView == ViewGeometryModelResults.Geometry;
+            if (geometryView) parts = _controller.GetGeometryPartsWithoutSubParts();
+            else parts = _controller.GetModelParts();
+            if (parts == null || parts.Length == 0) return;
+            // The parts selected in the tree are the parts to start with, and a single part needs no selection
+            if (parts.Length == 1) form.PartNames = parts.GetNames();
+            else form.PartNames = _modelTree.IntersectSelectionWithList(parts);
+            // Data editors
+            ItemSetDataEditor.SetForms(_frmSelectItemSet, geometryView, form);
+            SinglePointDataEditor.ParentForm = form;
+            SinglePointDataEditor.Controller = _controller;
+            //
+            ShowForm(form, text, null);
+        }
+        private void TranslateGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmTranslate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for translation
-            _frmTranslate.PartNames = partNames;
-            //
-            ShowForm(_frmTranslate, "Translate parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmTranslate, "Translate Parts");
         }
         public async Task TranslateGeometryPartsAsync(string[] partNames, double[] translateVector, int numberOfCopies)
         {
@@ -4995,15 +5302,10 @@ namespace PrePoMax
                                                                                                       translateVector,
                                                                                                       numberOfCopies));
         }
-        private void RotateGeometryParts(string[] partNames)
+        private void RotateGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmRotate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for rotation
-            _frmRotate.PartNames = partNames;
-            //
-            ShowForm(_frmRotate, "Rotate parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmRotate, "Rotate Parts");
         }
         public async Task RotateGeometryPartsAsync(string[] partNames, double[] rotateCenter, double[] rotateAxis,
                                                    double rotateAngle, int numberOfCopies)
@@ -5012,15 +5314,10 @@ namespace PrePoMax
                                                                                                    rotateAxis, rotateAngle,
                                                                                                    numberOfCopies));
         }
-        private void MirrorGeometryParts(string[] partNames)
+        private void MirrorGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmMirror;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for mirror
-            _frmMirror.PartNames = partNames;
-            //
-            ShowForm(_frmMirror, "Mirror parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmMirror, "Mirror Parts");
         }
         public async Task MirrorGeometryPartsAsync(string[] partNames, double[] mirrorPoint, double[] mirrorDirection,
                                                    bool copy)
@@ -5050,15 +5347,10 @@ namespace PrePoMax
                 if (stateSet) SetStateReady(Globals.TransformingText);
             }
         }
-        private void ScaleGeometryParts(string[] partNames)
+        private void ScaleGeometryParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmScale;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for scaling
-            _frmScale.PartNames = partNames;
-            //
-            ShowForm(_frmScale, "Scale parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmScale, "Scale Parts");
         }
         public async Task ScaleGeometryPartsAsync(string[] partNames, double[] scaleCenter, double[] scaleFactors, bool copy)
         {
@@ -6298,7 +6590,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), TranslateModelParts);
+                TranslateModelParts();
             }
             catch (Exception ex)
             {
@@ -6309,7 +6601,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), RotateModelParts);
+                RotateModelParts();
             }
             catch (Exception ex)
             {
@@ -6320,7 +6612,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), MirrorModelParts);
+                MirrorModelParts();
             }
             catch (Exception ex)
             {
@@ -6331,7 +6623,7 @@ namespace PrePoMax
         {
             try
             {
-                SelectMultipleEntities("Parts", _controller.GetModelParts(), ScaleModelParts);
+                ScaleModelParts();
             }
             catch (Exception ex)
             {
@@ -6436,45 +6728,25 @@ namespace PrePoMax
             ShowForm(_frmPartProperties, "Edit Part", partName);
         }
         // Transform
-        private void TranslateModelParts(string[] partNames)
+        private void TranslateModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmTranslate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for translation
-            _frmTranslate.PartNames = partNames;    
-            //
-            ShowForm(_frmTranslate, "Translate Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmTranslate, "Translate Parts");
         }
-        private void RotateModelParts(string[] partNames)
+        private void RotateModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmRotate;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for rotation
-            _frmRotate.PartNames = partNames;
-            //
-            ShowForm(_frmRotate, "Rotate Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmRotate, "Rotate Parts");
         }
-        private void MirrorModelParts(string[] partNames)
+        private void MirrorModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmMirror;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for mirror
-            _frmMirror.PartNames = partNames;    
-            //
-            ShowForm(_frmMirror, "Mirror Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmMirror, "Mirror Parts");
         }
-        private void ScaleModelParts(string[] partNames)
+        private void ScaleModelParts()
         {
             EnsureDialogsCreated();
-            SinglePointDataEditor.ParentForm = _frmScale;
-            SinglePointDataEditor.Controller = _controller;
-            // Set all part names for scaling
-            _frmScale.PartNames = partNames;
-            //
-            ShowForm(_frmScale, "Scale Parts: " + partNames.ToShortString(), null);
+            ShowTransformPartsForm(_frmScale, "Scale Parts");
         }
         //
         private void MergeModelParts(string[] partNames)
@@ -9391,8 +9663,34 @@ namespace PrePoMax
         // Only the renderer can read its own buffer, so a picture of the viewport is taken here
         public void SaveAutomationScreenshot(string fileName, bool transparentBackground, int magnification)
         {
+            SaveAutomationScreenshot(fileName, transparentBackground, magnification, false);
+        }
+        public void SaveAutomationScreenshot(string fileName, bool transparentBackground, int magnification,
+                                             bool lightPicture)
+        {
             if (_vtk == null) throw new CaeException("The 3D view is not available.");
-            InvokeIfRequired(() => _vtk.RenderToPNG(fileName, transparentBackground, magnification));
+            InvokeIfRequired(() =>
+            {
+                if (lightPicture && _vtk.IsBackgroundDark) RenderLightPicture(fileName, transparentBackground, magnification);
+                else _vtk.RenderToPNG(fileName, transparentBackground, magnification);
+            });
+        }
+        // A dark view is given the light background for the picture only. Nothing of it reaches the screen: the
+        // scene is drawn again when the view has its own background back
+        private void RenderLightPicture(string fileName, bool transparentBackground, int magnification)
+        {
+            GraphicsSettings light = new GraphicsSettings();
+            GraphicsSettings current = _controller.Settings.Graphics;
+            if (current.BackgroundType == BackgroundType.Radial) light.BackgroundType = BackgroundType.Radial;
+            _vtk.SetBackground(light.BackgroundGradient, light.TopColor, light.BottomColor, false);
+            try
+            {
+                _vtk.RenderToPNG(fileName, transparentBackground, magnification, false);
+            }
+            finally
+            {
+                _vtk.SetBackground(current.BackgroundGradient, current.TopColor, current.BottomColor, true);
+            }
         }
         // The picture the capture settings describe, taken because the user asked for it - from the
         // toolbar button as well as from the form, so that the two are one setting. The file is named
@@ -9419,7 +9717,8 @@ namespace PrePoMax
             //
             try
             {
-                SaveAutomationScreenshot(fileName, properties.TransparentBackground, properties.Magnification);
+                SaveAutomationScreenshot(fileName, properties.TransparentBackground, properties.Magnification,
+                                         properties.LightPicture);
                 if (properties.SaveToFile) WriteDataToOutput("Viewport captured into: " + fileName);
                 if (properties.CopyToClipboard)
                 {
@@ -10329,6 +10628,23 @@ namespace PrePoMax
             }
         }
         // Settings
+        private void FollowSystemTheme()
+        {
+            try
+            {
+                if (_controller == null || (_frmSettings != null && _frmSettings.Visible)) return;
+                //
+                SettingsContainer settings = _controller.Settings;
+                if (settings == null || !settings.UpdateTheme()) return;
+                //
+                UpdateSettings(settings);
+                DarkTheme.Switch(settings.General.DarkMode);
+            }
+            catch (Exception ex)
+            {
+                ExceptionTools.Show(this, ex);
+            }
+        }
         private void UpdateSettings(SettingsContainer settings)
         {
             int previousAutomationPort = _controller.AutomationSettings.Port;
@@ -11755,7 +12071,7 @@ namespace PrePoMax
         #region Help menu  #########################################################################################################
         private void tsmiHomePage_Click(object sender, EventArgs e)
         {
-            System.Diagnostics.Process.Start(Globals.HomePage);
+            Tools.OpenLink(Globals.HomePage);
         }
         private void tsmiAbout_Click(object sender, EventArgs e)
         {
@@ -11888,10 +12204,12 @@ namespace PrePoMax
                                           selectOperation, pickedPartNames);
             //
             int[] ids = _controller.GetSelectionIds();
-            _controller.RunKeepingSelectionForUndo(() =>
+            if (_controller.IsSelectionLent) _frmSectionView.PickedIds(ids);
+            else _controller.RunKeepingSelectionForUndo(() =>
             {
                 // Must be here since it calls Clear which calls SelectionChanged
-                if (_frmSectionView != null && _frmSectionView.Visible) _frmSectionView.PickedIds(ids);
+                if (_frmSectionView != null && _frmSectionView.Visible && _frmSectionView.CompanionForm == null)
+                    _frmSectionView.PickedIds(ids);
                 if (_frmFollowerView != null && _frmFollowerView.Visible) _frmFollowerView.PickedIds(ids);
                 if (_frmTranslate != null && _frmTranslate.Visible) _frmTranslate.PickedIds(ids);
                 if (_frmRotate != null && _frmRotate.Visible) _frmRotate.PickedIds(ids);
@@ -11917,9 +12235,15 @@ namespace PrePoMax
                 return;
             }
             //
+            if (_controller.IsSelectionLent) return;
+            //
             if (ids == null) ids = _controller.GetSelectionIds();
             UpdateSelectionList(ids);
             //
+            if (_frmTranslate != null && _frmTranslate.Visible) _frmTranslate.SelectionChanged(ids);
+            if (_frmRotate != null && _frmRotate.Visible) _frmRotate.SelectionChanged(ids);
+            if (_frmMirror != null && _frmMirror.Visible) _frmMirror.SelectionChanged(ids);
+            if (_frmScale != null && _frmScale.Visible) _frmScale.SelectionChanged(ids);
             if (_frmMeshSetupItem != null && _frmMeshSetupItem.Visible) _frmMeshSetupItem.SelectionChanged(ids);
             if (_frmSplitSolid != null && _frmSplitSolid.Visible) _frmSplitSolid.SelectionChanged(ids);
             if (_frmSplitShell != null && _frmSplitShell.Visible) _frmSplitShell.SelectionChanged(ids);
@@ -12112,6 +12436,7 @@ namespace PrePoMax
             form.Owner = this;
             form.Move += itemForm_Move;
             form.VisibleChanged += itemForm_VisibleChanged;
+            form.Activated += itemForm_Activated;
             UserControls.FormDpiScaler.Attach(form);
             _allForms.Add(form);
         }
@@ -12123,7 +12448,7 @@ namespace PrePoMax
         {
             if (!form.Visible)
             {
-                CloseAllForms();
+                if (form != _frmSectionView || _frmSectionView.CompanionForm == null) CloseAllForms();
                 form.Text = text;
                 if (itemToEditName != null) form.Text += ": " + itemToEditName;
                 SetFormLocation((Form)form);
@@ -12131,9 +12456,11 @@ namespace PrePoMax
                 List<Form> cloakedForms = CloakHiddenForms((Form)form);
                 try
                 {
+                    Size size = ((Form)form).Size;
                     prepared = form.PrepareForm(stepName, itemToEditName);
                     if (prepared)
                     {
+                        if (((Form)form).Size != size) SetFormLocation((Form)form);
                         ((Form)form).Show(this);
                         PaintVisibleForms(cloakedForms);
                     }
@@ -12192,10 +12519,26 @@ namespace PrePoMax
         }
         private void SetFormLocation(Form form)
         {
+            if (form == _frmSectionView && _frmSectionView.CompanionForm != null)
+            {
+                SetSectionViewLocationBesideCompanionForm();
+                return;
+            }
+            //
             Point location = new Point(Left + _formLocation.X, Top + _formLocation.Y);
             if (!Screen.AllScreens.Any(screen => screen.Bounds.Contains(location))) location = Location;
             //
             form.SetLocationInsideWorkingArea(location);
+        }
+        private void SetSectionViewLocationBesideCompanionForm()
+        {
+            Rectangle bounds = _frmSectionView.CompanionForm.Bounds;
+            if (_frmSelectItemSet.Visible) bounds = Rectangle.Union(bounds, _frmSelectItemSet.Bounds);
+            //
+            Rectangle workingArea = Screen.FromRectangle(bounds).WorkingArea;
+            int left = bounds.Left - _frmSectionView.Width;
+            if (left < workingArea.Left) left = bounds.Right;
+            _frmSectionView.SetLocationInsideWorkingArea(new Point(left, bounds.Top));
         }
         private void SaveFormLocation(Form form)
         {
@@ -12469,19 +12812,17 @@ namespace PrePoMax
             InvokeIfRequired(() =>
             {
                 _suppressSymbolChanged = true;
-                // Clear symbols dropdown
-                tscbSymbols.Items.Clear();
-                tscbSymbols.Items.Add(Globals.SymbolNone);
-                tscbSymbols.SelectedIndex = 0;
+                List<string> symbolNames = new List<string>() { Globals.SymbolNone };
                 //
                 if (_controller.CurrentView == ViewGeometryModelResults.Geometry) { }
                 else if (_controller.CurrentView == ViewGeometryModelResults.Model)
                 {
-                    tscbSymbols.Items.Add(Globals.SymbolModel);
-                    tscbSymbols.Items.AddRange(_controller.GetStepNames());
+                    symbolNames.Add(Globals.SymbolModel);
+                    symbolNames.AddRange(_controller.GetStepNames());
                 }
                 else if (_controller.CurrentView == ViewGeometryModelResults.Results)
-                    tscbSymbols.Items.Add(Globals.SymbolResult);
+                    symbolNames.Add(Globals.SymbolResult);
+                UpdateComboBoxItems(tscbSymbols, symbolNames);
                 // Retrieve the selected index
                 int index = int.MaxValue;
                 if (_selectedSymbolIndex != null && !_selectedSymbolIndex.TryGetValue(_controller.CurrentView, out index))
@@ -12491,10 +12832,24 @@ namespace PrePoMax
                 // Check the index
                 index = Math.Min(index, tscbSymbols.Items.Count - 1);
                 // Set the index
-                tscbSymbols.SelectedIndex = index;
+                if (tscbSymbols.SelectedIndex != index) tscbSymbols.SelectedIndex = index;
+                else _controller.SetSymbolsName(tscbSymbols.SelectedItem.ToString());
                 //
                 _suppressSymbolChanged = false;
             });
+        }
+        // A combo box in a tool strip is painted at once when an item is added or removed, so the first items that stay
+        // the same are kept, together with their selection
+        private static void UpdateComboBoxItems(ToolStripComboBox comboBox, IList<string> items)
+        {
+            int numOfKept = 0;
+            while (numOfKept < comboBox.Items.Count && numOfKept < items.Count &&
+                   (string)comboBox.Items[numOfKept] == items[numOfKept]) numOfKept++;
+            //
+            if (numOfKept == 0) comboBox.Items.Clear();
+            else while (comboBox.Items.Count > numOfKept) comboBox.Items.RemoveAt(comboBox.Items.Count - 1);
+            //
+            if (numOfKept < items.Count) comboBox.Items.AddRange(items.Skip(numOfKept).ToArray());
         }
         public void SelectOneNameInSymbolsNames(string name)
         {
@@ -12632,16 +12987,16 @@ namespace PrePoMax
         {
             InvokeIfRequired(() =>
             {
-                tscbResultNames.Items.Clear();
                 string[] allResultNames = _controller.AllResults.GetResultNames();
+                string currentResultName = _controller.AllResults.GetCurrentResultName();
+                if (currentResultName == null) tscbResultNames.Items.Clear();   // also clears the selection
+                UpdateComboBoxItems(tscbResultNames, allResultNames ?? new string[0]);
                 if (allResultNames != null && allResultNames.Length > 0)
                 {
-                    foreach (var name in allResultNames) tscbResultNames.Items.Add(name);
                     // Drop down width
                     int maxWidth = GetMaxStringWidth(allResultNames, tscbResultNames.Font);
                     tscbResultNames.DropDownWidth = maxWidth;
                     //
-                    string currentResultName = _controller.AllResults.GetCurrentResultName();
                     if (currentResultName != null) tscbResultNames.SelectedItem = currentResultName;
                     //
                     ResizeResultNamesComboBox();
@@ -12727,7 +13082,11 @@ namespace PrePoMax
             currentWidth += LogicalToDeviceUnits(20); // to account for the drop down arrow
             if (currentWidth < LogicalToDeviceUnits(125)) currentWidth = LogicalToDeviceUnits(125);
             else if (currentWidth > LogicalToDeviceUnits(400)) currentWidth = LogicalToDeviceUnits(400);
-            tscbResultNames.Size = new Size(currentWidth, tscbResultNames.Height);
+            if (tscbResultNames.Width != currentWidth)
+            {
+                tscbResultNames.Size = new Size(currentWidth, tscbResultNames.Height);
+                tsResultDeformation.PerformLayout();    // the first layout leaves a gap to the next tool strip
+            }
             //
             Application.DoEvents();
         }
@@ -13027,12 +13386,23 @@ namespace PrePoMax
                 SetMenuAndToolStripVisibilityBySetState(menusActive, IsStateOfUserInterfaceThreadOnly(text));
             });
         }
+        private void WarnAboutMovedPicksWhenReady()
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            BeginInvoke((Action)(() =>
+            {
+                // Another operation that has started meanwhile warns at its end
+                if (tsslState.Text == Globals.ReadyText) _controller.WarnAboutMovedPicks();
+            }));
+        }
         public void SetStateReady(string currentText)
         {
             if (_stateText == currentText) // check that the same command is being canceled
             {
                 SetState(Globals.ReadyText, false);
                 tsslCancel.Visible = false;
+                // After the operation that ends here has drawn its result
+                WarnAboutMovedPicksWhenReady();
             }
         }
         public bool SetStateWorking(string text, bool showCancelButton = false)
@@ -13162,6 +13532,7 @@ namespace PrePoMax
             {
                 using (OpenFileDialog openFileDialog = new OpenFileDialog())
                 {
+                    openFileDialog.ClientGuid = _importDialogGuid;
                     if (title != null) openFileDialog.Title = title;
                     openFileDialog.Filter = filter;
                     openFileDialog.FileName = "";
@@ -13210,6 +13581,7 @@ namespace PrePoMax
                 // create new dialog to enable multiFilter
                 using (OpenFileDialog openFileDialog = new OpenFileDialog())
                 {
+                    openFileDialog.ClientGuid = _importDialogGuid;
                     openFileDialog.Multiselect = true;
                     openFileDialog.Filter = filter;
                     openFileDialog.FileName = "";
@@ -13824,9 +14196,9 @@ namespace PrePoMax
         {
             InvokeIfRequired(_vtk.SetWidgetHighlightEnabled, enabled);
         }
-        public void SetTextFont(string familyName, int fontSize)
+        public void SetTextFont(string familyName, int fontSize, bool shadow)
         {
-            InvokeIfRequired(_vtk.SetTextFont, familyName, fontSize);
+            InvokeIfRequired(_vtk.SetTextFont, familyName, fontSize, shadow);
             // The rich text editor takes 0.15 s to change its font the first time, so a font set while it is not shown is
             // given to it when an edit shows it
             _viewportTextEditorFontPending = true;
@@ -13941,7 +14313,7 @@ namespace PrePoMax
                                                         fieldType, stepNumber, incrementNumber, nodalDiameter));
         }
         // General
-        public void SetBackground(bool gradient, Color topColor, Color bottomColor, bool redraw)
+        public void SetBackground(vtkBackgroundGradient gradient, Color topColor, Color bottomColor, bool redraw)
         {
             InvokeIfRequired(_vtk.SetBackground, gradient, topColor, bottomColor, redraw);
         }
@@ -14106,7 +14478,6 @@ namespace PrePoMax
                 }
                 // Set all increments
                 tscbStepAndIncrement.SelectedIndexChanged -= tscbStepAndIncrement_SelectionChanged;  // detach event
-                tscbStepAndIncrement.Items.Clear();
                 Dictionary<int, int[]> allIds = _controller.CurrentResult.GetAllExistingIncrementIds();
                 List<string> stepIncrements = new List<string>();
                 int lastStepId = 1;
@@ -14120,7 +14491,7 @@ namespace PrePoMax
                     }
                     lastStepId = entry.Key;
                 }
-                tscbStepAndIncrement.Items.AddRange(stepIncrements.ToArray());
+                UpdateComboBoxItems(tscbStepAndIncrement, stepIncrements);
                 tscbStepAndIncrement.SelectedIndexChanged += tscbStepAndIncrement_SelectionChanged;  // reattach event
                 // Reselect previous step and increment
                 if (prevStepIncrementIds != null)
@@ -14130,6 +14501,16 @@ namespace PrePoMax
                     SetStepAndIncrementIds(stepId, incrementId);
                 }
                 else SetDefaultStepAndIncrementIds();
+                // A kept selection that is not the plotted increment is removed
+                FieldData fieldData = _controller.CurrentFieldData;
+                if (tscbStepAndIncrement.SelectedIndex != -1 &&
+                    (fieldData == null || (string)tscbStepAndIncrement.SelectedItem !=
+                                          fieldData.StepId + ", " + fieldData.StepIncrementId))
+                {
+                    tscbStepAndIncrement.SelectedIndexChanged -= tscbStepAndIncrement_SelectionChanged;  // detach event
+                    tscbStepAndIncrement.SelectedIndex = -1;
+                    tscbStepAndIncrement.SelectedIndexChanged += tscbStepAndIncrement_SelectionChanged;  // reattach event
+                }
             });
         }
         public void SetStepAndIncrementIds(int stepId, int incrementId)
@@ -14407,7 +14788,22 @@ namespace PrePoMax
         {
             // While a dialog picks the sub-parts of a compound one by one, a right click on one acts on that
             // sub-part too, and not on the compound it belongs to
+            if (_modelTree.DisableMouse && _frmSelectEntity != null && _frmSelectEntity.Visible && e.Button == MouseButtons.Left)
+            {
+                if (_frmSelectEntity.PicksParts) _frmSelectEntity.PickParts(GetPartNamesForList(partNames), modifierKeys);
+                return;
+            }
             SelectBaseParts(e, modifierKeys, partNames, !_controller.PickCompoundSubPartsSeparately);
+        }
+        // A list can hold a compound or its sub parts, so a picked sub part is given with its compound
+        private string[] GetPartNamesForList(string[] actorNames)
+        {
+            if (actorNames == null || actorNames.Any(name => name == null)) return new string[0];
+            if (GetCurrentView() != ViewGeometryModelResults.Geometry) return actorNames;
+            //
+            string[] partNames = _controller.GetPartNamesOfActors(actorNames);
+            return partNames.Concat(_controller.GetGeometryPartsForSelection(partNames).Where(part => part != null)
+                                               .Select(part => part.Name)).Distinct().ToArray();
         }
         // A pick in the viewport selects the whole compound of a picked sub-part unless a dialog picks sub-parts
         // one by one, while parts named in a list are
@@ -14427,12 +14823,10 @@ namespace PrePoMax
             else
             {
                 //
-                if (e.Clicks == 2) _modelTree.EditSelectedPart();
+                if (e.Clicks == 2 && !_modelTree.DisableMouse) _modelTree.EditSelectedPart();
                 else
                 {
-                    int count = 0;
                     NamedClass[] parts;
-                    int numOfSelectedTreeNodes = 0;
                     //
                     if (GetCurrentView() == ViewGeometryModelResults.Geometry)
                     {
@@ -14447,14 +14841,16 @@ namespace PrePoMax
                     else throw new NotSupportedException();
                     // While a dialog has the tree locked, the picking belongs to the dialog, and the menu of a
                     // part is shown without selecting it in the tree
-                    if (e.Button == MouseButtons.Right && parts.Length > 0 && _modelTree.DisableMouse &&
-                        GetCurrentView() == ViewGeometryModelResults.Geometry)
+                    if (e.Button == MouseButtons.Right && parts.Length > 0 && _modelTree.DisableMouse)
                     {
+                        if (!_modelTree.PartsEnabledWhenDisabled) return;
+                        //
                         string[] menuPartNames = parts.Select(p => p.Name).ToArray();
                         // A dialog that picks parts treats a right click the way the parts are treated without
                         // one: a part that is not selected is picked as a left click would pick it, and a
                         // selected one keeps the selection, so the menu acts on all of it
-                        if (_controller.Selection.SelectItem == vtkSelectItem.Part)
+                        if (_controller.Selection.SelectItem == vtkSelectItem.Part &&
+                            GetCurrentView() == ViewGeometryModelResults.Geometry)
                         {
                             string[] selectedPartNames = GetSelectedGeometryPartNames();
                             if (!menuPartNames.All(selectedPartNames.Contains))
@@ -14470,9 +14866,9 @@ namespace PrePoMax
                         else
                         {
                             UpdateHighlight();
-                            _controller.Highlight3DObjects(ViewGeometryModelResults.Geometry, parts, false, false);
+                            _controller.Highlight3DObjects(GetCurrentView(), parts, false, false);
                         }
-                        _modelTree.ShowContextMenuForGeometryParts(_vtk, e.X, _vtk.Height - e.Y, menuPartNames);
+                        _modelTree.ShowContextMenuForParts(_vtk, e.X, _vtk.Height - e.Y, menuPartNames);
                         return;
                     }
                     // A selected mesh setup item highlights the parts it is defined on, so a right click on
@@ -14484,20 +14880,13 @@ namespace PrePoMax
                             GetSelectedMeshSetupItemPartNames(parts.Cast<BasePart>().ToArray()) : null;
                         if (meshSetupItemPartNames != null)
                         {
-                            _modelTree.ShowContextMenuForGeometryParts(_vtk, e.X, _vtk.Height - e.Y,
-                                                                       meshSetupItemPartNames);
+                            _modelTree.ShowContextMenuForParts(_vtk, e.X, _vtk.Height - e.Y,
+                                                               meshSetupItemPartNames);
                             return;
                         }
                     }
                     //
-                    foreach (var part in parts)
-                    {
-                        numOfSelectedTreeNodes = _modelTree.SelectBasePart(e, modifierKeys, part, false);
-                        count++;
-                        //
-                        if (count == 1 && modifierKeys == Keys.None) modifierKeys |= Keys.Shift;
-                    }
-                    _modelTree.UpdateHighlight();
+                    int numOfSelectedTreeNodes = _modelTree.SelectBaseParts(e, modifierKeys, parts);
                     //
                     if (numOfSelectedTreeNodes > 0 && e.Button == MouseButtons.Right)
                     {
@@ -14530,7 +14919,7 @@ namespace PrePoMax
         }
         private bool PickSymbolItemInVisibleForm(NamedClass item, Keys modifierKeys)
         {
-            if (_allForms == null) return false;
+            if (_allForms == null || _controller.IsSelectionLent) return false;
             //
             foreach (Form form in _allForms)
             {

@@ -39,7 +39,7 @@ namespace PrePoMax.Commands
         // Methods                                                                                                                  
         public override bool Execute(Controller receiver)
         {
-            receiver.RemoveGeometryParts(_partNames, false);
+            receiver.RemoveGeometryParts(_partNames, false, rememberMissingReferences: true);
             return true;
         }
 

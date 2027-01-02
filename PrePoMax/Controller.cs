@@ -42,7 +42,7 @@ using vtkControl;
 
 namespace PrePoMax
 {
-    public partial class Controller //: ISerializable
+    public partial class Controller
     {
         // Variables                                                                                                                
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ResultPart, PlotSample>
@@ -113,6 +113,7 @@ namespace PrePoMax
         [NonSerialized] protected bool _highlightSelectionBothSides;
         [NonSerialized] protected Selection _selectionBeforeNewPick;
         [NonSerialized] protected int _selectionNodeCountAfterNewPick;
+        [NonSerialized] private LentSelection _lentSelection;
         [NonSerialized] protected Dictionary<string, string> _colorBarTitles;
         [NonSerialized] protected ShowItemIdsEnum _showItemIds;
         [NonSerialized] protected bool _itemIdsSuppressed;
@@ -228,7 +229,7 @@ namespace PrePoMax
         }
         internal void GetAnnotationStyle(out bool background, out bool border, out string format, out bool showMin, out bool showMax)
         {
-            background = _settings.Annotations.BackgroundType == AnnotationBackgroundType.White;
+            background = _settings.Annotations.BackgroundType == AnnotationBackgroundType.Filled;
             border = _settings.Annotations.DrawBorder;
             format = _settings.General.GetNumberFormat();
             showMin = _settings.Post.ShowMinValueLocation;
@@ -274,6 +275,7 @@ namespace PrePoMax
         public bool IsHistoryWrittenToOpeningFile { get { return _historyWrittenToOpeningFile; } }
         public bool IsCommandRecordingSuppressed { get { return _commands.IsCommandRecordingSuppressed; } }
         public bool IsReplayingHistory { get { return _commands.IsReplayingHistory; } }
+        internal bool IsImportLostInReplay(CImportFile command) { return _commands.IsImportLostInReplay(command); }
         // A recorded script running again - Regenerate, Undo, Redo, Edit History or a batch regeneration - rather than
         // on the run that recorded it
         public bool IsRerunningRecordedScript { get { return _recordedScriptRerunCount > 0; } }
@@ -492,6 +494,7 @@ namespace PrePoMax
         }
         public double SelectAngle { get { return _selectAngle; } set { _selectAngle = value; } }
         public Selection Selection { get { return _selection; } set { _selection = value; } }
+        public bool IsSelectionLent { get { return _lentSelection != null; } }
         // Results
         public ResultsCollection AllResults { get { return _allResults; } }
         public FeResults CurrentResult { get { return _allResults != null ? _allResults.CurrentResult : null; } }
@@ -593,7 +596,8 @@ namespace PrePoMax
                     }
                     //
                     if (_settings.General.LastFileName != null)
-                        _form.SetTitle(Globals.DisplayTitle + " - " + _settings.General.LastFileName);
+                        _form.SetTitle(Path.GetFileName(_settings.General.LastFileName) + " - " + Globals.DisplayTitle +
+                                       " - " + Path.GetDirectoryName(_settings.General.LastFileName));
                     else _form.SetTitle(Globals.DisplayTitle);
                 }
             }
@@ -703,7 +707,7 @@ namespace PrePoMax
         }
 
         // Constructors                                                                                                             
-        public Controller(FrmMain form)
+        public Controller(FrmMain form, SettingsContainer settings)
         {
             // Form
             _form = form;
@@ -753,8 +757,7 @@ namespace PrePoMax
             // Clear
             Clear();
             // Settings - must follow Clear to load the Opened file name
-            _settings = new SettingsContainer();
-            _settings.LoadFromFile();
+            _settings = settings;
             ApplySettings();
             //
             string workDirectory = _settings.GetWorkDirectory();
@@ -763,31 +766,6 @@ namespace PrePoMax
             SettingsContainer settingsToCopy = new SettingsContainer();
             Task.Run(() => settingsToCopy.DeepClone());
         }
-
-        //public Controller(SerializationInfo info, StreamingContext context)
-        //{
-
-        //}
-        //// ISerialization
-        //public void GetObjectData(SerializationInfo info, StreamingContext context)
-        //{
-        //    //// Using typeof() works also for null fields
-        //    //info.AddValue("_name", Name, typeof(string));
-        //    //info.AddValue("_geometry", _geometry, typeof(FeMesh));
-        //    //info.AddValue("_mesh", _mesh, typeof(FeMesh));
-        //    //info.AddValue("_materials", _materials, typeof(CaeGlobals.OrderedDictionary<string, Material>));
-        //    //info.AddValue("_sections", _sections, typeof(CaeGlobals.OrderedDictionary<string, Section>));
-        //    //info.AddValue("_constraints", _constraints, typeof(CaeGlobals.OrderedDictionary<string, Constraint>));
-        //    //info.AddValue("_surfaceInteractions", _surfaceInteractions, typeof(CaeGlobals.OrderedDictionary<string, SurfaceInteraction>));
-        //    //info.AddValue("_contactPairs", _contactPairs, typeof(CaeGlobals.OrderedDictionary<string, ContactPair>));
-        //    //info.AddValue("_amplitudes", _amplitudes, typeof(CaeGlobals.OrderedDictionary<string, Amplitude>));
-        //    //info.AddValue("_initialConditions", _initialConditions, typeof(CaeGlobals.OrderedDictionary<string, InitialCondition>));
-        //    //info.AddValue("_stepCollection", _stepCollection, typeof(StepCollection));
-        //    //info.AddValue("_calculixUserKeywords", _calculixUserKeywords, typeof(CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword>));
-        //    //info.AddValue("_properties", _properties, typeof(ModelProperties));
-        //    //info.AddValue("_unitSystem", _unitSystem, typeof(UnitSystem));
-        //    //info.AddValue("_hashName", _hashName, typeof(string));
-        //}
 
         #region Validity   #########################################################################################################
         // Batches nest: a command run by a Python script opens its own batch inside the one the script opened,
@@ -990,6 +968,7 @@ namespace PrePoMax
         }
         public void ClearModel()
         {
+            RemoveExplodedViewOfHeldModel();
             // Section view
             _sectionViews.ClearModelSectionViews();
             // Exploded view
@@ -1011,7 +990,7 @@ namespace PrePoMax
             _showItemIds = ShowItemIdsEnum.None;
             _itemIdsSuppressed = false;
             _drawSymbolName = null;
-            _jobs.Clear();
+            ClearJobs();
             ClearAllSelection();
             //
             _modelChanged = false;
@@ -1020,6 +999,7 @@ namespace PrePoMax
         {
             // A failed file read leaves the results collection null; the model is recreated the same way
             if (_allResults == null) _allResults = new ResultsCollection();
+            RemoveExplodedViewOfHeldResults();
             // Section view
             _sectionViews.ClearResultsSectionViews();
             // Exploded view
@@ -1032,7 +1012,7 @@ namespace PrePoMax
             if (_allResults != null && _allResults.Count > 0)
             {
                 _modelChanged = true;
-                _allResults.Clear();
+                ClearAllResults();
             }
             //
             _currentFieldData = null;
@@ -1290,12 +1270,15 @@ namespace PrePoMax
             // The menus of the view are usable from here on, before it is drawn, so its units are put in force now
             if (_currentView == ViewGeometryModelResults.Results) _allResults.CurrentResult.UnitSystem.SetConverterUnits();
             else _model.UnitSystem.SetConverterUnits();
-            // Set view
-            _form.SetCurrentView(_currentView);
-            // Regenerate tree
-            _form.RegenerateTree(false);
-            // Set tree states
-            if (document.TreeStates != null) _form.SetTreeExpandCollapseState(document.TreeStates);
+            UpdateTreeInOneStep(() =>
+            {
+                // Set view
+                _form.SetCurrentView(_currentView);
+                // Regenerate tree
+                _form.RegenerateTree(false);
+                // Set tree states
+                if (document.TreeStates != null) _form.SetTreeExpandCollapseState(document.TreeStates);
+            });
             // Set pending side panels state; FrmMain restores it after the first draw
             if (parameters == null || !parameters.Contains(Globals.FromLastSave))
                 _form.SetPendingSidePanelsState(document.SidePanelsState);
@@ -1723,9 +1706,12 @@ namespace PrePoMax
                     {
                         // Set the view but do not draw
                         _currentView = ViewGeometryModelResults.Results;
-                        _form.SetCurrentView(_currentView);
-                        // Regenerate tree
-                        _form.RegenerateTree();
+                        UpdateTreeInOneStep(() =>
+                        {
+                            _form.SetCurrentView(_currentView);
+                            // Regenerate tree
+                            _form.RegenerateTree();
+                        });
                     }
                     // Model changed
                     _modelChanged = true;
@@ -1873,9 +1859,12 @@ namespace PrePoMax
             // Redraw
             // Set the view but do not draw
             _currentView = ViewGeometryModelResults.Results;
-            _form.SetCurrentView(_currentView);
-            // Regenerate tree
-            _form.RegenerateTree();
+            UpdateTreeInOneStep(() =>
+            {
+                _form.SetCurrentView(_currentView);
+                // Regenerate tree
+                _form.RegenerateTree();
+            });
         }
         private object OpenByFunction(string fileName, string parameters, Func<string, object> Open)
         {
@@ -1977,12 +1966,15 @@ namespace PrePoMax
             // Redraw
             // Set the view but do not draw
             _currentView = ViewGeometryModelResults.Results;
-            _form.SetCurrentView(_currentView);
-            // Select result symbols
-            _drawSymbolName = Globals.SymbolResult;
-            _form.SelectOneNameInSymbolsNames(_drawSymbolName);
-            // Regenerate tree
-            _form.RegenerateTree();
+            UpdateTreeInOneStep(() =>
+            {
+                _form.SetCurrentView(_currentView);
+                // Select result symbols
+                _drawSymbolName = Globals.SymbolResult;
+                _form.SelectOneNameInSymbolsNames(_drawSymbolName);
+                // Regenerate tree
+                _form.RegenerateTree();
+            });
         }
         // The material axes of every result element of a shell, and of every layer of a composite shell, which the
         // results need for the outputs in material axes and for the composite failure criteria
@@ -2489,8 +2481,9 @@ namespace PrePoMax
             }
             string[] unscaledSectionMessages;
             bool axisymmetric = IsAxisymmetricResult(results);
-            FeMesh axisymmetricModelMesh = axisymmetric && IsModelResult(results) ? _model.Mesh : null;
-            HistoryResults historyResults = DatFileReader.Read(fileName, modelNames, axisymmetric, axisymmetricModelMesh,
+            bool plane = IsPlaneResult(results);
+            FeMesh twoDModelMesh = (axisymmetric || plane) && IsModelResult(results) ? _model.Mesh : null;
+            HistoryResults historyResults = DatFileReader.Read(fileName, modelNames, axisymmetric, plane, twoDModelMesh,
                                                                out errors, out unscaledSectionMessages);
             if (unscaledSectionMessages != null)
             {
@@ -2519,6 +2512,15 @@ namespace PrePoMax
             // A results file written before its heading named the model space is told apart by the model it was
             // computed from
             return IsModelResult(results) && _model.Properties.ModelSpace == ModelSpaceEnum.Axisymmetric;
+        }
+        private bool IsPlaneResult(FeResults results)
+        {
+            if (results.ModelSpace != null)
+                return results.ModelSpace == ModelSpaceEnum.PlaneStress.ToString() ||
+                       results.ModelSpace == ModelSpaceEnum.PlaneStrain.ToString();
+            //
+            return IsModelResult(results) && (_model.Properties.ModelSpace == ModelSpaceEnum.PlaneStress ||
+                                              _model.Properties.ModelSpace == ModelSpaceEnum.PlaneStrain);
         }
         // A line or volume integral of an axisymmetric result is given for the full revolution, as its other values are,
         // unless the result is the 3D segment of the revolution
@@ -4392,6 +4394,7 @@ namespace PrePoMax
         }
         private void UpdateGeometryBasedItems(bool feModelUpdate, bool applyValid, HashSet<int> inactiveNodeIds = null)
         {
+            _checkMovedPicks = true;
             UpdateTreeInOneStep(() =>
             {
                 UpdateAllNodeSetsBasedOnCreationData(feModelUpdate, applyValid, inactiveNodeIds);
@@ -5184,21 +5187,47 @@ namespace PrePoMax
         //******************************************************************************************
         public void UndoHistory(RegenerateTypeEnum regenerateType)
         {
+            const string refusal = "The last step was not undone.";
             if (!_commands.MoveBackForUndo(ref regenerateType)) return;
+            //
+            try
+            {
+                RefuseReplayWithoutFiles(regenerateType, true, refusal);
+            }
+            catch
+            {
+                _commands.MoveForwardAfterFailedUndo();
+                throw;
+            }
             //
             ViewGeometryModelResults prevView = _currentView;
             Dictionary<string, bool>[] treeState = _form.GetStableTreeExpandCollapseState();
             string lastFileName = OpenedFileName;
-            //
-            bool fromLastSave = ExecuteCommandsFromLastSave(regenerateType, true);
-            _commands.OnEnableDisableUndoRedo();
-            //
-            OpenedFileName = lastFileName;
-            CheckProjectMode();
-            // Opening the saved file chooses its own view
-            if (fromLastSave && (prevView != ViewGeometryModelResults.Results || ResultsInitialized))
-                CurrentView = prevView;
-            _form.SetStableTreeExpandCollapseState(treeState);
+            string[] unreadableFiles;
+            _checkMovedPicks = true;
+            HoldStateBeforeReplay();
+            try
+            {
+                bool fromLastSave = ExecuteCommandsFromLastSave(regenerateType, true);
+                if (PutBackStateOfFailedReplay(out unreadableFiles))
+                {
+                    _commands.MoveForwardAfterFailedUndo();
+                    _form.SetStableTreeExpandCollapseState(treeState);
+                    throw new CaeException(GetReplayRefusal(refusal, unreadableFiles));
+                }
+                _commands.OnEnableDisableUndoRedo();
+                //
+                OpenedFileName = lastFileName;
+                CheckProjectMode();
+                // Opening the saved file chooses its own view
+                if (fromLastSave && (prevView != ViewGeometryModelResults.Results || ResultsInitialized))
+                    CurrentView = prevView;
+                _form.SetStableTreeExpandCollapseState(treeState);
+            }
+            finally
+            {
+                _stateBeforeReplay = null;
+            }
             //
             _modelChanged = true;
         }
@@ -5206,15 +5235,42 @@ namespace PrePoMax
         {
             _commands.Redo();
         }
+        // Before anything is closed or cleared for the regeneration
+        public void CheckFilesOfRegeneration(bool showFileDialog, RegenerateTypeEnum regenerateType)
+        {
+            if (!showFileDialog) RefuseReplayWithoutFiles(regenerateType, false, _regenerationRefusal);
+        }
         public void RegenerateHistoryCommands(bool showFileDialog, bool showMeshDialog, RegenerateTypeEnum regenerateType)
         {
+            if (!_batchRegenerationMode) CheckFilesOfRegeneration(showFileDialog, regenerateType);
+            //
             ViewGeometryModelResults prevView = _currentView;
             // The replay empties the trees and opens every node it adds, so what the user opened and closed
             // is taken before it and put back after it
             Dictionary<string, bool>[] treeState = _form.GetStableTreeExpandCollapseState();
             //
             string lastFileName = OpenedFileName;
-            _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
+            RememberRegionsBeforeRegeneration();
+            // An unattended regeneration reports the unread files and fails, and its model is not used further
+            if (_batchRegenerationMode) _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
+            else
+            {
+                HoldStateBeforeReplay();
+                try
+                {
+                    _commands.ExecuteAllCommands(showFileDialog, showMeshDialog, regenerateType);
+                    string[] unreadableFiles;
+                    if (PutBackStateOfFailedReplay(out unreadableFiles))
+                    {
+                        _form.SetStableTreeExpandCollapseState(treeState);
+                        throw new CaeException(GetReplayRefusal(_regenerationRefusal, unreadableFiles));
+                    }
+                }
+                finally
+                {
+                    _stateBeforeReplay = null;
+                }
+            }
             OpenedFileName = lastFileName;
             CheckProjectMode();
             //
@@ -8370,7 +8426,7 @@ namespace PrePoMax
             });
         }
         public void RemoveGeometryParts(string[] partNames, bool keepGeometrySelections, bool checkValidity = true,
-                                        bool drawGeometry = true)
+                                        bool drawGeometry = true, bool rememberMissingReferences = false)
         {
             UpdateTreeInOneStep(() =>
             {
@@ -8394,6 +8450,7 @@ namespace PrePoMax
                 // A sub part named on its own is one solid of the brep of its compound, so that brep has to
                 // lose the solid as well, and the compound may stop being one
                 List<CompoundGeometryPart> changedSplitCompounds = new List<CompoundGeometryPart>();
+                string[] deletedCompoundPartNames = compoundPartNamesToRemove.ToArray();
                 bool compoundChanged = RemoveCompoundSubParts(partNamesToRemove, compoundPartNamesToRemove,
                                                               changedSplitCompounds);
                 // The cell left alone by a split compound that goes takes the name of its sub part while the
@@ -8410,6 +8467,11 @@ namespace PrePoMax
                 // Remove annotations
                 _annotations.RemoveCurrentArrowAnnotationsByParts(partNamesToRemove.ToArray(), view);
                 //
+                MeshSetupItem[] incompleteItems = new MeshSetupItem[0];
+                if (rememberMissingReferences)
+                    incompleteItems = _model.Geometry.AddMissingReferencesToMeshSetupItems(
+                        partNamesToRemove.Concat(deletedCompoundPartNames));
+                //
                 string[] removedParts;
                 _model.Geometry.RemoveParts(orderedPartsToRemove.ToArray(), out removedParts, keepGeometrySelections);
                 //
@@ -8419,6 +8481,13 @@ namespace PrePoMax
                 if (compoundChanged) _form.RegenerateTree();
                 //
                 if (checkValidity) CheckAndUpdateModelValidity(true);
+                //
+                foreach (var item in incompleteItems)
+                {
+                    _form.UpdateTreeNode(view, item.Name, item, null, false);
+                    _form.WriteDataToOutput("Warning: The mesh setup item " + item.Name + " lost a part of its selection. " +
+                                            "Missing references: " + item.MissingReferences.Length + ".");
+                }
                 //
                 if (drawGeometry) DrawGeometry(false);
                 // The cells that are left are numbered again once the deleted ones have given up their names,
@@ -13793,7 +13862,7 @@ namespace PrePoMax
                 // A part carries only its own faces, so all of them selected is the whole part
                 if (kernelFaceIdsByPartId[partId].Count >= facesBefore)
                 {
-                    RemoveGeometryParts(new string[] { partName }, false);
+                    RemoveGeometryParts(new string[] { partName }, false, rememberMissingReferences: true);
                     _lastGeometryOperationCounts[partName] = facesBefore;
                     openedMessages.Add("Delete cad part faces: the part " + partName + " was deleted with its last " +
                                        "face.");
@@ -14931,6 +15000,7 @@ namespace PrePoMax
             _lastInvertedElementPartNames = new string[0];
             successfulPartNames = new string[0];
             //
+            RememberNumberedPointsBeforeMeshing();
             string workDirectory = _settings.GetWorkDirectory();
             if (workDirectory == null || !Directory.Exists(workDirectory))
             {
@@ -14947,6 +15017,10 @@ namespace PrePoMax
             try
             {
                 string[] uniquePartNames = partNames.Where(name => name != null).Distinct().ToArray();
+                Exception[] jobErrors = new Exception[uniquePartNames.Length];
+                Stopwatch generationWatch = Stopwatch.StartNew();
+                ExecutableJob[] jobs = TryRunGmshBatch(uniquePartNames, batchDirectory, jobErrors);
+                performance.Generation += generationWatch.Elapsed.TotalSeconds;
                 for (int i = 0; i < uniquePartNames.Length; i++)
                 {
                     string partName = uniquePartNames[i];
@@ -14956,19 +15030,31 @@ namespace PrePoMax
                         if (!_model.Geometry.Parts.TryGetValue(partName, out BasePart basePart) ||
                             !(basePart is GeometryPart part))
                             throw new CaeException("The geometry part does not exist.");
-                        ShellQuadWild shellQuadWild = GetActiveValidMesherSetupItems(part.Name)
-                                                       .OfType<ShellQuadWild>().FirstOrDefault();
+                        ShellQuadWild shellQuadWild = jobs == null ?
+                            GetActiveValidMesherSetupItems(part.Name).OfType<ShellQuadWild>().FirstOrDefault() : null;
                         keepQuadWildFilesOnFailure = shellQuadWild != null && shellQuadWild.KeepFilesOnFailure;
                         //
                         string partDirectory = Path.Combine(batchDirectory, i.ToString("D4"));
-                        Directory.CreateDirectory(partDirectory);
+                        if (jobs == null) Directory.CreateDirectory(partDirectory);
                         //
                         _jobRunner.ClearLastJob();
                         Stopwatch phaseWatch = Stopwatch.StartNew();
                         GeneratedMeshData generatedMesh;
                         try
                         {
-                            generatedMesh = GenerateMesh(part, partDirectory);
+                            if (jobs == null) generatedMesh = GenerateMesh(part, partDirectory);
+                            else
+                            {
+                                if (jobErrors[i] != null) ExceptionDispatchInfo.Capture(jobErrors[i]).Throw();
+                                ExecutableJob job = jobs[i];
+                                if (job == null || job.JobStatus == JobStatus.Killed || job.JobStatus == JobStatus.None)
+                                {
+                                    errors.Add("Mesh generation canceled.");
+                                    break;
+                                }
+                                if (job.JobStatus == JobStatus.TimedOut) throw new CaeException(GetMesherTimeLimitError());
+                                generatedMesh = _gmshRunner.GetBrepResult(part, job);
+                            }
                         }
                         finally
                         {
@@ -15060,6 +15146,40 @@ namespace PrePoMax
             }
             //
             return generatedMeshes.Count > 0;
+        }
+        /// <summary>
+        /// Only independent CAD parts meshed by GmshCaller can run side by side. Keep mixed batches,
+        /// compounds and in-process debugging on the normal single-part path.
+        /// </summary>
+        private ExecutableJob[] TryRunGmshBatch(string[] names, string batchDirectory, Exception[] errors)
+        {
+            if (names.Length < 2 || Environment.ProcessorCount < 2 || Debugger.IsAttached) return null;
+            GeometryPart[] parts = new GeometryPart[names.Length];
+            MeshSetupItem[][] items = new MeshSetupItem[names.Length][];
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (!_model.Geometry.Parts.TryGetValue(names[i], out BasePart basePart) ||
+                    !(basePart is GeometryPart part) || !part.IsCADPart || part is CompoundGeometryPart) return null;
+                parts[i] = part;
+                try { items[i] = GetActiveValidMesherSetupItems(names[i]); }
+                catch (Exception ex) when (!(ex is OutOfMemoryException)) { return null; }
+                if (_mesherRegistry.GetMesherType(items[i]) != MesherTypeEnum.Gmsh) return null;
+            }
+            // The part defaults and exploded view need an idle runner. Finish all model access first.
+            ExecutableJob[] jobs = new ExecutableJob[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                try
+                {
+                    string directory = Path.Combine(batchDirectory, i.ToString("D4"));
+                    Directory.CreateDirectory(directory);
+                    CheckLocalMeshSizes(names[i], _model.Geometry.MeshSetupItems);
+                    jobs[i] = _gmshRunner.PrepareBrepJob(parts[i], items[i], directory, out _);
+                }
+                catch (Exception ex) { errors[i] = ex; }
+            }
+            _jobRunner.RunMeshBatch(jobs, errors, _form.WriteDataToOutput);
+            return jobs;
         }
         private string GetMesherTimeLimitError()
         {
@@ -16034,6 +16154,7 @@ namespace PrePoMax
         public void ReplaceMeshSetupItemCommand(string oldMeshSetupItemName, MeshSetupItem newMeshSetupItem)
         {
             RemoveChangedEquations(newMeshSetupItem);
+            newMeshSetupItem.MissingReferences = null;
             CReplaceMeshSetupItem comm = new CReplaceMeshSetupItem(oldMeshSetupItemName, newMeshSetupItem);
             _commands.AddAndExecute(comm);
         }
@@ -16523,6 +16644,7 @@ namespace PrePoMax
         //
         private void UpdateMeshSetupItems(bool updateSelection = true)
         {
+            _checkMovedPicks = true;
             if (_model != null && _model.Geometry != null)
             {
                 UpdateTreeInOneStep(() =>
@@ -23659,7 +23781,7 @@ namespace PrePoMax
             _form.SetStatusBlockDateTimeFormat(ges.GetDateFormat(), ges.GetTimeFormat(), ges.GetDateTimeFormatProvider());
             // Graphics settings
             GraphicsSettings gs = _settings.Graphics;
-            _form.SetBackground(gs.BackgroundType == BackgroundType.Gradient, gs.TopColor, gs.BottomColor, false);
+            _form.SetBackground(gs.BackgroundGradient, gs.TopColor, gs.BottomColor, false);
             _form.SetSelectionDistance(_selectionDistanceInPixels);
             _form.SetLighting(gs.AmbientComponent, gs.DiffuseComponent, false);
             _form.SetAntiAliasing(gs.AntiAliasing, false);
@@ -23670,8 +23792,8 @@ namespace PrePoMax
             _form.SetCoorSysVisibility(ws.CoorSysVisibility);
             _form.SetScaleWidgetVisibility(ws.ScaleWidgetVisibility);
             _form.SetWidgetHighlightEnabled(ws.WidgetHighlightEnabled);
-            _form.SetTextFont(ws.TextFontFamily, ws.TextFontSize);
-            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.White);
+            _form.SetTextFont(ws.TextFontFamily, ws.TextFontSize, ws.TextShadow);
+            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.Filled);
             _form.DrawColorBarBorder(ws.ColorBarDrawBorder);
             // Navigation settings
             NavigationSettings ns = _settings.Navigation;
@@ -23938,6 +24060,10 @@ namespace PrePoMax
         public void AddOverriddenParametersFromString(string parametersString)
         {
             _model.Parameters.AddOverriddenParametersFromString(parametersString, _model.GetPropertyParameters());
+        }
+        public string[] GetUnusedOverriddenParameterNames()
+        {
+            return _model.Parameters.GetUnusedOverriddenParameterNames();
         }
         public void ReplaceParameter(string oldParameterName, EquationParameter parameter)
         {
@@ -24529,6 +24655,23 @@ namespace PrePoMax
                                                                       "Continue?") == DialogResult.Cancel) return false;
                 }
             }
+            // Check for boundary conditions with different directions on the same nodes
+            string[] directionConflicts = _model.GetBoundaryConditionDirectionConflicts();
+            if (directionConflicts.Length > 0)
+            {
+                int maxNumOfLines = 20;
+                msg = "The following boundary conditions prescribe directions of different coordinate systems on the same " +
+                      "nodes. The solver uses one coordinate system for all boundary conditions of a node, so the results " +
+                      "will be wrong:" + Environment.NewLine + Environment.NewLine +
+                      string.Join(Environment.NewLine, directionConflicts.Take(maxNumOfLines));
+                if (directionConflicts.Length > maxNumOfLines)
+                    msg += Environment.NewLine + "... and " + (directionConflicts.Length - maxNumOfLines) + " more";
+                // A run nobody can answer is warned and goes on
+                if (MessageBoxes.Mode != MessageBoxModeEnum.Interactive || MessageBoxes.IsNonInteractiveThread)
+                    MessageBoxes.ShowWarning(msg);
+                else if (MessageBoxes.ShowWarningQuestionOKCancel(msg + Environment.NewLine + Environment.NewLine +
+                                                                  "Continue?") == DialogResult.Cancel) return false;
+            }
             // Check for contacts of different type
             if (_model.ContactPairs.Count > 0)
             {
@@ -24968,6 +25111,7 @@ namespace PrePoMax
         public PythonEngineResult RunPythonScript(string script, string fileName = null, string[] arguments = null,
                                                   bool isRerun = false)
         {
+            _checkMovedPicks = true;
             _commands.BeginCommandRecordingSuppression();
             if (isRerun) _recordedScriptRerunCount++;
             try
@@ -27024,6 +27168,32 @@ namespace PrePoMax
             }
             else AddSelectionNodeInternally(node, highlight, callSelectionChanged);
         }
+        // Selects on whole parts whatever the selection collects, as the pick of a part in the 3D view does
+        public void SelectOnParts(string[] partNames, vtkSelectOperation selectOperation)
+        {
+            FeMesh mesh = DisplayedMesh;
+            HashSet<int> partIds = new HashSet<int>();
+            foreach (string partName in partNames)
+            {
+                if (!mesh.Parts.TryGetValue(partName, out BasePart part)) continue;
+                //
+                if (part is CompoundGeometryPart cgp)
+                {
+                    foreach (string subPartName in cgp.SubPartNames) partIds.Add(mesh.Parts[subPartName].PartId);
+                }
+                else partIds.Add(part.PartId);
+            }
+            if (partIds.Count == 0) return;
+            //
+            int[] geometryIds = partIds.Select(id => FeMesh.GetGeometryId(0, (int)GeometryType.Part, id)).ToArray();
+            if (_currentView == ViewGeometryModelResults.Geometry && _selection.SelectItem == vtkSelectItem.Part &&
+                !_pickCompoundSubPartsSeparately)
+            {
+                int[] ids = mesh.GetGeometryPartIdsForSubPartsFromGeometryIds(geometryIds);
+                geometryIds = ids;
+            }
+            AddSelectionNode(new SelectionNodeIds(selectOperation, false, geometryIds, true), true, true);
+        }
         private void AddSelectionNodeInternally(SelectionNode node, bool highlight, bool callSelectionChanged)
         {
             // Set the current view for the selection;
@@ -27204,6 +27374,40 @@ namespace PrePoMax
             action();
             KeepSelectionForUndo(selectionBeforeNewPick, nodeCountAfterNewPick);
         }
+        // The Section View dialog picks its points beside another open dialog, which gets its selection back as it was
+        public void LendSelection()
+        {
+            if (_lentSelection != null) return;
+            //
+            _lentSelection = new LentSelection(_selection, _selectionBeforeNewPick, _selectionNodeCountAfterNewPick,
+                                               _selectBy, _selectAngle, _form.GetQuerySelection());
+            _selection = new Selection();
+            _selectionBeforeNewPick = null;
+            _form.SetQuerySelection(false);
+            Clear3DSelection();
+        }
+        public void ReturnSelection()
+        {
+            if (_lentSelection == null) return;
+            //
+            LentSelection lentSelection = _lentSelection;
+            _lentSelection = null;
+            _selection = lentSelection.Selection;
+            _selectionBeforeNewPick = lentSelection.SelectionBeforeNewPick;
+            _selectionNodeCountAfterNewPick = lentSelection.NodeCountAfterNewPick;
+            SelectItem = _selection.SelectItem;
+            SelectBy = lentSelection.SelectBy;
+            SelectAngle = lentSelection.SelectAngle;
+            _form.SetQuerySelection(lentSelection.QuerySelection);
+            //
+            RefreshSelectionHighlight();
+        }
+        // The highlight is drawn on the parts as the section cuts them
+        public void RefreshSelectionHighlight()
+        {
+            HighlightSelection();
+            RunKeepingSelectionForUndo(_form.UpdateHighlight);
+        }
         public void RemoveLastSelectionNode()
         {
             _form.SetStateWorking("Undo selection...");
@@ -27311,9 +27515,11 @@ namespace PrePoMax
                 mesh = DisplayedMesh;
                 if (mesh == null) return new int[0];
                 //
-                if (!onlyVisible) partsToShow = mesh.GetHiddenActivePartNames();
+                // Hiding a part is a view action, so a stored selection stays on the hidden parts it was made on
+                if (onlyVisible) partsToShow = GetHiddenPartNamesOfSelection(selectionCopy, mesh);
+                else partsToShow = mesh.GetHiddenActivePartNames();
                 HashSet<int> inactivePartIds = mesh.GetInactivePartIds();
-                // If not only visible - show hidden parts
+                // Show hidden parts
                 if (partsToShow != null && partsToShow.Length > 0)
                 {
                     mesh.SetPartVisibilities(partsToShow, true);
@@ -27342,13 +27548,27 @@ namespace PrePoMax
             catch { return new int[0]; }
             finally
             {
-                // If not only visible - hide hidden parts
+                // Hide hidden parts
                 if (mesh != null && partsToShow != null && partsToShow.Length > 0)
                 {
                     mesh.SetPartVisibilities(partsToShow, false);
                     _form.HideActors(partsToShow, false);
                 }
             }
+        }
+        private static string[] GetHiddenPartNamesOfSelection(Selection selection, FeMesh mesh)
+        {
+            string[] hiddenPartNames = mesh.GetHiddenActivePartNames();
+            if (hiddenPartNames.Length == 0) return hiddenPartNames;
+            //
+            HashSet<int> partIds = new HashSet<int>();
+            foreach (SelectionNode node in selection.Nodes)
+            {
+                if (node is SelectionNodeMouse snm && snm.PartIds != null) partIds.UnionWith(snm.PartIds);
+                else if (node is SelectionNodeIds sni && sni.IsGeometryBased && sni.ItemIds != null)
+                    partIds.UnionWith(sni.ItemIds.Select(id => FeMesh.GetPartIdFromGeometryId(id)));
+            }
+            return hiddenPartNames.Where(name => partIds.Contains(mesh.Parts[name].PartId)).ToArray();
         }
         private int[] GetIdsFromSelectionNode(SelectionNode selectionNode, ref HashSet<int> selectedIds)
         {
@@ -28787,6 +29007,14 @@ namespace PrePoMax
         internal int GetHoverFaceId(int elementId, int[] faceNodes)
         {
             return DisplayedMesh.GetFaceId(elementId, faceNodes, out _, out int faceId) ? faceId : -1;
+        }
+        internal int[] GetAngleSelectionNodeIds(int elementId, int[] nodeIds, vtkSelectBy selectBy)
+        {
+            if (selectBy == vtkSelectBy.EdgeAngle)
+                return DisplayedMesh.GetEdgeByAngleNodeIds(elementId, nodeIds, _selectAngle);
+            else if (selectBy == vtkSelectBy.SurfaceAngle)
+                return DisplayedMesh.GetSurfaceByAngleNodeIds(elementId, nodeIds, _selectAngle);
+            else return null;
         }
         public vtkMaxActorData GetSurfaceEdgesActorDataFromElementId(int elementId, int[] cellFaceNodeIds,
                                                                      out string noEdgePartName)
@@ -30812,7 +31040,7 @@ namespace PrePoMax
             _form.SetColorBarTitle(GetColorBarTitle());
             // Widget settings
             WidgetSettings ws = _settings.Widgets;
-            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.White);
+            _form.DrawColorBarBackground(ws.ColorBarBackgroundType == AnnotationBackgroundType.Filled);
             _form.DrawColorBarBorder(ws.ColorBarDrawBorder);
             //
         }
@@ -31381,26 +31609,12 @@ namespace PrePoMax
             FieldData fieldData = _animationLocatorFieldData[frameNumber];
             float scale = _animationLocatorScale;
             if (_animationLocatorRatios != null) scale *= _animationLocatorRatios[frameNumber];
-            ComplexResultTypeEnum complexResultType = result.ComplexResultType;
-            float complexAngleDeg = result.ComplexAngleDeg;
-            try
-            {
-                // Harmonic animation - the frame angle replaces the displayed one and is restored
-                if (_animationLocatorAngles != null)
-                    result.SetComplexResultTypeAndAngle(ComplexResultTypeEnum.RealAtAngle,
-                                                        _animationLocatorAngles[frameNumber], fieldData);
-                //
-                double[][] coors = new double[referencePoints.Count][];
-                for (int i = 0; i < referencePoints.Count; i++)
-                    coors[i] = result.GetDeformedReferencePointCoor(referencePoints[i], scale, fieldData.StepId,
-                                                                    fieldData.StepIncrementId);
-                return coors;
-            }
-            finally
-            {
-                if (_animationLocatorAngles != null)
-                    result.SetComplexResultTypeAndAngle(complexResultType, complexAngleDeg, fieldData);
-            }
+            // Only the coupled nodes determine the motion. Leave the displayed field and angle in place.
+            double[][] coors = new double[referencePoints.Count][];
+            for (int i = 0; i < referencePoints.Count; i++)
+                coors[i] = result.GetDeformedReferencePointCoor(referencePoints[i], scale, fieldData.StepId,
+                                                                fieldData.StepIncrementId, _animationLocatorAngles?[frameNumber]);
+            return coors;
         }
         // Coordinate systems
         public void DrawAllCoordinateSystems()
@@ -35642,6 +35856,30 @@ namespace PrePoMax
             else if (meshSetupItem is FaceMeshing) HighlightShellInMeshSetupItem(meshSetupItem, useSecondaryHighlightColor);
             else if (meshSetupItem is SweepMesh sm) HighlightSweepMesh(sm, useSecondaryHighlightColor);
             else throw new NotSupportedException();
+            //
+            HighlightMissingReferences(meshSetupItem);
+        }
+        public void HighlightMissingReferences(MeshSetupItem meshSetupItem)
+        {
+            if (_currentView != ViewGeometryModelResults.Geometry || !meshSetupItem.HasMissingReferences) return;
+            //
+            HighlightMissingGeometry(MissingReference.MergeGeometry(meshSetupItem.MissingReferences.Select(x => x.Faces)), true);
+            HighlightMissingGeometry(MissingReference.MergeGeometry(meshSetupItem.MissingReferences.Select(x => x.Edges)), false);
+        }
+        private void HighlightMissingGeometry(PartExchangeData geometry, bool faces)
+        {
+            if (geometry == null) return;
+            //
+            vtkMaxActorData data = new vtkMaxActorData();
+            data.Name = "missing_references" + Globals.NameSeparator + (faces ? "Faces" : "Edges");
+            data.Color = Color.Red;
+            data.KeepOwnColor = true;
+            data.SelectionTint = faces;
+            data.BackfaceCulling = false;
+            data.LineWidth = 2;
+            data.NodeSize = _settings.Pre.NodeSymbolSize + 2;
+            data.Geometry = geometry;
+            HighlightActorData(data);
         }
         // A hidden part shows nothing of itself, so a mesh setup item highlights only the parts on display
         public void HighlightMeshSetupItemParts(MeshSetupItem meshSetupItem, bool useSecondaryHighlightColor = false)
@@ -38443,8 +38681,12 @@ namespace PrePoMax
         }
         public NodesExchangeData GetAnimationNodes(string actorName, int frameNumber, int[] nodeIds)
         {
+            if (nodeIds == null) return null;
+            // As for the volume grid, -1 selects the stationary plot on the displayed mesh.
+            if (frameNumber == -1 && _currentView == ViewGeometryModelResults.Results && _currentFieldData != null)
+                return _allResults.CurrentResult?.GetDisplayedNodes(nodeIds, _currentFieldData);
             // The frame coordinates and values of the given nodes only - an anchor or an interior annotation
-            if (_animationLocatorFieldData == null || nodeIds == null) return null;
+            if (_animationLocatorFieldData == null) return null;
             if (frameNumber < 0 || frameNumber >= _animationLocatorFieldData.Length) return null;
             if (_allResults.CurrentResult == null ||
                 !_allResults.CurrentResult.Mesh.Parts.TryGetValue(actorName, out BasePart part)) return null;
@@ -38462,19 +38704,8 @@ namespace PrePoMax
             // Time increment animation
             if (_animationLocatorAngles == null)
                 return result.GetDeformedNodes(part, nodeIds, fieldData, _animationLocatorScale);
-            // Harmonic animation - the frame angle replaces the displayed one and is restored
-            ComplexResultTypeEnum complexResultType = result.ComplexResultType;
-            float complexAngleDeg = result.ComplexAngleDeg;
-            try
-            {
-                result.SetComplexResultTypeAndAngle(ComplexResultTypeEnum.RealAtAngle,
-                                                    _animationLocatorAngles[frameNumber], fieldData);
-                return result.GetDeformedNodes(part, nodeIds, fieldData, _animationLocatorScale);
-            }
-            finally
-            {
-                result.SetComplexResultTypeAndAngle(complexResultType, complexAngleDeg, fieldData);
-            }
+            return result.GetHarmonicFrameNodes(part, nodeIds, fieldData, _animationLocatorScale,
+                                                 _animationLocatorAngles[frameNumber]);
         }
         private void SetAnimationLocatorData(FieldData[] frameFieldData, float scale, float[] frameRatios,
                                              float[] frameAngles)
@@ -38501,7 +38732,9 @@ namespace PrePoMax
             if (_allResults.CurrentResult == null || _allResults.CurrentResult.Mesh == null) return false;
             if (!_allResults.CurrentResult.HasFieldComponents()) _viewResultsType = ViewResultsTypeEnum.Undeformed;
             //
-            float scale = GetScale();
+            // The starting view can have zero displacement even when the cycle has a large imaginary response.
+            float maximum = CurrentResult.GetMaxHarmonicDeformation(_currentFieldData.StepId, _currentFieldData.StepIncrementId);
+            float scale = GetScale(maximum);
             // Prepare data - first prepare data, than clear the vtk data
             float delta = 360f / numFrames; // skip the final angle which is the same as the first angle
             float[] angles = new float[numFrames];
@@ -38812,12 +39045,12 @@ namespace PrePoMax
                                        colorSpectrum.MinMaxType.ToString());
                 //
                 _form.SetScalarBarNumberFormat(numberFormat);
-                _form.DrawLegendBackground(widgetSettings.LegendBackgroundType == AnnotationBackgroundType.White);
+                _form.DrawLegendBackground(widgetSettings.LegendBackgroundType == AnnotationBackgroundType.Filled);
                 _form.DrawLegendBorder(widgetSettings.LegendDrawBorder);
                 // Status block
                 _form.SetStatusBlockNumberFormat(numberFormat);
                 _form.SetStatusBlockVisibility(widgetSettings.StatusBlockVisibility);
-                _form.DrawStatusBlockBackground(widgetSettings.StatusBlockBackgroundType == AnnotationBackgroundType.White);
+                _form.DrawStatusBlockBackground(widgetSettings.StatusBlockBackgroundType == AnnotationBackgroundType.Filled);
                 _form.DrawStatusBlockBorder(widgetSettings.StatusBlockDrawBorder);
             }
         }

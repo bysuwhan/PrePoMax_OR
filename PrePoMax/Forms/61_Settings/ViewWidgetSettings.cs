@@ -55,6 +55,18 @@ namespace PrePoMax.Settings
             get { return _widgetSettings.TextFontSize; }
             set { _widgetSettings.TextFontSize = value; }
         }
+        //
+        [CategoryAttribute("Common")]
+        [OrderedDisplayName(3, 10, "Text shadow")]
+        [DescriptionAttribute("Draw the viewport text with a thin shadow in the contrasting color, so it stays readable " +
+                              "over a model of its own color: widgets, annotations, legends and captions. It is on by " +
+                              "default in dark mode, where the text is light.")]
+        [Id(4, 1)]
+        public bool TextShadow
+        {
+            get { return _widgetSettings.TextShadow; }
+            set { _widgetSettings.TextShadow = value; }
+        }
         // Coordinate system
         [CategoryAttribute("Coordinate system")]
         [OrderedDisplayName(0, 10, "Visibility")]
@@ -88,7 +100,7 @@ namespace PrePoMax.Settings
         //
         [CategoryAttribute("Status block")]
         [OrderedDisplayName(1, 10, "Background type")]
-        [DescriptionAttribute("Select the background type of the status block.")]
+        [DescriptionAttribute("Select the background type of the status block. Filled takes the color of the theme.")]
         [Id(2, 4)]
         public AnnotationBackgroundType StatusBlockBackgroundType
         {
@@ -108,7 +120,7 @@ namespace PrePoMax.Settings
         // Legend
         [CategoryAttribute("Legend")]
         [OrderedDisplayName(0, 10, "Background type")]
-        [DescriptionAttribute("Select the background type of the results legend.")]
+        [DescriptionAttribute("Select the background type of the results legend. Filled takes the color of the theme.")]
         [Id(1, 5)]
         public AnnotationBackgroundType LegendBackgroundType
         {
@@ -128,7 +140,7 @@ namespace PrePoMax.Settings
         // Color bar
         [CategoryAttribute("Color bar")]
         [OrderedDisplayName(0, 10, "Background type")]
-        [DescriptionAttribute("Select the background type of the color bar.")]
+        [DescriptionAttribute("Select the background type of the color bar. Filled takes the color of the theme.")]
         [Id(1, 6)]
         public AnnotationBackgroundType ColorBarBackgroundType
         {
@@ -154,6 +166,7 @@ namespace PrePoMax.Settings
             _dctd = ProviderInstaller.Install(this);
             // Now lets display On/Off and Yes/No instead of True/False
             _dctd.RenameBooleanPropertyToOnOff(nameof(WidgetHighlightEnabled));
+            _dctd.RenameBooleanPropertyToOnOff(nameof(TextShadow));
             _dctd.RenameBooleanPropertyToOnOff(nameof(CoorSysVisibility));
             _dctd.RenameBooleanPropertyToOnOff(nameof(ScaleWidgetVisibility));
             _dctd.RenameBooleanPropertyToOnOff(nameof(StatusBlockVisibility));
@@ -171,6 +184,10 @@ namespace PrePoMax.Settings
         public ISettings GetBase()
         {
             return _widgetSettings;
+        }
+        internal void SetThemeTextShadow(bool darkMode)
+        {
+            _widgetSettings.ResetTextShadow(darkMode);
         }
         public void Reset()
         {

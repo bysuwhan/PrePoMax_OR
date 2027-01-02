@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using vtkControl;
 using System.IO.Compression;
 using System.IO;
@@ -22,12 +21,12 @@ using System.IO;
 namespace CaeResults
 {
     [PmxType(5042)]
-    public class HistoryResultSet : NamedClass
+    public partial class HistoryResultSet : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected bool _harmonic;                                           //ISerializable
-        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, HistoryResultField> _fields;    //ISerializable
-        [PmxKey(2)] protected string _baseSetName;                                      //ISerializable
+        [PmxKey(0)] protected bool _harmonic;
+        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, HistoryResultField> _fields;
+        [PmxKey(2)] protected string _baseSetName;
 
 
         // Properties                                                                                                               
@@ -45,29 +44,6 @@ namespace CaeResults
             _harmonic = false;
             _fields = new CaeGlobals.OrderedDictionary<string, HistoryResultField>("Fields");
             _baseSetName = null;
-        }
-        public HistoryResultSet(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_harmonic":
-                        _harmonic = (bool)entry.Value; break;
-                    case "_fields":
-                        // Compatibility v2.1.0
-                        if (entry.Value is Dictionary<string, HistoryResultField> oldFields)
-                        {
-                            oldFields.OnDeserialization(null);
-                            _fields = new CaeGlobals.OrderedDictionary<string, HistoryResultField>("Fields", oldFields);
-                        }
-                        else _fields = (CaeGlobals.OrderedDictionary<string, HistoryResultField>)entry.Value;
-                        break;
-                    case "_baseSetName":
-                        _baseSetName = (string)entry.Value; break;
-                }
-            }
         }
 
 

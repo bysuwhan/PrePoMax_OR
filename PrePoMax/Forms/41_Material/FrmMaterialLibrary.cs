@@ -311,6 +311,13 @@ namespace PrePoMax.Forms
             }
         }
         //
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            // Enter renames the category
+            if (keyData == Keys.Enter && tbCategoryName.Focused) return false;
+            //
+            return base.ProcessDialogKey(keyData);
+        }
         private void tbCategoryName_KeyUp(object sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Enter) btnRename_Click(null, null);
@@ -644,7 +651,7 @@ namespace PrePoMax.Forms
         private void ApplyFormattingRecursive(TreeNode node)
         {
             if (node.Tag == null) node.ForeColor = SystemColors.Highlight;
-            else node.ForeColor = Color.Black;
+            else node.ForeColor = UserControls.DarkTheme.Ink;
             //
             foreach (TreeNode childNode in node.Nodes)
             {

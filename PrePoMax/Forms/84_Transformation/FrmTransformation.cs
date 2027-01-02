@@ -30,6 +30,7 @@ namespace PrePoMax.Forms
         // Variables                                                                                                                
         //private List<Transformation> _transformations;
         private Controller _controller;
+        private string _armedPropertyName;
         private double[][] _coorNodesToDraw;
         private double[][] _coorLinesToDraw;
 
@@ -118,6 +119,15 @@ namespace PrePoMax.Forms
             HighlightNodes();
             //
             _propertyItemChanged = true;
+        }
+        private void propertyGrid_SelectedGridItemChanged(object sender, SelectedGridItemChangedEventArgs e)
+        {
+            if (Visible) ArmSelectedRow();
+        }
+        private void FrmTransformation_VisibleChanged(object sender, EventArgs e)
+        {
+            _armedPropertyName = null;
+            if (Visible) ArmSelectedRow();
         }
         private void btnOK_Click(object sender, EventArgs e)
         {
@@ -265,7 +275,7 @@ namespace PrePoMax.Forms
         //
         public void PickedIds(int[] ids)
         {
-            if (ids == null || propertyGrid.SelectedObject == null || propertyGrid.SelectedGridItem == null) return;
+            if (ids == null || !SinglePointDataEditor.IsPointRowSelected(propertyGrid)) return;
             //
             Vec3D point = null;
             bool finished = false;
@@ -331,10 +341,7 @@ namespace PrePoMax.Forms
             //
             if (finished)
             {
-                this.Enabled = true;
-                _controller.SetSelectByToOff();
-                _controller.ClearSelectionHistory();
-                //
+                // The row stays armed, so that another pick can correct this one
                 _propertyItemChanged = true;
                 propertyGrid.Refresh();
                 HighlightNodes();
@@ -370,6 +377,19 @@ namespace PrePoMax.Forms
             Vec3D thirdPoint = new Vec3D(_controller.GetScaledNode(scale, ids[2]).Coor);
             Vec3D.GetCircle(firstPoint, secondPoint, thirdPoint, out double r, out point, out Vec3D axis);
             return true;
+        }
+        private void ArmSelectedRow()
+        {
+            string propertyName = null;
+            if (propertyGrid.SelectedGridItem != null && propertyGrid.SelectedGridItem.PropertyDescriptor != null)
+                propertyName = propertyGrid.SelectedGridItem.PropertyDescriptor.Name;
+            if (propertyName == _armedPropertyName) return;
+            _armedPropertyName = propertyName;
+            // Nodes picked for the previous row
+            HighlightNodes();
+            //
+            if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
+            else _controller.SetSelectByToOff();
         }
         private void HighlightNodes()
         {

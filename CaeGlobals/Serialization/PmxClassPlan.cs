@@ -11,6 +11,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.Serialization;
 using MessagePack;
@@ -119,7 +120,8 @@ namespace CaeGlobals
                 if (IsStoredType(level)) continue;
                 foreach (var field in level.GetFields(DeclaredInstanceFields))
                 {
-                    if (!field.IsNotSerialized && !typeof(Delegate).IsAssignableFrom(field.FieldType)) return true;
+                    if (!field.IsDefined(typeof(NonSerializedAttribute), false) &&
+                        !typeof(Delegate).IsAssignableFrom(field.FieldType)) return true;
                 }
             }
             return false;
@@ -146,7 +148,7 @@ namespace CaeGlobals
             HashSet<int> keys = new HashSet<int>();
             foreach (var field in level.GetFields(DeclaredInstanceFields))
             {
-                if (field.IsNotSerialized) continue;
+                if (field.IsDefined(typeof(NonSerializedAttribute), false)) continue;
                 if (typeof(Delegate).IsAssignableFrom(field.FieldType)) continue;
                 //
                 if (!isStored)
@@ -185,7 +187,7 @@ namespace CaeGlobals
         // Methods                                                                                                                  
         public object CreateUninitialized()
         {
-            return FormatterServices.GetUninitializedObject(_type);
+            return RuntimeHelpers.GetUninitializedObject(_type);
         }
         public void WriteTypeReference(ref MessagePackWriter writer)
         {

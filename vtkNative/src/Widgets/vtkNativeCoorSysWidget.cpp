@@ -533,6 +533,7 @@ namespace vtkn
 
     void CoorSysWidget::SetTextStyle(const vtkn_text_style& style)
     {
+        Geometry.SetDarkBackground(style.color[0] > 0.5);
         TextStyle = style;
         HasTextStyle = true;
         for (int i = 0; i < NumOfAxes; i++)

@@ -86,11 +86,17 @@ namespace CaeResults
         private static readonly string[] _axisymmetricModeFieldNames = new string[]
         {
             FOFieldNames.Disp,
+            FOFieldNames.DispI,
             FOFieldNames.Stress,
+            FOFieldNames.StressI,
             FOFieldNames.ZZStr,
+            FOFieldNames.ZZStrI,
             FOFieldNames.ToStrain,
+            FOFieldNames.ToStraiI,
             FOFieldNames.MeStrain,
+            FOFieldNames.MeStraiI,
             FOFieldNames.Forc,
+            FOFieldNames.ForcI,
             FOFieldNames.Contact
         };
         private static readonly string[] _axisymmetricModeEnergyFieldNames = new string[]
@@ -113,19 +119,57 @@ namespace CaeResults
                 results.ScaleFieldValues(fieldName, factor, IsAxisymmetricMode);
             foreach (var fieldName in _axisymmetricModeEnergyFieldNames)
                 results.ScaleFieldValues(fieldName, factor * factor, IsAxisymmetricMode);
+            ScaleAxisymmetricPolarModes(results);
+            // FRD preprocessing created the complex views before axisymmetric normalization.
+            foreach (FieldData data in results.GetAllFieldData())
+            {
+                if (IsAxisymmetricMode(data) && _axisymmetricModeFieldNames.Contains(data.Name) &&
+                    results.GetField(data, false).Complex)
+                {
+                    results.PrepareComplexResults();
+                    break;
+                }
+            }
+        }
+        internal static bool IsPolarMode(FieldData data)
+        {
+            return (data.Name == FOFieldNames.PDisp || data.Name == FOFieldNames.PStress) &&
+                   _massNormalizedModeStepTypes.Contains(data.StepType);
+        }
+        internal static void ScaleAxisymmetricPolarModes(FeResults results)
+        {
+            foreach (FieldData data in results.GetAllFieldData())
+            {
+                if (IsPolarMode(data)) ScalePolarMagnitudes(results.GetField(data, false), true);
+            }
+        }
+        internal static void ScalePolarMagnitudes(Field field, bool toRevolution)
+        {
+            // Polar components share one field. Normalize amplitudes like the real mode, leaving phase angles in degrees.
+            float scale = (float)(1 / Math.Sqrt(_axisymmetricSegmentsPerRevolution));
+            double factor = toRevolution ? scale : 1.0 / scale;
+            foreach (string name in field.GetComponentNames())
+            {
+                if (!name.StartsWith("MAG", StringComparison.Ordinal)) continue;
+                float[] values = field.GetComponentValues(name);
+                for (int i = 0; i < values.Length; i++) values[i] = (float)(values[i] * factor);
+            }
+            if (toRevolution) field.UpdateComponentExtrema();
         }
         static private bool IsAxisymmetricMode(FieldData fieldData)
         {
             if (fieldData.StepType == StepTypeEnum.Buckling) return fieldData.Time != 0;
             return _massNormalizedModeStepTypes.Contains(fieldData.StepType);
         }
-        internal static double GetAxisymmetricExportFactor(FieldData fieldData, bool isThreeDimensional)
+        internal static double GetAxisymmetricExportFactor(FieldData fieldData, string component, bool isThreeDimensional)
         {
             string fieldName = fieldData.Name;
             if (!isThreeDimensional && _axisymmetricSegmentFieldNames.Contains(fieldName))
                 return 1.0 / _axisymmetricSegmentsPerRevolution;
             if (!IsAxisymmetricMode(fieldData)) return 1;
-            if (_axisymmetricModeFieldNames.Contains(fieldName)) return Math.Sqrt(_axisymmetricSegmentsPerRevolution);
+            if (_axisymmetricModeFieldNames.Contains(fieldName) ||
+                (IsPolarMode(fieldData) && component.StartsWith("MAG", StringComparison.Ordinal)))
+                return Math.Sqrt(_axisymmetricSegmentsPerRevolution);
             if (_axisymmetricModeEnergyFieldNames.Contains(fieldName)) return _axisymmetricSegmentsPerRevolution;
             return 1;
         }
@@ -324,7 +368,12 @@ namespace CaeResults
             // -1      13007.15000E+002-3.19150E+0028.66850E+002
             // -1     160327.95006E+0024.15000E+0021.50000E+002
             //
-            if (records.Count < 2) return true;
+            // With nonnegative coordinates even the variable-width format has identical node record
+            // lengths. The final exponent reveals its extra digit before a negative result shifts the columns.
+            if (records.Count == 0) return true;
+            ReadOnlySpan<byte> first = records[0].Span.TrimEnd((byte)' ');
+            if (first.Length >= 25 && (first[^5] == 'E' || first[^5] == 'e') && (first[^4] == '+' || first[^4] == '-'))
+                return false;
             int length = records[0].Length;
             for (int i = 1; i < records.Count; i++)
             {
@@ -1075,7 +1124,7 @@ namespace CaeResults
                 ReadOnlySpan<char> name = dataSet.IsBinary ? line.AsSpan(5, Math.Min(8, line.Length - 5)).Trim()
                                                           : ReadToken(ref record);
                 if (!names.TryGetValue(name, out string componentName)) componentName = name.ToString();
-                if (dataSet.IsBinary && IsResultsComponentStored(line)) storedComponentIds.Add(components.Count);
+                if (IsResultsComponentStored(line)) storedComponentIds.Add(components.Count);
                 components.Add(componentName);
             }
             // Preprocess derives ALL from the three vector components. Keep incomplete and hidden fields intact.
@@ -1086,9 +1135,10 @@ namespace CaeResults
             float[][] values;
             if (dataSet.IsBinary)
                 values = GetFieldValuesDataBinary(dataSet, numOfVal, nodeIdsLookUp, firstNodeId,
-                                                  components.Count, storedComponentIds);
+                                                  components.Count, storedComponentIds, fieldData.Name);
             else
-                values = GetFieldValuesData(dataSet, constantWidth, numOfVal, nodeIdsLookUp, firstNodeId, components.Count);
+                values = GetFieldValuesData(dataSet, constantWidth, numOfVal, nodeIdsLookUp, firstNodeId,
+                                            components.Count, storedComponentIds, fieldData.Name);
             //
             // The solver can still be writing the final binary field.
             if (values == null)
@@ -1284,9 +1334,17 @@ namespace CaeResults
             //
             if (methodId == 4) type = StepTypeEnum.Buckling;                                            // buckling switch
             //
-            if (type == StepTypeEnum.Buckling)
-                GetStepAndStepIncrementIds(type, 1, globalIncrementId, prevFieldData, out stepId, out stepIncrementId);
-            else if (type == StepTypeEnum.SteadyStateDynamics)
+            if (type == StepTypeEnum.SteadyStateDynamics && stepId > 0)
+            {
+                // PSTEP identifies the sweep but reports zero for every frequency within it.
+                stepIncrementId = 1;
+                if (prevFieldData != null && prevFieldData.StepType == type && prevFieldData.StepId == stepId)
+                {
+                    stepIncrementId = prevFieldData.StepIncrementId;
+                    if (globalIncrementId != prevFieldData.GlobalIncrementId) stepIncrementId++;
+                }
+            }
+            else if (type == StepTypeEnum.Buckling || type == StepTypeEnum.SteadyStateDynamics)
                 GetStepAndStepIncrementIds(type, 1, globalIncrementId, prevFieldData, out stepId, out stepIncrementId);
             else if (type == StepTypeEnum.FrequencySensitivity)
                 GetStepAndStepIncrementIds(type, 0, globalIncrementId, prevFieldData, out stepId, out stepIncrementId);
@@ -1357,14 +1415,38 @@ namespace CaeResults
                 return prevFieldData.StepIncrementId + globalIncrementId - prevFieldData.GlobalIncrementId;
             else return modeNumber;
         }
+        static private bool TryMarkFieldNode(int[] seen, int index)
+        {
+            // A repeated identifier can otherwise race a row in another parsing range and leave a different
+            // node with a plausible zero. Reserve one bit per mesh node, including for partial fields.
+            if (index < 0) return false;
+            int bit = 1 << (index & 31);
+            return (System.Threading.Interlocked.Or(ref seen[index >> 5], bit) & bit) == 0;
+        }
         static private float[][] GetFieldValuesData(FrdDataSet dataSet, bool constantWidth, int numOfVal,
-                                                    Dictionary<int, int> nodeIdsLookUp, int? firstNodeId, int componentsCount)
+                                                    Dictionary<int, int> nodeIdsLookUp, int? firstNodeId, int componentsCount,
+                                                    List<int> storedComponentIds, string fieldName)
         {
             IReadOnlyList<ReadOnlyMemory<byte>> records = dataSet.Records;
-            if (records.Count < numOfVal) numOfVal = records.Count;
-            //
+            int numDataLines = 1;
+            while (numDataLines < records.Count && records[numDataLines].Span.TrimStart((byte)' ').StartsWith("-2"u8))
+                numDataLines++;
+            // An ASCII block is delivered only after its closing record. A shorter declared selection is valid,
+            // but silently padding a damaged block with zeroes changes the amplitude and phase of the affected nodes.
+            if (records.Count / numDataLines < numOfVal)
+                throw new CaeException($"The FRD field {fieldName} declares {numOfVal} nodes but contains only " +
+                                       $"{records.Count / numDataLines} complete records.");
             float[][] values = new float[componentsCount][];
             for (int i = 0; i < values.Length; i++) values[i] = new float[nodeIdsLookUp.Count];
+            float[][] stored = values;
+            if (storedComponentIds.Count != componentsCount)
+            {
+                stored = new float[storedComponentIds.Count][];
+                for (int i = 0; i < stored.Length; i++) stored[i] = values[storedComponentIds[i]];
+            }
+            int[] seen = new int[(nodeIdsLookUp.Count + 31) / 32];
+            int invalidRow = -1;
+            int incompleteRow = -1;
             //
             if (constantWidth)
             {
@@ -1384,10 +1466,6 @@ namespace CaeResults
                 // -2           0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
                 // -2           0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00
 
-                int numDataLines = 1;
-                while (numDataLines < records.Count && records[numDataLines].Span.TrimStart((byte)' ').StartsWith("-2"u8))
-                    numDataLines++;
-                //
                 void ParseFieldRange(int startRow, int endRow)
                 {
                     for (int i = startRow; i < endRow; i++)
@@ -1396,21 +1474,29 @@ namespace CaeResults
                         ReadOnlySpan<byte> line = records[lineId].Span;
                         int nodeId = int.Parse(line.Slice(3, 10), CultureInfo.InvariantCulture);
                         int nodeValueId = GetNodeValueId(nodeId, nodeIdsLookUp, firstNodeId);
-                        if (nodeValueId < 0) continue;
+                        if (!TryMarkFieldNode(seen, nodeValueId))
+                        {
+                            System.Threading.Interlocked.CompareExchange(ref invalidRow, i, -1);
+                            break;
+                        }
                         //
                         int start = 13;
-                        for (int j = 0; j < componentsCount; j++)
+                        for (int j = 0; j < stored.Length; j++)
                         {
                             if (start + 12 > line.Length)
                             {
-                                if (lineId + 1 >= records.Count || !records[lineId + 1].Span.TrimStart((byte)' ').StartsWith("-2"u8))
+                                if (lineId + 1 >= (i + 1) * numDataLines || records[lineId + 1].Length < 25 ||
+                                    !records[lineId + 1].Span.TrimStart((byte)' ').StartsWith("-2"u8))
+                                {
+                                    System.Threading.Interlocked.CompareExchange(ref incompleteRow, i, -1);
                                     break;
+                                }
                                 line = records[++lineId].Span;
                                 start = 13;
                             }
                             if (!float.TryParse(line.Slice(start, 12), NumberStyles.Float,
                                                 CultureInfo.InvariantCulture, out float value)) value = float.NaN;
-                            values[j][nodeValueId] = value;
+                            stored[j][nodeValueId] = value;
                             start += 12;
                         }
                     }
@@ -1434,36 +1520,59 @@ namespace CaeResults
                 //
                 for (int i = 0; i < numOfVal; i++)
                 {
-                    line = records[i].Span;
+                    int lineId = i * numDataLines;
+                    line = records[lineId].Span;
                     nodeId = int.Parse(line.Slice(3, 10), CultureInfo.InvariantCulture);
                     nodeValueId = GetNodeValueId(nodeId, nodeIdsLookUp, firstNodeId);
+                    if (!TryMarkFieldNode(seen, nodeValueId))
+                    {
+                        invalidRow = i;
+                        break;
+                    }
                     // Values
                     start = 13;
-                    for (int j = 0; j < componentsCount; j++)
+                    for (int j = 0; j < stored.Length; j++)
                     {
-                        if (start >= line.Length) continue;
+                        if (start >= line.Length && lineId + 1 < (i + 1) * numDataLines)
+                        {
+                            line = records[++lineId].Span;
+                            start = 13;
+                        }
+                        width = start < line.Length && line[start] == '-' ? 13 : 12;
+                        if (start + width > line.Length)
+                        {
+                            incompleteRow = i;
+                            break;
+                        }
                         //
-                        if (line[start] == '-') width = 13;
-                        else width = 12;
-                        //
-                        if (start + width > line.Length) continue;
-                        //
-                        if (nodeValueId != -1)
-                            values[j][nodeValueId] = float.Parse(line.Slice(start, width), CultureInfo.InvariantCulture);
+                        stored[j][nodeValueId] = float.Parse(line.Slice(start, width), CultureInfo.InvariantCulture);
                         start += width;
                     }
                 }
             }
+            if (invalidRow >= 0)
+            {
+                int id = int.Parse(records[invalidRow * numDataLines].Span.Slice(3, 10), CultureInfo.InvariantCulture);
+                throw new CaeException($"The FRD field {fieldName} contains a repeated or unknown node {id}.");
+            }
+            if (incompleteRow >= 0)
+            {
+                int id = int.Parse(records[incompleteRow * numDataLines].Span.Slice(3, 10), CultureInfo.InvariantCulture);
+                throw new CaeException($"The FRD field {fieldName} has incomplete data for node {id}.");
+            }
             return values;
         }
         static private float[][] GetFieldValuesDataBinary(FrdDataSet dataSet, int numOfVal, Dictionary<int, int> nodeIdsLookUp,
-                                                          int? firstNodeId, int componentsCount, List<int> storedComponentIds)
+                                                          int? firstNodeId, int componentsCount, List<int> storedComponentIds,
+                                                          string fieldName)
         {
             float[][] values = new float[componentsCount][];
             for (int i = 0; i < values.Length; i++) values[i] = new float[nodeIdsLookUp.Count];
             //
             int valueSize = GetBinaryValueSize(dataSet.BinaryFormat);
             int recordSize = sizeof(int) + storedComponentIds.Count * valueSize;
+            int[] seen = new int[(nodeIdsLookUp.Count + 31) / 32];
+            int? invalidId = null;
             //
             int nodeValueId;
             int position;
@@ -1471,8 +1580,13 @@ namespace CaeResults
             {
                 ReadOnlySpan<byte> data = dataSet.BinaryReader.ReadRecord(recordSize);
                 if (data.IsEmpty) return null;
-                nodeValueId = GetNodeValueId(BitConverter.ToInt32(data), nodeIdsLookUp, firstNodeId);
-                if (nodeValueId < 0) continue;
+                int nodeId = BitConverter.ToInt32(data);
+                nodeValueId = GetNodeValueId(nodeId, nodeIdsLookUp, firstNodeId);
+                if (!TryMarkFieldNode(seen, nodeValueId))
+                {
+                    invalidId = nodeId;
+                    continue;
+                }
                 position = sizeof(int);
                 //
                 for (int j = 0; j < storedComponentIds.Count; j++)
@@ -1481,6 +1595,8 @@ namespace CaeResults
                     position += valueSize;
                 }
             }
+            if (invalidId.HasValue)
+                throw new CaeException($"The FRD field {fieldName} contains a repeated or unknown node {invalidId.Value}.");
             return values;
         }
 

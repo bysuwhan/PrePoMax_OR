@@ -4,7 +4,8 @@
     <ProjectGuid>{5A398A3E-3F33-4FE4-B383-F4494938B452}</ProjectGuid>
     <OutputType>Library</OutputType>
     <Deterministic>true</Deterministic>
-    <NoWarn>$(NoWarn);SYSLIB5005</NoWarn>
+    <!-- SYSLIB0050: the SerializationInfo and the converter that the constructors reading old files are given -->
+    <NoWarn>$(NoWarn);SYSLIB0050;SYSLIB5005</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Formats.Nrbf" Version="9.0.11" />

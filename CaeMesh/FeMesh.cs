@@ -22,7 +22,6 @@ using System.IO.Ports;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Runtime.Serialization;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,7 +35,7 @@ using static GmshCommon.Gmsh;
 namespace CaeMesh
 {
     [PmxType(2077)]
-    public class FeMesh
+    public partial class FeMesh
     {
         // Variables                                                                                                                
         private static int _partDigits = 10000;
@@ -55,17 +54,17 @@ namespace CaeMesh
         [NonSerialized] private MeshVisibilityCache _visibilityCache;
         [NonSerialized] private volatile PartIdLookup _partIdLookup;
         //
-        [PmxKey(0)] private MeshRepresentation _meshRepresentation;                                         //ISerializable
-        [PmxKey(1)] private CaeGlobals.OrderedDictionary<string, MeshSetupItem> _meshSetupItems;            //ISerializable
-        [PmxKey(2)] private CaeGlobals.OrderedDictionary<string, BasePart> _parts;                          //ISerializable
-        [PmxKey(3)] private CaeGlobals.OrderedDictionary<string, FeNodeSet> _nodeSets;                      //ISerializable
-        [PmxKey(4)] private CaeGlobals.OrderedDictionary<string, FeElementSet> _elementSets;                //ISerializable
-        [PmxKey(5)] private CaeGlobals.OrderedDictionary<string, FeSurface> _surfaces;                      //ISerializable
-        [PmxKey(6)] private CaeGlobals.OrderedDictionary<string, FeReferencePoint> _referencePoints;        //ISerializable
-        [PmxKey(7)] private CaeGlobals.OrderedDictionary<string, CoordinateSystem> _coordinateSystems;      //ISerializable
-        [PmxKey(8)] private int _maxNodeId;                                                                 //ISerializable
-        [PmxKey(9)] private int _maxElementId;                                                              //ISerializable
-        [PmxKey(10)] private BoundingBox _boundingBox;                                                      //ISerializable
+        [PmxKey(0)] private MeshRepresentation _meshRepresentation;
+        [PmxKey(1)] private CaeGlobals.OrderedDictionary<string, MeshSetupItem> _meshSetupItems;
+        [PmxKey(2)] private CaeGlobals.OrderedDictionary<string, BasePart> _parts;
+        [PmxKey(3)] private CaeGlobals.OrderedDictionary<string, FeNodeSet> _nodeSets;
+        [PmxKey(4)] private CaeGlobals.OrderedDictionary<string, FeElementSet> _elementSets;
+        [PmxKey(5)] private CaeGlobals.OrderedDictionary<string, FeSurface> _surfaces;
+        [PmxKey(6)] private CaeGlobals.OrderedDictionary<string, FeReferencePoint> _referencePoints;
+        [PmxKey(7)] private CaeGlobals.OrderedDictionary<string, CoordinateSystem> _coordinateSystems;
+        [PmxKey(8)] private int _maxNodeId;
+        [PmxKey(9)] private int _maxElementId;
+        [PmxKey(10)] private BoundingBox _boundingBox;
 
 
         // Properties                                                                                                               
@@ -258,116 +257,6 @@ namespace CaeMesh
             }
             ComputeBoundingBox();
             ComputeVolumeArea();
-        }
-        public FeMesh(SerializationInfo info, StreamingContext context)
-        {
-            StringComparer sc = StringComparer.OrdinalIgnoreCase;
-            CaeGlobals.OrderedDictionary<string, MeshingParameters> meshingParameters
-                = new CaeGlobals.OrderedDictionary<string, MeshingParameters>("mp");
-            CaeGlobals.OrderedDictionary<string, FeMeshRefinement> meshRefinements
-                = new CaeGlobals.OrderedDictionary<string, FeMeshRefinement>("mr");
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_meshRepresentation":
-                        _meshRepresentation = (MeshRepresentation)entry.Value; break;
-                    case "_meshingParameters":      // Compatibility for version v1.4.1
-                        meshingParameters = (CaeGlobals.OrderedDictionary<string, MeshingParameters>)entry.Value; break;
-                    case "_meshRefinements":        // Compatibility for version v1.4.1
-                        meshRefinements = (CaeGlobals.OrderedDictionary<string, FeMeshRefinement>)entry.Value; break;
-                    case "_meshSetupItems":
-                        _meshSetupItems = (CaeGlobals.OrderedDictionary<string, MeshSetupItem>)entry.Value; break;
-                    case "_parts":
-                        if (entry.Value is Dictionary<string, BasePart> bpd)
-                        {
-                            // Compatibility for version v0.5.1
-                            bpd.OnDeserialization(null);
-                            _parts = new CaeGlobals.OrderedDictionary<string, BasePart>("", bpd, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, BasePart> bpod) _parts = bpod;
-                        else if (entry.Value == null) _parts = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_nodeSets":
-                        if (entry.Value is Dictionary<string, FeNodeSet> nsd)
-                        {
-                            // Compatibility for version v0.5.1
-                            nsd.OnDeserialization(null);
-                            _nodeSets = new CaeGlobals.OrderedDictionary<string, FeNodeSet>("", nsd, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, FeNodeSet> nsod) _nodeSets = nsod;
-                        else if (entry.Value == null) _nodeSets = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_elementSets":
-                        if (entry.Value is Dictionary<string, FeElementSet> esd)
-                        {
-                            // Compatibility for version v0.5.1
-                            esd.OnDeserialization(null);
-                            _elementSets = new CaeGlobals.OrderedDictionary<string, FeElementSet>("", esd, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, FeElementSet> esod) _elementSets = esod;
-                        else if (entry.Value == null) _elementSets = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_surfaces":
-                        if (entry.Value is Dictionary<string, FeSurface> sd)
-                        {
-                            // Compatibility for version v0.5.1
-                            sd.OnDeserialization(null);
-                            _surfaces = new CaeGlobals.OrderedDictionary<string, FeSurface>("", sd, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, FeSurface> sod) _surfaces = sod;
-                        else if (entry.Value == null) _surfaces = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_referencePoints":
-                        if (entry.Value is Dictionary<string, FeReferencePoint> rpd)
-                        {
-                            // Compatibility for version v0.5.1
-                            rpd.OnDeserialization(null);
-                            _referencePoints = new CaeGlobals.OrderedDictionary<string, FeReferencePoint>("", rpd, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, FeReferencePoint> rpod) _referencePoints = rpod;
-                        else if (entry.Value == null) _referencePoints = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_coordinateSystems":
-                        _coordinateSystems = (CaeGlobals.OrderedDictionary<string, CoordinateSystem>)entry.Value; break;
-                    case "_maxNodeId":
-                        _maxNodeId = (int)entry.Value; break;
-                    case "_maxElementId":
-                        _maxElementId = (int)entry.Value; break;
-                    case "_boundingBox":
-                        _boundingBox = (BoundingBox)entry.Value; break;
-                    // Compatibility for version v0.9.0
-                    case "_manifoldGeometry":
-                        break;
-                    default:
-                        throw new NotSupportedException();
-                }
-            }
-            // Compatibility for version v1.4.1
-            if (_meshSetupItems == null) _meshSetupItems =
-                    new CaeGlobals.OrderedDictionary<string, MeshSetupItem>("Mesh Setup Items", sc);
-            meshingParameters.OnDeserialization(null);
-            meshRefinements.OnDeserialization(null);
-            foreach (var entry in meshingParameters) _meshSetupItems.Add(entry.Key, entry.Value);
-            foreach (var entry in meshRefinements) _meshSetupItems.Add(entry.Key, entry.Value);
-            // Compatibility for version v.2.1.0
-            if (_coordinateSystems == null)
-                _coordinateSystems = new CaeGlobals.OrderedDictionary<string, CoordinateSystem>("Coordinate Systems", sc);
-            // Compatibility for version v.2.4.4
-            _meshSetupItems.OnDeserialization(null);
-            foreach (var entry in _meshSetupItems.ToArray())
-            {
-                if (entry.Value is FeMeshRefinement mr)
-                {
-                    _meshSetupItems[entry.Key] = new LocalMeshSize(mr);
-                }
-            }
         }
 
 
@@ -1122,9 +1011,16 @@ namespace CaeMesh
         }
         public bool AreNodeCoordinatesEqual(FeMesh mesh, IEnumerable<int> nodeIds)
         {
-            BoundingBox boundingBox = _boundingBox != null ? _boundingBox : mesh.BoundingBox;
-            double epsilon = boundingBox != null ? boundingBox.GetDiagonal() / 1E4 : 1E-4;
-            if (epsilon < 1E-4) epsilon = 1E-4;
+            double epsilon = 0;
+            BoundingBox boundingBox = _boundingBox != null ? _boundingBox : mesh._boundingBox;
+            if (boundingBox != null)
+            {
+                // The coordinates of a results file have six digits
+                double maxCoordinate = new double[] { boundingBox.MinX, boundingBox.MinY, boundingBox.MinZ,
+                                                      boundingBox.MaxX, boundingBox.MaxY, boundingBox.MaxZ }.Max(Math.Abs);
+                epsilon = Math.Max(boundingBox.GetDiagonal() / 1E4, maxCoordinate / 1E5);
+            }
+            if (epsilon == 0) epsilon = 1E-4;
             //
             FeNode node1;
             FeNode node2;
@@ -5571,7 +5467,9 @@ namespace CaeMesh
                     }
                     if (regions.Count > 0) gmshData.PatchRegions = regions.ToArray();
                 }
-                gmshData.SubmapFaces = GetSubmapFacesForGmsh(partNames, shellGmsh, gmshData.TransfiniteFaces, null, partitioned);
+                HashSet<int> unpatchedFaceIds = new HashSet<int>();
+                gmshData.SubmapFaces = GetSubmapFacesForGmsh(partNames, shellGmsh, gmshData.TransfiniteFaces, null,
+                                                             unpatchedFaceIds, partitioned);
                 gmshData.RingFaces = GetRingFacesForGmsh(partNames, gmshData.TransfiniteFaces, null);
                 gmshData.TubeFaces = GetTubeFacesForGmsh(partNames, null);
                 gmshData.CapFaces = GetCapFacesForGmsh(partNames, null);
@@ -5590,7 +5488,8 @@ namespace CaeMesh
                 // and a face of none of them may be split into patches each of which is submapped
                 double? windowTolerance = shellGmsh.AlgorithmRecombine == GmshAlgorithmRecombineEnum.QuadDominant
                     ? (double?)shellGmsh.TransfiniteAngleDeg : null;
-                gmshData.PatchFaces = curved.Concat(GetPatchFacesForGmsh(partNames, gmshData, null, windowTolerance)).ToArray();
+                gmshData.PatchFaces = curved.Concat(GetPatchFacesForGmsh(partNames, gmshData, null, unpatchedFaceIds,
+                                                                         windowTolerance)).ToArray();
                 // One left without patches takes a less even grid whose turn two rows follow along an arc
                 gmshData.SubmapFaces = gmshData.SubmapFaces.Concat(
                     GetSubmapFacesByTurnSearchForGmsh(partNames, gmshData, null, shellGmsh.TransfiniteAngleDeg)).ToArray();
@@ -5609,8 +5508,9 @@ namespace CaeMesh
                                                                        faceMeshing);
                 if (sweepMesh.TransfiniteSubmapped)
                 {
+                    HashSet<int> unpatchedFaceIds = new HashSet<int>();
                     gmshData.SubmapFaces = GetSubmapFacesForGmsh(partNames, sweepMesh, gmshData.TransfiniteFaces,
-                                                                 sourceSurfaceIds);
+                                                                 sourceSurfaceIds, unpatchedFaceIds);
                     gmshData.RingFaces = GetRingFacesForGmsh(partNames, gmshData.TransfiniteFaces, sourceSurfaceIds);
                     // A source is judged by the candidates of a shell face in their order: a tube or a cap the shell
                     // would take it for is no other kind, though the sweep meshes it free
@@ -5623,10 +5523,14 @@ namespace CaeMesh
                     gmshData.SubmapFaces = gmshData.SubmapFaces.Concat(
                         GetSubmapFacesByTurnSearchForGmsh(partNames, gmshData, sourceSurfaceIds)).ToArray();
                     // and a source of none of them may be split into patches
-                    gmshData.PatchFaces = GetPatchFacesForGmsh(partNames, gmshData, sourceSurfaceIds);
+                    gmshData.PatchFaces = GetPatchFacesForGmsh(partNames, gmshData, sourceSurfaceIds, unpatchedFaceIds);
                     // or so that patches cover the most of it
                     if (sweepMesh.AlgorithmRecombine == GmshAlgorithmRecombineEnum.QuadDominant)
+                    {
+                        HashSet<int> freeSourceIds = new HashSet<int>(sourceSurfaceIds.Except(GetFoundFaceIds(gmshData)));
                         AddPartialPatchRegionsForGmsh(partNames, gmshData, sweepMesh.TransfiniteAngleDeg, sourceSurfaceIds);
+                        AddFrameRegionsForGmsh(partNames, gmshData, sweepMesh.TransfiniteAngleDeg, freeSourceIds);
+                    }
                 }
             }
         }
@@ -5771,11 +5675,42 @@ namespace CaeMesh
             gmshData.PatchRegions = (gmshData.PatchRegions ?? Array.Empty<SubmapFace>()).Concat(regions).ToArray();
         }
         /// <summary>
-        /// The faces of the shells that none of the detectors found a grid for and that are split into submapped patches
-        /// (PatchFaceDetector), with gmsh topology ids; where faceTopologyIds is given, those faces of any part.
+        /// Adds the regions of the submapped and the patched plane faces, and of the given ones none of them found a grid for,
+        /// that are cut beside their windows or beside a row of holes (PatchNeckPartition.SplitFrames). The faces keep their
+        /// single grids and patches for the case that the regions cannot be laid.
         /// </summary>
-        private PatchFace[] GetPatchFacesForGmsh(string[] partNames, GmshData gmshData,
-                                                 HashSet<int> faceTopologyIds = null, double? windowTolerance = null)
+        private void AddFrameRegionsForGmsh(string[] partNames, GmshData gmshData, double tolerance, HashSet<int> freeFaceIds)
+        {
+            HashSet<int> gridFaceIds = new HashSet<int>(gmshData.SubmapFaces.Where(face => face.HasHoles)
+                                                                            .Select(face => face.FaceId));
+            HashSet<int> patchFaceIds = new HashSet<int>(gmshData.PatchFaces.Select(face => face.FaceId));
+            List<SubmapFace> regions = new List<SubmapFace>();
+            foreach (var partName in partNames)
+            {
+                BasePart part = _parts[partName];
+                VisualizationData vis = part.Visualization;
+                if (vis == null || vis.FaceTypes == null) continue;
+                for (int i = 0; i < vis.FaceCount && i < vis.FaceTypes.Length; i++)
+                {
+                    int id = GmshTopologyId(i, part.PartId);
+                    bool isFree = freeFaceIds.Contains(id);
+                    if (!gridFaceIds.Contains(id) && !patchFaceIds.Contains(id) && !isFree ||
+                        vis.FaceTypes[i] != GeomFaceType.Plane) continue;
+                    SubmapFace[] pieces = PatchNeckPartition.SplitFrames(this, vis, i, id, tolerance, gridFaceIds.Contains(id),
+                                                                         edge => GmshTopologyId(edge, part.PartId), isFree);
+                    if (pieces != null) regions.AddRange(pieces);
+                }
+            }
+            if (regions.Count == 0) return;
+            gmshData.PatchRegions = (gmshData.PatchRegions ?? Array.Empty<SubmapFace>()).Concat(regions).ToArray();
+        }
+        /// <summary>
+        /// The faces of the shells that none of the detectors found a grid for and that are split into submapped patches
+        /// (PatchFaceDetector), with gmsh topology ids; where faceTopologyIds is given, those faces of any part. The
+        /// faces of unpatchedFaceIds get none.
+        /// </summary>
+        private PatchFace[] GetPatchFacesForGmsh(string[] partNames, GmshData gmshData, HashSet<int> faceTopologyIds,
+                                                 HashSet<int> unpatchedFaceIds, double? windowTolerance = null)
         {
             List<SubmapFace> regions = new List<SubmapFace>();
             HashSet<int> foundFaceIds = GetFoundFaceIds(gmshData);
@@ -5790,7 +5725,8 @@ namespace CaeMesh
                                                       (faceTopologyIds == null ||
                                                        faceTopologyIds.Contains(GmshTopologyId(i, part.PartId))))
                                           .ToArray();
-                foreach (var face in PatchFaceDetector.Detect(this, part, faceIds, windowTolerance.HasValue))
+                IEnumerable<int> patchedFaceIds = faceIds.Where(i => !unpatchedFaceIds.Contains(GmshTopologyId(i, part.PartId)));
+                foreach (var face in PatchFaceDetector.Detect(this, part, patchedFaceIds, windowTolerance.HasValue))
                 {
                     int id = GmshTopologyId(face.FaceId, part.PartId);
                     patchFaces.Add(face.WithIds(id, edgeId => GmshTopologyId(edgeId, part.PartId)));
@@ -5814,11 +5750,12 @@ namespace CaeMesh
         }
         /// <summary>
         /// The submapped faces with gmsh topology ids, other than the structured faces already found: of the shells,
-        /// or, where faceTopologyIds is given, those faces of any part.
+        /// or, where faceTopologyIds is given, those faces of any part. A face with several holes whose grid is
+        /// stretched is added to unpatchedFaceIds instead, as patches would wind the rows of its rounded end around the holes.
         /// </summary>
         private SubmapFace[] GetSubmapFacesForGmsh(string[] partNames, GmshSetupItem gmshSetupItem,
                                                   TransfiniteFace[] transfiniteFaces, HashSet<int> faceTopologyIds,
-                                                  HashSet<int> partitioned = null)
+                                                  HashSet<int> unpatchedFaceIds, HashSet<int> partitioned = null)
         {
             HashSet<int> transfiniteFaceIds = new HashSet<int>();
             if (transfiniteFaces != null)
@@ -5836,8 +5773,9 @@ namespace CaeMesh
                 if (faceTopologyIds != null) isWanted = i => faceTopologyIds.Contains(GmshTopologyId(i, part.PartId));
                 else if (partitioned != null && partitioned.Count > 0)
                     isWanted = i => !partitioned.Contains(GmshTopologyId(i, part.PartId));
+                List<SubmapFace> stretchedFaces = new List<SubmapFace>();
                 foreach (var face in SubmapFaceDetector.Detect(this, part, gmshSetupItem.TransfiniteAngleDeg, true,
-                                                               isWanted))
+                                                               isWanted, stretchedFaces))
                 {
                     int faceId = GmshTopologyId(face.FaceId, part.PartId);
                     if (transfiniteFaceIds.Contains(faceId)) continue;
@@ -5851,6 +5789,8 @@ namespace CaeMesh
                     }
                     submapFaces.Add(GetSubmapLoopForGmsh(face, faceId, part.PartId, holes));
                 }
+                unpatchedFaceIds.UnionWith(stretchedFaces.Where(face => face.Holes.Length > 1)
+                                                         .Select(face => GmshTopologyId(face.FaceId, part.PartId)));
             }
             return submapFaces.ToArray();
         }
@@ -10642,7 +10582,12 @@ namespace CaeMesh
                         }
                     }
                 }
-                else if (entry.Value is LocalMeshSize || entry.Value is FaceMeshing || entry.Value is SweepMesh)
+                else if (entry.Value is LocalMeshSize || entry.Value is FaceMeshing)
+                {
+                    if (!(keepGeometrySelections && entry.Value.CreationData.IsGeometryBased()))
+                        RemoveDeletedPartsFromGeometrySelection(entry.Value);
+                }
+                else if (entry.Value is SweepMesh)
                 {
                     if (!(keepGeometrySelections && entry.Value.CreationData.IsGeometryBased()))
                     {
@@ -10662,6 +10607,153 @@ namespace CaeMesh
                 }
                 else throw new NotSupportedException("MeshSetupItemTypeException");
             }
+        }
+        private void RemoveDeletedPartsFromGeometrySelection(MeshSetupItem meshSetupItem)
+        {
+            if (meshSetupItem.CreationIds == null || meshSetupItem.CreationIds.Length == 0) return;
+            //
+            HashSet<int> partIds = new HashSet<int>(GetPartIdsFromGeometryIds(meshSetupItem.CreationIds));
+            HashSet<int> deletedPartIds = new HashSet<int>(partIds.Where(partId => GetPartFromId(partId) == null));
+            if (deletedPartIds.Count == 0) return;
+            //
+            int[] remainingIds = meshSetupItem.CreationIds
+                .Where(id => !deletedPartIds.Contains(GetPartIdFromGeometryId(id))).ToArray();
+            List<SelectionNode> remainingNodes = new List<SelectionNode>();
+            if (remainingIds.Length == 0) meshSetupItem.Valid = false;  // mark it as invalid to highlight it for the user
+            else remainingNodes = GetSelectionNodesWithoutParts(meshSetupItem.CreationData, partIds, deletedPartIds) ??
+                                  new List<SelectionNode>()
+                                  {
+                                      new SelectionNodeIds(vtkSelectOperation.None, false, remainingIds, true)
+                                  };
+            meshSetupItem.CreationIds = remainingIds;
+            meshSetupItem.CreationData.Nodes = remainingNodes;
+        }
+        /// <summary>
+        /// The nodes of a geometry selection without the deleted parts, or null when the picks do not tell which of the
+        /// selected parts each of them stands for, so that only the selected ids can be kept.
+        /// </summary>
+        private static List<SelectionNode> GetSelectionNodesWithoutParts(Selection selection, HashSet<int> selectedPartIds,
+                                                                         HashSet<int> deletedPartIds)
+        {
+            HashSet<int> nodePartIds = new HashSet<int>();
+            List<SelectionNode> remainingNodes = new List<SelectionNode>();
+            for (int i = 0; i < selection.Nodes.Count; i++)
+            {
+                SelectionNode node = selection.Nodes[i];
+                bool subtract = node.SelectOperation == vtkSelectOperation.Subtract;
+                if (!(subtract || node.SelectOperation == vtkSelectOperation.Add ||
+                      (node.SelectOperation == vtkSelectOperation.None && i == 0))) return null;
+                //
+                if (node is SelectionNodeIds nodeIds)
+                {
+                    if (nodeIds.SelectAll || !nodeIds.IsGeometryBased || nodeIds.ItemIds == null) return null;
+                    if (!subtract) nodePartIds.UnionWith(GetPartIdsFromGeometryIds(nodeIds.ItemIds));
+                    int[] itemIds = nodeIds.ItemIds.Where(id => !deletedPartIds.Contains(GetPartIdFromGeometryId(id)))
+                                                   .ToArray();
+                    if (itemIds.Length == 0) continue;
+                    //
+                    SelectionNodeIds remainingNode = nodeIds.DeepClone();
+                    remainingNode.ItemIds = itemIds;
+                    remainingNodes.Add(remainingNode);
+                }
+                else if (node is SelectionNodeMouse nodeMouse)
+                {
+                    if (!nodeMouse.IsGeometryBased || nodeMouse.PartIds == null) return null;
+                    if (nodeMouse.PickedPoint != null &&
+                        (nodeMouse.PartIds.Length != 1 ||
+                         (!subtract && !selectedPartIds.Contains(nodeMouse.PartIds[0])))) return null;
+                    if (!subtract) nodePartIds.UnionWith(nodeMouse.PartIds);
+                    //
+                    SelectionNodeMouse remainingNode = nodeMouse.DeepClone();
+                    remainingNode.RemovePartIds(deletedPartIds);
+                    if (remainingNode.PartIds.Length > 0) remainingNodes.Add(remainingNode);
+                }
+                else return null;
+            }
+            return selectedPartIds.IsSubsetOf(nodePartIds) ? remainingNodes : null;
+        }
+        /// <summary>
+        /// Called before the parts are deleted, so that the mesh setup items remember what they are about to lose.
+        /// Answers the changed items.
+        /// </summary>
+        public MeshSetupItem[] AddMissingReferencesToMeshSetupItems(IEnumerable<string> partNames)
+        {
+            HashSet<int> partIds = new HashSet<int>();
+            foreach (var partName in partNames)
+            {
+                if (_parts.TryGetValue(partName, out BasePart part)) partIds.Add(part.PartId);
+            }
+            //
+            List<MeshSetupItem> changedItems = new List<MeshSetupItem>();
+            foreach (var entry in _meshSetupItems)
+            {
+                if (entry.Value.CreationIds == null) continue;
+                //
+                MissingReference[] missingReferences =
+                    entry.Value.CreationIds.Where(id => partIds.Contains(GetPartIdFromGeometryId(id)))
+                                           .Select(id => GetMissingReference(id)).Where(x => x != null).ToArray();
+                if (missingReferences.Length == 0) continue;
+                //
+                entry.Value.MissingReferences = entry.Value.MissingReferences.Concat(missingReferences).ToArray();
+                changedItems.Add(entry.Value);
+            }
+            return changedItems.ToArray();
+        }
+        private MissingReference GetMissingReference(int geometryId)
+        {
+            int[] itemTypePartIds = GetItemTypePartIdsFromGeometryId(geometryId);
+            BasePart part = GetPartFromId(itemTypePartIds[2]);
+            if (part == null || part.Visualization == null) return null;
+            //
+            int itemId = itemTypePartIds[0];
+            bool wholePart = IsPartGeometryId(geometryId);
+            GeometryType geomType = (GeometryType)itemTypePartIds[1];
+            VisualizationData vis = part.Visualization;
+            int[][] faceCells = new int[0][];
+            int[][] edgeCells = new int[0][];
+            //
+            if (wholePart)
+            {
+                if (vis.EdgeCells != null) edgeCells = vis.EdgeCells;
+                if (edgeCells.Length == 0 && vis.Cells != null) faceCells = vis.Cells;
+            }
+            else if (geomType == GeometryType.ShellEdgeSurface || geomType.IsEdge())
+            {
+                if (vis.EdgeCellIdsByEdge == null || itemId >= vis.EdgeCellIdsByEdge.Length) return null;
+                edgeCells = vis.EdgeCellIdsByEdge[itemId].Select(id => vis.EdgeCells[id]).ToArray();
+            }
+            else if (!HasGeometryItem(part, geomType, itemId)) return null;
+            else if (geomType == GeometryType.Vertex) edgeCells = new int[][] { new int[] { vis.VertexNodeIds[itemId] } };
+            else
+            {
+                faceCells = vis.CellIdsByFace[itemId].Select(id => vis.Cells[id]).ToArray();
+                if (vis.FaceEdgeIds != null && vis.FaceEdgeIds[itemId] != null)
+                    edgeCells = vis.FaceEdgeIds[itemId].SelectMany(edgeId => vis.EdgeCellIdsByEdge[edgeId])
+                                                       .Select(id => vis.EdgeCells[id]).ToArray();
+            }
+            //
+            PartExchangeData faces = null;
+            if (faceCells.Length > 0)
+            {
+                faces = new PartExchangeData();
+                faces.Cells.CellNodeIds = faceCells.Select(cell => cell.ToArray()).ToArray();
+                GetSurfaceGeometry(faces.Cells.CellNodeIds, out faces.Nodes.Ids, out faces.Nodes.Coor, out faces.Cells.Types);
+                faces.Nodes.Coor = GetCoorWithoutOffset(faces.Nodes.Coor, part.Offset);
+            }
+            PartExchangeData edges = null;
+            if (edgeCells.Length > 0)
+            {
+                edges = new PartExchangeData();
+                GetNodesAndCellsForEdges(edgeCells, out edges.Nodes.Ids, out edges.Nodes.Coor, out edges.Cells.CellNodeIds,
+                                         out edges.Cells.Types);
+                edges.Nodes.Coor = GetCoorWithoutOffset(edges.Nodes.Coor, part.Offset);
+            }
+            return new MissingReference(part.Name, geometryId, faces, edges);
+        }
+        private static double[][] GetCoorWithoutOffset(double[][] coor, double[] offset)
+        {
+            if (offset == null) return coor.Select(x => x.ToArray()).ToArray();
+            return coor.Select(x => new double[] { x[0] - offset[0], x[1] - offset[1], x[2] - offset[2] }).ToArray();
         }
         public HashSet<int> RemoveUnreferencedNodesOld(HashSet<int> possiblyUnrefNodeIds, bool removeEmptyNodeSets,
                                                     bool removeForRemeshing)

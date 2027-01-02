@@ -18,11 +18,11 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3184)]
-    public class SlipWear : MaterialProperty
+    public partial class SlipWear : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _hardness;            //ISerializable
-        [PmxKey(1)] private EquationContainer _wearCoefficient;     //ISerializable
+        [PmxKey(0)] private EquationContainer _hardness;
+        [PmxKey(1)] private EquationContainer _wearCoefficient;
 
 
         // Properties                                                                                                               
@@ -36,32 +36,6 @@ namespace CaeModel
             // The constructor must wotk with H = 0; K = 0
             SetHardness(new EquationContainer(typeof(StringPressureConverter), hardness), false);
             SetWearCoefficient(new EquationContainer(typeof(StringDoubleConverter), wearCoefficient), false);
-        }
-        public SlipWear(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_hardness":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueH)
-                            Hardness = new EquationContainer(typeof(StringPressureConverter), valueH);
-                        else
-                            SetHardness((EquationContainer)entry.Value, false);
-                        break;
-                    case "_wearCoefficient":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueW)
-                            WearCoefficient = new EquationContainer(typeof(StringDoubleConverter), valueW);
-                        else
-                            SetWearCoefficient((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

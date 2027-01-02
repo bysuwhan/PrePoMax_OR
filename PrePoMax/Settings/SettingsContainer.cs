@@ -296,14 +296,30 @@ namespace PrePoMax
                     }
                 }
                 FromDictionary(items);
+                if (_general.DarkMode && !node.ContainsKey(Globals.GraphicsSettingsName)) _graphics.ResetBackground(true);
+                // A file from before the text shadow was a setting takes the default of its theme
+                if (!(node.TryGetValue(Globals.WidgetSettingsName, out settingsNode) &&
+                      settingsNode is Dictionary<string, object> widgetFields && widgetFields.ContainsKey("textShadow")))
+                    _widgets.ResetTextShadow(_general.DarkMode);
             }
             else
             {
                 Dictionary<string, ISettings> items = Tools.LoadDumpFromFile<Dictionary<string, ISettings>>(fileName);
                 FromDictionary(items);
             }
+            UpdateTheme();
         }
         //
+        public bool UpdateTheme()
+        {
+            bool dark = _general.IsThemeDark();
+            if (dark == _general.DarkMode) return false;
+            //
+            _general.DarkMode = dark;
+            _graphics.ResetBackground(dark);
+            _widgets.ResetTextShadow(dark);
+            return true;
+        }
         public void SetRegenerationWorkDirectory(string workDirectory)
         {
             _regenerationWorkDirectory = workDirectory;

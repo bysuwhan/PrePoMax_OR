@@ -30,7 +30,6 @@ namespace CaeGlobals
         private static readonly float _twoPiThirds = 2f * (float)Math.PI / 3f;
         private static readonly float _fourPiThirds = 4f * (float)Math.PI / 3f;
         //
-        private static readonly float _radToDeg = (float)(180f / Math.PI);
         private static readonly float _degToRad = (float)(Math.PI / 180f);
         // Read clone from File
         public static T LoadDumpFromFile<T>(string fileName)
@@ -115,6 +114,10 @@ namespace CaeGlobals
         //
         // The folder of the executable, as Application.StartupPath gives it on .NET Framework. On .NET it is the folder of the
         // main assembly, which is lib, with a trailing separator
+        public static void OpenLink(string link)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true });
+        }
         public static string GetStartupPath()
         {
             return Path.GetDirectoryName(Environment.ProcessPath);
@@ -663,21 +666,88 @@ namespace CaeGlobals
                                                         double s12, double s23, double s31,
                                                         ref float x1f, ref float x2f, ref float x3f)
         {
-            // https://en.wikipedia.org/wiki/Cubic_function
-            // https://www.easycalculation.com/algebra/cubic-equation.php - check source
-            double x1 = 0;
-            double x2 = 0;
-            double x3 = 0;
-            //
-            double I1 = s11 + s22 + s33;
-            double I2 = s11 * s22 + s22 * s33 + s33 * s11 - s12 * s12 - s23 * s23 - s31 * s31;
-            double I3 = s11 * s22 * s33 - s11 * s23 * s23 - s22 * s31 * s31 - s33 * s12 * s12 + 2.0 * s12 * s23 * s31;
-            //
-            SolveQubicEquationDepressedCubic(1, -I1, I2, -I3, ref x1, ref x2, ref x3);
-            //
+            GetPrincipalValuesFromMatrix(s11, s22, s33, s12, s23, s31, out double x1, out double x2, out double x3, out _);
             x1f = (float)x1;
             x2f = (float)x2;
             x3f = (float)x3;
+        }
+        public static void GetPrincipalValuesFromMatrix(double s11, double s22, double s33,
+                                                        double s12, double s23, double s31,
+                                                        out double maximum, out double middle, out double minimum, out double range)
+        {
+            if (s12 == 0 && s23 == 0 && s31 == 0)
+            {
+                maximum = s11;
+                middle = s22;
+                minimum = s33;
+                Sort3_descending(ref maximum, ref middle, ref minimum);
+                range = maximum - minimum;
+                return;
+            }
+            // Form the deviator before taking products. Subtracting the pressure from the cubic coefficients
+            // loses the small differences between nearly equal principal values.
+            double d1 = s11 - s33;
+            double d2 = s22 - s33;
+            double shift = (d1 + d2) / 3;
+            double mean = s33 + shift;
+            double a = d1 - shift;
+            double b = d2 - shift;
+            double c = -shift;
+            double shear = s12 * s12 + s23 * s23 + s31 * s31;
+            double scale = Math.Sqrt((a * a + b * b + c * c + 2 * shear) / 6);
+            // Finite double histories can have an overflowing or subnormal squared norm. Normalize once
+            // in that case, keeping any common pressure outside the rescaling so tiny shear still survives.
+            if (scale < 1E-150 || !double.IsFinite(scale))
+            {
+                double pressure = s11 == s22 && s22 == s33 ? s33 : 0;
+                double diagonal = Math.Max(Math.Abs(s11 - pressure), Math.Max(Math.Abs(s22 - pressure), Math.Abs(s33 - pressure)));
+                double factor = Math.Max(diagonal, Math.Max(Math.Abs(s12), Math.Max(Math.Abs(s23), Math.Abs(s31))));
+                if (factor > 0 && double.IsFinite(factor))
+                {
+                    // A power of two preserves the last bit of adjacent diagonal stresses.
+                    factor = Math.ScaleB(1, Math.ILogB(factor));
+                    GetPrincipalValuesFromMatrix((s11 - pressure) / factor, (s22 - pressure) / factor, (s33 - pressure) / factor,
+                                                 s12 / factor, s23 / factor, s31 / factor,
+                                                 out maximum, out middle, out minimum, out range);
+                    maximum = pressure + factor * maximum;
+                    middle = pressure + factor * middle;
+                    minimum = pressure + factor * minimum;
+                    range *= factor;
+                    return;
+                }
+            }
+            double inverse = 1 / scale;
+            a *= inverse;
+            b *= inverse;
+            c *= inverse;
+            s12 *= inverse;
+            s23 *= inverse;
+            s31 *= inverse;
+            //
+            // For the normalized deviator A the roots satisfy x^3 - 3x = 2r, with r = det(A) / 2.
+            double r = (a * b * c + 2 * s12 * s23 * s31 - a * s23 * s23 - b * s31 * s31 - c * s12 * s12) / 2;
+            double angle;
+            if (Math.Abs(r) < 0.99) angle = Math.Asin(r);
+            else
+            {
+                // Near a repeated root, 1 - r^2 loses precision. Use ||A^2 - rA - 2I||^2 = 6(1 - r^2).
+                double x = a * a + s12 * s12 + s31 * s31 - r * a - 2;
+                double y = b * b + s12 * s12 + s23 * s23 - r * b - 2;
+                double z = c * c + s23 * s23 + s31 * s31 - r * c - 2;
+                double xy = s23 * s31 - (c + r) * s12;
+                double yz = s31 * s12 - (a + r) * s23;
+                double zx = s12 * s23 - (b + r) * s31;
+                double norm2 = x * x + y * y + z * z + 2 * (xy * xy + yz * yz + zx * zx);
+                angle = Math.Atan2(r, Math.Sqrt(norm2 / 6));
+            }
+            double sine = Math.Sin(angle / 3);
+            double halfRange = scale * Math.Sqrt(3 * (1 - sine * sine));
+            double offset = scale * sine;
+            maximum = mean + (offset + halfRange);
+            middle = mean - 2 * offset;
+            minimum = mean + (offset - halfRange);
+            // The common pressure can be much larger than the shear. Keep the range before rounding the roots.
+            range = 2 * halfRange;
         }
         public static float Sin(float x) //x in radians
         {
@@ -721,55 +791,35 @@ namespace CaeGlobals
         }
         public static float GetComplexMagnitude(float real, float imaginary)
         {
-            return (float)Math.Sqrt(real * real + imaginary * imaginary);
+            return (float)Math.Sqrt((double)real * real + (double)imaginary * imaginary);
         }
         public static double GetComplexMagnitude(double real, double imaginary)
         {
-            return Math.Sqrt(real * real + imaginary * imaginary);
+            return double.Hypot(real, imaginary);
         }
         public static float GetComplexPhaseDeg(float real, float imaginary)
         {
-            float result;
-            if (real == 0)
-            {
-                if (imaginary > 0) result = 90;
-                else if ((imaginary < 0)) result = 270;
-                else result = 0;
-            }
-            else
-            {
-                result = (float)Math.Atan(imaginary / real) * _radToDeg;
-                if (real < 0) result += 180;
-            }
-            return result;
+            return (float)GetComplexPhaseDeg((double)real, imaginary);
         }
         public static double GetComplexPhaseDeg(double real, double imaginary)
         {
-            double result;
             if (real == 0)
             {
-                if (imaginary > 0) result = 90;
-                else if ((imaginary < 0)) result = 270;
-                else result = 0;
+                if (imaginary > 0) return 90;
+                if (imaginary < 0) return 270;
+                return 0;
             }
-            else
-            {
-                result = Math.Atan(imaginary / real) * _radToDeg;
-                if (real < 0) result += 180;
-            }
+            double result = Math.Atan(imaginary / real) * (180 / Math.PI);
+            if (real < 0) result += 180;
             return result;
         }
         public static float GetComplexRealAtAngle(float real, float imaginary, float angleDeg)
         {
-            float magnitude = GetComplexMagnitude(real, imaginary);
-            float phaseDeg = GetComplexPhaseDeg(real, imaginary);
-            return magnitude * (float)Math.Cos((phaseDeg + angleDeg) * _degToRad);
+            return HarmonicProjection.FromDegrees(angleDeg).Evaluate(real, imaginary);
         }
         public static double GetComplexRealAtAngle(double real, double imaginary, double angleDeg)
         {
-            double magnitude = GetComplexMagnitude(real, imaginary);
-            double phaseDeg = GetComplexPhaseDeg(real, imaginary);
-            return magnitude * Math.Cos((phaseDeg + angleDeg) * _degToRad);
+            return HarmonicProjection.FromDegrees(angleDeg).Evaluate(real, imaginary);
         }
         public static float GetComplexRealAtAngleFromMagAndPha(float magnitude, float phaseDeg, float angleDeg)
         {

@@ -18,10 +18,10 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3185)]
-    public class SpecificHeat : MaterialProperty
+    public partial class SpecificHeat : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _specificHeatTemp;        //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _specificHeatTemp;
 
 
         // Properties                                                                                                               
@@ -36,25 +36,6 @@ namespace CaeModel
         public SpecificHeat(EquationContainer[][] specificHeatTemp)
         {
             SetSpecificHeatTemp(specificHeatTemp, false);
-        }
-        public SpecificHeat(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_specificHeatTemp":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double[][] values)
-                            SetSpecificHeatTemp(values, false);
-                        else
-                            SetSpecificHeatTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -20,12 +20,12 @@ using CaeResults;
 namespace CaeModel
 {    
     [PmxType(3212)]
-    public class TemperatureBC : BoundaryCondition, IDistribution, IPreviewable
+    public partial class TemperatureBC : BoundaryCondition, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _nodeId;                            //ISerializable
-        [PmxKey(1)] private EquationContainer _temperature;         //ISerializable
-        [PmxKey(2)] private string _distributionName;               //ISerializable
+        [PmxKey(0)] private int _nodeId;
+        [PmxKey(1)] private EquationContainer _temperature;
+        [PmxKey(2)] private string _distributionName;
 
 
         // Properties                                                                                                               
@@ -47,31 +47,6 @@ namespace CaeModel
             _nodeId = -1;
             Temperature = new EquationContainer(typeof(StringTemperatureConverter), temperature, null, constant);
             _distributionName = Distribution.DefaultDistributionName;
-        }
-        public TemperatureBC(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_nodeId":
-                        _nodeId = (int)entry.Value; break;
-                    case "_temperature":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double value)
-                            Temperature = new EquationContainer(typeof(StringTemperatureConverter), value);
-                        else
-                            SetTemperature((EquationContainer)entry.Value, false);
-                        break;
-                    case "_distributionName":
-                        _distributionName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v2.2.4
-            if (_distributionName == null) _distributionName = Distribution.DefaultDistributionName;
         }
 
 

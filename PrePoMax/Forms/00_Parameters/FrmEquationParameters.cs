@@ -28,7 +28,8 @@ namespace PrePoMax.Forms
     public partial class FrmParametersEditor : UserControls.DpiScaledForm
     {
         // Variables                                                                                                                
-        private static readonly Color ErrorColor = Color.FromArgb(255, 225, 225);
+        private static Color ErrorColor => UserControls.DarkTheme.Enabled ? UserControls.DarkTheme.ErrorBackground :
+                                                  Color.FromArgb(255, 225, 225);
         private Controller _controller;
         private List<ViewEquationParameter> _parameters;
         private Dictionary<string, object> _propertyParameters;

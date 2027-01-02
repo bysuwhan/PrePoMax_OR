@@ -46,6 +46,7 @@ namespace vtkn
         void GenerateLabelValues();
         void GenerateBackground();
         void GenerateBorders();
+        void GenerateUnderlay();
         void PositionLabels();
         void UpdateOuterBorder();
         void PlaceActors();
@@ -78,5 +79,10 @@ namespace vtkn
         vtkSmartPointer<vtkPolyData> ScaleBorderPolyData;
         vtkSmartPointer<vtkActor2D> ScaleBorderActor;
         vtkSmartPointer<vtkTransform> ScaleBorderTransform;
+        // The dark bar under the light one of a dark view, which fills the open segments and edges the bar
+        vtkSmartPointer<vtkPoints> ScaleUnderlayPoints;
+        vtkSmartPointer<vtkCellArray> ScaleUnderlayPolygons;
+        vtkSmartPointer<vtkPolyData> ScaleUnderlayPolyData;
+        vtkSmartPointer<vtkActor2D> ScaleUnderlayActor;
     };
 }

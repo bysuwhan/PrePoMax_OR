@@ -869,6 +869,15 @@ namespace PrePoMax.Properties {
                 return ((System.Drawing.Bitmap)(obj));
             }
         }
+        /// <summary>
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
+        /// </summary>
+        public static System.Drawing.Bitmap ShowOnly {
+            get {
+                object obj = ResourceManager.GetObject("ShowOnly", resourceCulture);
+                return ((System.Drawing.Bitmap)(obj));
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized resource of type System.Drawing.Bitmap.
@@ -926,26 +935,6 @@ namespace PrePoMax.Properties {
         public static System.Drawing.Bitmap SurfaceInteraction {
             get {
                 object obj = ResourceManager.GetObject("SurfaceInteraction", resourceCulture);
-                return ((System.Drawing.Bitmap)(obj));
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized resource of type System.Drawing.Bitmap.
-        /// </summary>
-        public static System.Drawing.Bitmap SymbolsOff {
-            get {
-                object obj = ResourceManager.GetObject("SymbolsOff", resourceCulture);
-                return ((System.Drawing.Bitmap)(obj));
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized resource of type System.Drawing.Bitmap.
-        /// </summary>
-        public static System.Drawing.Bitmap SymbolsOn {
-            get {
-                object obj = ResourceManager.GetObject("SymbolsOn", resourceCulture);
                 return ((System.Drawing.Bitmap)(obj));
             }
         }

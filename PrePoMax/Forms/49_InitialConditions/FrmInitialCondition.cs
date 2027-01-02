@@ -28,7 +28,7 @@ namespace PrePoMax.Forms
         private string _initialConditionToEditName;
         private ViewInitialCondition _viewInitialCondition;
         private Controller _controller;
-        private Selection _selectionCopy;
+        private bool _pickingPoint;
 
 
         // Properties                                                                                                               
@@ -108,11 +108,6 @@ namespace PrePoMax.Forms
         // Event handlers
         private void FrmInitialCondition_EnabledChanged(object sender, EventArgs e)
         {
-            if (!Enabled)
-            {
-                _selectionCopy = _controller.Selection.DeepCopy(true, false);
-            }
-            //
             ShowHideSelectionForm();
         }
 
@@ -141,6 +136,19 @@ namespace PrePoMax.Forms
                 //
                 HighlightInitialCondition();
             }
+        }
+        protected override void OnPropertyGridSelectedGridItemChanged()
+        {
+            // Selecting the row of a point arms its picker and leaving it returns to the region
+            bool pickingPoint = SinglePointDataEditor.IsPointRowSelected(propertyGrid);
+            if ((pickingPoint || _pickingPoint) && Visible && !_closing)
+            {
+                ShowHideSelectionForm();
+                HighlightInitialCondition();
+            }
+            _pickingPoint = pickingPoint;
+            //
+            base.OnPropertyGridSelectedGridItemChanged();
         }
         protected override void OnPropertyGridPropertyValueChanged()
         {
@@ -412,10 +420,13 @@ namespace PrePoMax.Forms
                 else throw new NotSupportedException();
             }
             catch { }
+            // The next pick is a node of the point
+            if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
         }
         private void ShowHideSelectionForm()
         {
-            if (InitialCondition != null && _viewInitialCondition.IsRegionPickedInView() && Enabled)
+            if (InitialCondition != null && _viewInitialCondition.IsRegionPickedInView() && Enabled &&
+                !SinglePointDataEditor.IsPointRowSelected(propertyGrid))
                 ItemSetDataEditor.SelectionForm.ShowIfHidden(this.Owner);
             else
                 ItemSetDataEditor.SelectionForm.Hide();
@@ -424,7 +435,8 @@ namespace PrePoMax.Forms
         }
         private void SetSelectItem()
         {
-            if (InitialCondition != null && _viewInitialCondition.IsRegionPickedInView())
+            if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
+            else if (InitialCondition != null && _viewInitialCondition.IsRegionPickedInView())
             {
                 if (InitialCondition is null) { }
                 else if (InitialCondition is InitialTemperature) _controller.SetSelectItemToGeometry();
@@ -445,7 +457,7 @@ namespace PrePoMax.Forms
         //
         public void SelectionChanged(int[] ids)
         {
-            if (Enabled)
+            if (!SinglePointDataEditor.IsPointRowSelected(propertyGrid))
             {
                 if (InitialCondition != null && _viewInitialCondition.SetRegionToPickedSelection(ids))
                     ShowHideSelectionForm();
@@ -491,13 +503,10 @@ namespace PrePoMax.Forms
                     //
                     if (changed)
                     {
-                        Enabled = true; // must be first for the selection to work
-                        //
                         propertyGrid.Refresh();
                         //
                         _propertyItemChanged = true;
                         //
-                        _controller.Selection = _selectionCopy;
                         Highlight();
                     }
                 }
@@ -514,7 +523,7 @@ namespace PrePoMax.Forms
             InitialCondition initialCondition = InitialCondition;
             if (initialCondition == null) return false;
             //
-            if (item is FeReferencePoint && Enabled &&
+            if (item is FeReferencePoint && !SinglePointDataEditor.IsPointRowSelected(propertyGrid) &&
                 _viewInitialCondition.SetRegionToPickedReferencePoint(item.Name)) ShowHideSelectionForm();
             else return false;
             //

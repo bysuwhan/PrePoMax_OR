@@ -13,22 +13,21 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.ComponentModel;
-using System.Runtime.Serialization;
 
 namespace CaeGlobals
 {
     [PmxType(1010)]
-    public abstract class NamedClass //: ISerializable - this would mean that all derived classes must be Serializable !!!
+    public abstract partial class NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected string _name;                         //ISerializable
-        [PmxKey(1)] protected bool _active;                         //ISerializable
-        [PmxKey(2)] protected bool _visible;                        //ISerializable
-        [PmxKey(3)] protected bool _modified;                       //ISerializable
-        [PmxKey(4)] protected bool _valid;                          //ISerializable
-        [PmxKey(5)] protected bool _internal;                       //ISerializable
-        [PmxKey(6)] protected bool _checkName;                      //ISerializable
-        [PmxKey(7)] protected HashSet<char> _additionalCharacters;  //ISerializable
+        [PmxKey(0)] protected string _name;
+        [PmxKey(1)] protected bool _active;
+        [PmxKey(2)] protected bool _visible;
+        [PmxKey(3)] protected bool _modified;
+        [PmxKey(4)] protected bool _valid;
+        [PmxKey(5)] protected bool _internal;
+        [PmxKey(6)] protected bool _checkName;
+        [PmxKey(7)] protected HashSet<char> _additionalCharacters;
 
 
         // Properties                                                                                                               
@@ -81,44 +80,6 @@ namespace CaeGlobals
         public NamedClass(NamedClass namedClass)
         {
             CopyFrom(namedClass);
-        }
-        public NamedClass(SerializationInfo info, StreamingContext context)
-        {
-            int count = 0;
-            bool meshRefinement = false;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_name":
-                        _name = (string)entry.Value; count++; break;
-                    case "_active":
-                        _active = (bool)entry.Value; count++; break;
-                    case "_visible":
-                        _visible = (bool)entry.Value; count++; break;
-                    case "_valid":
-                        _valid = (bool)entry.Value; count++; break;
-                    case "_modified":
-                        _modified = (bool)entry.Value; count++; break;
-                    case "_internal":
-                        _internal = (bool)entry.Value; count++; break;
-                    case "_checkName":
-                        _checkName = (bool)entry.Value; count++; break;
-                    case "_additionalCharacters":
-                        _additionalCharacters = (HashSet<char>)entry.Value; count++; break;
-                    case "_maxH":
-                    case "_minH":
-                        meshRefinement = true; break;
-                }
-            }
-            //
-            if (count < 6)
-            {
-                // Compatibility v 1.4.0
-                if (meshRefinement && _name == null) _name = "Test";
-                //
-                else throw new NotSupportedException();
-            }
         }
 
 

@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3282)]
-    public class UncoupledTempDispStep : HeatTransferStep
+    public partial class UncoupledTempDispStep : HeatTransferStep
     {
         // Variables                                                                                                                
 
@@ -36,22 +35,13 @@ namespace CaeModel
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S | 
                                                   ElementFieldVariable.HFL));
         }
-        //ISerializable
-        public UncoupledTempDispStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    default:
-                        break;
-                }
-            }
-        }
 
 
         // Methods                                                                                                                  
+        public override bool IsNlgeomSupported()
+        {
+            return true;
+        }
         public override bool IsPerturbationSupported()
         {
             return false;

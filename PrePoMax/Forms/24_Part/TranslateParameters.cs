@@ -22,7 +22,7 @@ using System.Drawing.Design;
 namespace PrePoMax.Forms
 {
     [PmxType(10352)]
-    public class TranslateParameters
+    public class TranslateParameters : ITransformPartsParameters
     {
         // Variables                                                                                                                      
         [PmxKey(0)] private DynamicCustomTypeDescriptor _dctd = null;
@@ -35,13 +35,21 @@ namespace PrePoMax.Forms
         [PmxKey(7)] private bool _translate;
         [PmxKey(8)] private int _numberOfCopies;
         [PmxKey(9)] private bool _twoD;
+        [NonSerialized] private string[] _partNames;
 
 
         // Properties                                                                                                               
         [Category("Data")]
-        [OrderedDisplayName(0, 10, "Operation")]
-        [DescriptionAttribute("Select the translate operation.")]
+        [OrderedDisplayName(0, 10, "Parts")]
+        [DescriptionAttribute("Select the parts to translate in the 3D view or in the model tree. " +
+                              "Hold the Shift key to add a part and the Ctrl key to remove it.")]
         [Id(1, 1)]
+        public string Parts { get { return FrmTransformParts.GetPartsText(_partNames); } set { } }
+        //
+        [Category("Data")]
+        [OrderedDisplayName(1, 10, "Operation")]
+        [DescriptionAttribute("Select the translate operation.")]
+        [Id(2, 1)]
         public bool Translate
         {
             get { return _translate; }
@@ -55,9 +63,9 @@ namespace PrePoMax.Forms
         }
         //
         [Category("Data")]
-        [OrderedDisplayName(1, 10, "Number of copies")]
+        [OrderedDisplayName(2, 10, "Number of copies")]
         [DescriptionAttribute("Enter the number of copies.")]
-        [Id(2, 1)]
+        [Id(3, 1)]
         public int NumberOfCopies
         {
             get { return _numberOfCopies; }
@@ -236,6 +244,14 @@ namespace PrePoMax.Forms
 
 
         // Methods                                                                                                                  
+        public void SetPartNames(string[] partNames)
+        {
+            _partNames = partNames;
+        }
+        public bool IsPropertyValueMissing(string propertyName)
+        {
+            return propertyName == nameof(Parts) && (_partNames == null || _partNames.Length == 0);
+        }
         public void Clear()
         {
             _translate = true;

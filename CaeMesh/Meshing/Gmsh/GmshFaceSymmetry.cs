@@ -374,11 +374,18 @@ namespace CaeMesh
             HashSet<int> visited = new HashSet<int>();
             foreach (GmshFaceLoop loop in _loops)
             {
-                double[] ends = loop.VertexPlaces.Where(place => _repeats.All(repeat =>
+                // The image and its shift depend on the loop and the repeat, not on the vertex or stretch.
+                var loopImages = new List<(GmshFaceRepeat Repeat, GmshFaceLoop Loop, double Shift)>(_repeats.Count);
+                foreach (GmshFaceRepeat repeat in _repeats)
                 {
                     GmshFaceLoop image = GetImage(loop, repeat, out double shift);
-                    double imagePlace = GetImagePlace(repeat, place, shift);
-                    return image.VertexPlaces.Any(other => image.GetGap(other, imagePlace) <= _vertexTolerance);
+                    if (image == null) return false;
+                    loopImages.Add((repeat, image, shift));
+                }
+                double[] ends = loop.VertexPlaces.Where(place => loopImages.All(image =>
+                {
+                    double imagePlace = GetImagePlace(image.Repeat, place, image.Shift);
+                    return image.Loop.VertexPlaces.Any(other => image.Loop.GetGap(other, imagePlace) <= _vertexTolerance);
                 })).ToArray();
                 bool isWhole = ends.Length == 0;
                 if (isWhole) ends = new[] { loop.VertexPlaces[0] };
@@ -386,7 +393,7 @@ namespace CaeMesh
                 {
                     double length = k + 1 < ends.Length ? ends[k + 1] - ends[k] : loop.Length - ends[k] + ends[0];
                     if (visited.Contains(GetStretchEdges(loop, ends[k], length)[0])) continue;
-                    if (!AddStretchRows(loop, ends[k], length, isWhole, visited)) return false;
+                    if (!AddStretchRows(loop, ends[k], length, isWhole, visited, loopImages)) return false;
                 }
             }
             // The cut of a part turned about the centre is there twice, so the edges of the part add up to an even number alone
@@ -394,15 +401,15 @@ namespace CaeMesh
                 _multipleSides.Add(Tuple.Create(_loops.SelectMany(loop => loop.EdgeIds).ToArray(), 2 * _repeats.Count));
             return true;
         }
-        private bool AddStretchRows(GmshFaceLoop loop, double start, double length, bool isWhole, HashSet<int> visited)
+        private bool AddStretchRows(GmshFaceLoop loop, double start, double length, bool isWhole, HashSet<int> visited,
+                                    List<(GmshFaceRepeat Repeat, GmshFaceLoop Loop, double Shift)> loopImages)
         {
             List<double> shares = new List<double> { 0 };
             List<int[]> stretches = new List<int[]>();
             List<GmshFaceLoop> stretchLoops = new List<GmshFaceLoop>();
             List<(int, bool)> images = new List<(int, bool)>();
-            foreach (GmshFaceRepeat repeat in _repeats)
+            foreach (var (repeat, image, shift) in loopImages)
             {
-                GmshFaceLoop image = GetImage(loop, repeat, out double shift);
                 double imageStart = GetImagePlace(repeat, repeat.IsMirrored ? start + length : start, shift);
                 int[] edges = isWhole ? image.EdgeIds : GetStretchEdges(image, imageStart, length);
                 foreach (int edgeId in edges)

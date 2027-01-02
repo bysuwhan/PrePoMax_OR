@@ -19,14 +19,14 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3260)]
-    public class FilmHeatTransfer : Load
+    public partial class FilmHeatTransfer : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;                    //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;             //ISerializable
-        [PmxKey(2)] private EquationContainer _sinkTemperature;     //ISerializable
-        [PmxKey(3)] private EquationContainer _filmCoefficient;     //ISerializable
-        [PmxKey(4)] protected string _coefficientAmplitudeName;     //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private EquationContainer _sinkTemperature;
+        [PmxKey(3)] private EquationContainer _filmCoefficient;
+        [PmxKey(4)] protected string _coefficientAmplitudeName;
 
 
         // Properties                                                                                                               
@@ -60,39 +60,6 @@ namespace CaeModel
             SinkTemperature = new EquationContainer(typeof(StringTemperatureConverter), sinkTemperature);
             FilmCoefficient = new EquationContainer(typeof(StringHeatTransferCoefficientConverter), filmCoefficient);
             _coefficientAmplitudeName = null;
-        }
-        public FilmHeatTransfer(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceName":
-                        _surfaceName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_sinkTemperature":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueSink)
-                            SinkTemperature = new EquationContainer(typeof(StringTemperatureConverter), valueSink);
-                        else
-                            SetSinkTemperature((EquationContainer)entry.Value, false);
-                        break;
-                    case "_filmCoefficient":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueCoefficient)
-                            FilmCoefficient = new EquationContainer(typeof(StringHeatTransferCoefficientConverter),
-                                                                    valueCoefficient);
-                        else
-                            SetFilmCoefficient((EquationContainer)entry.Value, false);
-                        break;
-                    case "_coefficientAmplitudeName":
-                        _coefficientAmplitudeName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

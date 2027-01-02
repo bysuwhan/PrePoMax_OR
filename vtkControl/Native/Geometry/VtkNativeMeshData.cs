@@ -50,6 +50,14 @@ namespace vtkControl.Native
         }
 
 
+        // Methods
+        public bool HasSameGeometry(VtkNativeMeshData other)
+        {
+            return _coordinates.AsSpan().SequenceEqual(other._coordinates) && _cells.AsSpan().SequenceEqual(other._cells) &&
+                   _cellTypes.AsSpan().SequenceEqual(other._cellTypes);
+        }
+
+
         // Static methods
         internal static int CoordinateCount(PartExchangeData data)
         {

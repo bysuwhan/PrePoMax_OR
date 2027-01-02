@@ -58,6 +58,18 @@ namespace UserControls
         {
             UpdateCurrentPageControlPositions();
         }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            BeginInvoke(new Action(UpdateCurrentPageControlPositions));
+        }
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            //
+            if (IsHandleCreated) BeginInvoke(new Action(UpdateCurrentPageControlPositions));
+        }
         //
         private void btnClose_MouseEnter(object sender, EventArgs e)
         {
@@ -279,7 +291,7 @@ namespace UserControls
         private void UpdateBackgroundWidth()
         {
             int margin = label3.Left;
-            int backgroundWidth = VScroll ? Width - SystemInformation.VerticalScrollBarWidth : Width;
+            int backgroundWidth = ClientSize.Width;
             int width = backgroundWidth - 2 * margin;
             //
             panBackground.Width = backgroundWidth;

@@ -97,7 +97,8 @@ namespace UserControls
         {
             if (ActualHeight == 0) ActualHeight = Width;
             //
-            DrawGroupBox(pe.Graphics);
+            if (DarkTheme.Enabled) DarkTheme.DrawGroup(this, pe.Graphics, _buttonRectangle.Right, _halfTextHeight);
+            else DrawGroupBox(pe.Graphics);
             DrawButton(pe.Graphics);            
         }
         void DrawGroupBox(Graphics g)
@@ -118,8 +119,11 @@ namespace UserControls
             Rectangle background = _buttonRectangle;
             //
             background.Inflate(LogicalToDeviceUnits(2), LogicalToDeviceUnits(2));
-            g.FillRectangle(SystemBrushes.Control, background);
-            //g.DrawRectangle(SystemPens.ActiveBorder, background);
+            if (DarkTheme.Enabled)
+            {
+                using (Brush brush = new SolidBrush(BackColor)) g.FillRectangle(brush, background);
+            }
+            else g.FillRectangle(SystemBrushes.Control, background);
             //
             Image image = SvgIcons.GetImage(IsCollapsed ? "Expand" : "Collapse", _buttonRectangle.Size);
             if (image != null) g.DrawImage(image, _buttonRectangle);

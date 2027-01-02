@@ -139,6 +139,11 @@ namespace CaeMesh
         /// </summary>
         public const double MaxSearchedLengthRatio = 1.5;
         /// <summary>
+        /// How much shorter a rounded side of a face with holes may be than the sides across the lattice (IsStretched): from
+        /// about there on a free mesh is as good as the grid, with fewer elements.
+        /// </summary>
+        public const double MaxRoundedLengthRatio = 1.9;
+        /// <summary>
         /// How much longer the largest elements of the grid of a face whose turns are found by search may be than its
         /// smallest, the square root of the ratio of their areas: a grid whose rows converge into a sharp corner has
         /// its smallest elements there.
@@ -169,10 +174,10 @@ namespace CaeMesh
         /// what is found does not depend on where the loops of a face start or which way they run (TurnLoop), and a face
         /// of one loop whose grid is poor from its first vertex is judged from every vertex of its loop, the best kept;
         /// without it every loop runs from where the edges of the face start it. With isWanted only the faces it takes
-        /// are judged.
+        /// are judged. A face with holes whose grid is stretched (IsStretched) is not returned but added to stretchedFaces.
         /// </summary>
         public static SubmapFace[] Detect(FeMesh mesh, BasePart part, double transfiniteAngleDeg, bool anyLoopStart,
-                                          Func<int, bool> isWanted = null)
+                                          Func<int, bool> isWanted = null, ICollection<SubmapFace> stretchedFaces = null)
         {
             VisualizationData vis = part.Visualization;
             if (vis == null || vis.FaceCount == 0 || vis.FaceEdgeIds == null || vis.CellIdsByFace == null)
@@ -197,9 +202,33 @@ namespace CaeMesh
             List<SubmapFace> submapFaces = new List<SubmapFace>();
             foreach (var submapFace in detected)
             {
-                if (submapFace != null) submapFaces.Add(submapFace);
+                if (submapFace == null) continue;
+                if (IsStretched(vis, submapFace)) stretchedFaces?.Add(submapFace);
+                else submapFaces.Add(submapFace);
             }
             return submapFaces.ToArray();
+        }
+        /// <summary>
+        /// Whether a side of a face with holes, that lies for the most part on edges the lattice turns on, is shorter than the
+        /// sides across the lattice by more than MaxRoundedLengthRatio. Both carry as many elements, so a rounded end takes
+        /// those of a much longer straight one, where its rows run together as well.
+        /// </summary>
+        private static bool IsStretched(VisualizationData vis, SubmapFace face)
+        {
+            if (!face.HasHoles || !face.HasTurnEdges) return false;
+            double[] edgeLengths = face.GetLogicalEdgeLengths(Array.ConvertAll(face.EdgeIds, edgeId => vis.EdgeLengths[edgeId]));
+            int[] directions = face.LogicalEdgeDirections;
+            int[] edgeIds = face.LogicalEdgeIds;
+            HashSet<int> turnEdgeIds = new HashSet<int>(face.TurnEdgeIds);
+            double[] lengths = new double[4];
+            double[] roundedLengths = new double[4];
+            for (int k = 0; k < edgeLengths.Length; k++)
+            {
+                lengths[directions[k]] += edgeLengths[k];
+                if (turnEdgeIds.Contains(edgeIds[k])) roundedLengths[directions[k]] += edgeLengths[k];
+            }
+            return Enumerable.Range(0, 4).Any(d => roundedLengths[d] > 0.5 * lengths[d] &&
+                                                   lengths[(d + 2) % 4] > MaxRoundedLengthRatio * lengths[d]);
         }
         /// <summary>
         /// Whether a vertex with the given interior angle is an end (1), a side (0) or a corner (-1) of a submapped face;

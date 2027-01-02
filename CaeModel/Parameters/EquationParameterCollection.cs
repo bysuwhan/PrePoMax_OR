@@ -11,6 +11,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Data.Common;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using CaeGlobals;
@@ -24,6 +25,7 @@ namespace CaeModel
         // Variables                                                                                                                
         [PmxKey(0)] private CaeGlobals.OrderedDictionary<string, EquationParameter> _parameters;
         [PmxKey(1)] private CaeGlobals.OrderedDictionary<string, EquationParameter> _overriddenParameters;
+        [NonSerialized] private HashSet<string> _usedOverriddenNames;
 
 
         // Properties                                                                                                               
@@ -35,7 +37,7 @@ namespace CaeModel
                 EquationParameter parameter;
                 if (_overriddenParameters.TryGetValue(name, out parameter))
                 {
-                    KeepDescription(parameter, value);
+                    UseOverriddenParameter(parameter, value);
                     _parameters[name] = parameter;
                 }
                 else _parameters[name] = value;
@@ -85,17 +87,27 @@ namespace CaeModel
             EquationParameter parameter;
             if (_overriddenParameters.TryGetValue(name, out parameter))
             {
-                KeepDescription(parameter, value);
+                UseOverriddenParameter(parameter, value);
                 _parameters.Add(name, parameter);
             }
             else _parameters.Add(name, value);
         }
         // An overridden parameter is built from a value alone, and it replaces the parameter of the model
         // rather than only its equation, so the description the model carries would be lost with it
-        private static void KeepDescription(EquationParameter overriddenParameter, EquationParameter parameter)
+        private void UseOverriddenParameter(EquationParameter overriddenParameter, EquationParameter parameter)
         {
+            if (_usedOverriddenNames == null) _usedOverriddenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _usedOverriddenNames.Add(overriddenParameter.Name);
+            //
             if (overriddenParameter.Description == null && parameter != null)
                 overriddenParameter.Description = parameter.Description;
+        }
+        // A parameter the model has now or had while it was built, before the history renamed or removed it, is used
+        public string[] GetUnusedOverriddenParameterNames()
+        {
+            return _overriddenParameters.Keys.Where(name => !_parameters.ContainsKey(name) &&
+                                                            (_usedOverriddenNames == null ||
+                                                             !_usedOverriddenNames.Contains(name))).ToArray();
         }
         public void AddOverriddenParametersFromString(string parametersString,
                                                       Dictionary<string, object> propertyParameters = null)
@@ -139,7 +151,7 @@ namespace CaeModel
             EquationParameter op;
             if (_overriddenParameters.TryGetValue(parameter.Name, out op))
             {
-                KeepDescription(op, parameter);
+                UseOverriddenParameter(op, parameter);
                 _parameters.Replace(oldName, parameter.Name, op);
             }
             else _parameters.Replace(oldName, parameter.Name, parameter);

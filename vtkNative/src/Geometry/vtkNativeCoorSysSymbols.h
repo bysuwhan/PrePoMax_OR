@@ -34,6 +34,7 @@ namespace vtkn
 
         void SetRenderer(vtkRenderer* renderer);
         // A null color restores the per axis colors
+        void SetDarkBackground(bool dark);
         void SetOverrideColor(const double* color);
         void AddSymbol(const std::string& name, const double origin[3], const double axisDirections[3][3],
                        const std::array<std::string, 3>& labels, double symbolSize);
@@ -72,6 +73,7 @@ namespace vtkn
         double LabelUnscaledShaftLength = 0;
         double PixelScale = 1;
         unsigned int LabelFontGeneration = 0;
+        bool DarkBackground = false;
         bool HasOverrideColor = false;
         double OverrideColor[3] = { 0, 0, 0 };
         vtkSmartPointer<vtkCoordinate> OriginCoordinate;

@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,7 +17,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3202)]
-    public class PointMassSection : MassSection
+    public partial class PointMassSection : MassSection
     {
         // Variables                                                                                                                
 
@@ -29,10 +28,6 @@ namespace CaeModel
         // Constructors                                                                                                             
         public PointMassSection(string name, string regionName, RegionTypeEnum regionType, double mass, bool twoD)
             : base(name, regionName, regionType, mass, twoD)
-        {
-        }
-        public PointMassSection(SerializationInfo info, StreamingContext context)
-            : base(info, context)
         {
         }
 

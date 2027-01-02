@@ -12,14 +12,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3275)]
-    public class SlipWearStep : StaticStep
+    public partial class SlipWearStep : StaticStep
     {
         // Variables                                                                                                                
 
@@ -38,19 +37,6 @@ namespace CaeModel
             if (addFieldOutputs)
             {
                 AddFieldOutput(new ContactFieldOutput("CF-Output-1", ContactFieldVariable.CDIS));
-            }
-        }
-        //ISerializable
-        public SlipWearStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                //switch (entry.Name)
-                //{
-                //    case "_numOfCycles":
-                //        _numOfCycles = (int)entry.Value; break;
-                //}
             }
         }
     }

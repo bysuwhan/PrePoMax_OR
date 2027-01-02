@@ -29,6 +29,7 @@ namespace FileInOut.Output.Calculix
         [PmxKey(3)] private ModelSpaceEnum _modelSpace;
         [PmxKey(4)] private IDictionary<string, CalReferencePoint> _calReferencePoints;
         [PmxKey(5)] private Dictionary<int, double[]> _deformations;
+        [NonSerialized] private bool _allDigits;
 
 
         // Constructor                                                                                                              
@@ -43,6 +44,10 @@ namespace FileInOut.Output.Calculix
             _modelSpace = model.Properties.ModelSpace;
             _calReferencePoints = referencePoints;
             _deformations = deformations;
+            // CalculiX looks for two nodes with the same position along the axis of a cyclic symmetry, with a tolerance of
+            // 1E-10. Along a global axis nine digits hide the differences of the mesh, along any other axis they make them
+            _allDigits = model.Constraints.Any(entry => entry.Value is CyclicSymmetry cs && cs.Active &&
+                                                        !cs.IsAxisAlongGlobalAxis());
         }
 
 
@@ -126,7 +131,11 @@ namespace FileInOut.Output.Calculix
                 }
                 //
                 if (_modelSpace == ModelSpaceEnum.ThreeD)
-                    sb.AppendLine($"{node.Id}, {node.X:E8}, {node.Y:E8}, {node.Z:E8}");
+                {
+                    if (_allDigits) sb.Append(node.Id).Append(", ").Append(node.X.ToCalculiX20String()).Append(", ")
+                                      .Append(node.Y.ToCalculiX20String()).Append(", ").AppendLine(node.Z.ToCalculiX20String());
+                    else sb.AppendLine($"{node.Id}, {node.X:E8}, {node.Y:E8}, {node.Z:E8}");
+                }
                 else if (_modelSpace.IsTwoD())
                     sb.AppendLine($"{node.Id}, {node.X:E8}, {node.Y:E8}");
                 else throw new NotSupportedException();

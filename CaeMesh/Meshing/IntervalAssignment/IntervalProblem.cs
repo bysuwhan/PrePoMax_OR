@@ -101,6 +101,16 @@ namespace CaeMesh
             _hardSetSolutions = null;
         }
         /// <summary>
+        /// Raises the number of elements the edge aims at to the given number, keeping a larger one.
+        /// </summary>
+        public void RaiseTarget(int edgeId, int target)
+        {
+            AddEdge(edgeId);
+            if (_edgeIdTarget[edgeId] >= target) return;
+            _edgeIdTarget[edgeId] = target;
+            _hardSetSolutions = null;
+        }
+        /// <summary>
         /// How much more a deviation from the target of the edge costs than that of another edge.
         /// </summary>
         public void SetWeight(int edgeId, double weight)

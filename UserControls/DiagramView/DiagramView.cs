@@ -17,7 +17,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using CaeGlobals;
-using ZedGraph;
 
 namespace UserControls
 {
@@ -43,11 +42,29 @@ namespace UserControls
         public FrmDiagramView()
         {
             InitializeComponent();
+            UserControls.DarkTheme.Apply(this);
             UserControls.FormDpiScaler.Attach(this);
+            plotView.SetFont("Arial", 14);
+            plotView.PlotLegend.ShowBorder = true;
             //
             XAxisTitle = "X axis";
             YAxisTitle = "Data";
             StartPlotAtZero = false;
+        }
+
+
+        // Overrides                                                                                                                
+        protected override void SetVisibleCore(bool value)
+        {
+            bool cloaked = CaeGlobals.PaintedShow.Begin(this, value);
+            try
+            {
+                base.SetVisibleCore(value);
+            }
+            finally
+            {
+                CaeGlobals.PaintedShow.End(this, cloaked);
+            }
         }
 
 
@@ -134,33 +151,26 @@ namespace UserControls
         }
         private void PlotData()
         {
-            zedGraph.GraphPane.CurveList.Clear();
-            ZedGraph.LineItem newCurve;
+            plotView.ClearCurves();
             string name;
             for (int i = 0; i < _yAvg.Length; i++)
             {
                 if (CurveNames != null && CurveNames.Length > i) name = CurveNames[i];
                 else name = i.ToString();
                 //
-                newCurve = zedGraph.GraphPane.AddCurve(name, _xAvg, _yAvg[i], colors[i % colors.Length], SymbolType.Circle);
-                newCurve.Line.IsAntiAlias = true;
-                newCurve.Symbol.IsVisible = true;
+                Color color = DarkTheme.DefaultCurveColor(colors[i % colors.Length]);
+                PlotCurve curve = new PlotCurve(name, _xAvg, _yAvg[i], color);
+                curve.SymbolSize = 8;
+                curve.SymbolFilled = false;
+                plotView.AddCurve(curve);
             }
-            zedGraph.GraphPane.Title.IsVisible = false;
-            zedGraph.GraphPane.Legend.Position = LegendPos.TopCenter;
-            zedGraph.GraphPane.Legend.IsVisible = (CurveNames != null && CurveNames.Length > 1);
-            zedGraph.GraphPane.XAxis.Title.Text = XAxisTitle;
-            zedGraph.GraphPane.YAxis.Title.Text = YAxisTitle;
+            plotView.PlotLegend.Visible = CurveNames != null && CurveNames.Length > 1;
+            plotView.XAxis.Title = XAxisTitle;
+            plotView.YAxis.Title = YAxisTitle;
             // Add 0,0 point
-            if (StartPlotAtZero)
-            { 
-            zedGraph.GraphPane.XAxis.Scale.Min = 0;
-            zedGraph.GraphPane.YAxis.Scale.Min = 0;
-            }
-            //zedGraph.RestoreScale(zedGraph.GraphPane);
-            zedGraph.AxisChange();
-            zedGraph.RestoreScale(zedGraph.GraphPane);
-            zedGraph.ZoomOut(zedGraph.GraphPane);
+            plotView.XAxis.FixedMin = StartPlotAtZero ? 0 : null;
+            plotView.YAxis.FixedMin = StartPlotAtZero ? 0 : null;
+            plotView.RestoreDefaultScale();
         }
 
         

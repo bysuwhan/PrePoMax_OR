@@ -347,7 +347,8 @@ namespace PrePoMax.Settings
         //
         [CategoryAttribute("Results")]
         [OrderedDisplayName(0, 10, "Undeformed wireframe color")]
-        [DescriptionAttribute("Select the color of the undeformed model drawn as a wireframe.")]
+        [DescriptionAttribute("Select the color of the undeformed model drawn as a wireframe. " +
+                              "Black is drawn light on a dark background.")]
         [Id(1, 6)]
         [Editor(typeof(UserControls.ColorEditorEx), typeof(UITypeEditor))]
         public Color UndeformedWireModelColor

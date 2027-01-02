@@ -23,7 +23,11 @@ namespace PrePoMax.Forms
     public class ViewSplitByExtrudedEdges : ViewGeometryFeature
     {
         // Variables
+        private const string _selectedDirectionName = "Selected direction";
+        private const string _vectorName = "Vector";
+        //
         [PmxKey(0)] private SplitByExtrudedEdges _splitByExtrudedEdges;
+        [NonSerialized] private bool _enterVector;
 
 
         // Properties
@@ -41,12 +45,36 @@ namespace PrePoMax.Forms
         [CategoryAttribute("Direction")]
         [OrderedDisplayName(0, 10, "Defined by")]
         [DescriptionAttribute("Select how the sweep direction is defined: by picking the geometry that " +
-                              "gives it, or by entering its components.")]
+                              "gives it, by entering its components, or along a coordinate axis. Choose " +
+                              "Reverse to flip the current direction.")]
         [Id(1, 3)]
-        public SplitExtrusionDirectionTypeEnum DirectionType
+        public string DirectionDefinition
         {
-            get { return _splitByExtrudedEdges.DirectionType; }
-            set { _splitByExtrudedEdges.DirectionType = value; UpdateVisibility(); }
+            get
+            {
+                if (_splitByExtrudedEdges.DirectionType == SplitExtrusionDirectionTypeEnum.Selected)
+                    return _selectedDirectionName;
+                //
+                return (_enterVector ? null : DirectionNames.GetAxisName(_splitByExtrudedEdges.Direction)) ?? _vectorName;
+            }
+            set
+            {
+                double[] direction;
+                if (value == _selectedDirectionName)
+                    _splitByExtrudedEdges.DirectionType = SplitExtrusionDirectionTypeEnum.Selected;
+                else if (value == _vectorName)
+                {
+                    _splitByExtrudedEdges.DirectionType = SplitExtrusionDirectionTypeEnum.Vector;
+                    _enterVector = true;
+                }
+                else if (DirectionNames.TryGetDirection(value, _splitByExtrudedEdges.Direction, out direction))
+                {
+                    _splitByExtrudedEdges.DirectionType = SplitExtrusionDirectionTypeEnum.Vector;
+                    _splitByExtrudedEdges.Direction = direction;
+                    _enterVector = false;
+                }
+                UpdateVisibility();
+            }
         }
         //
         [CategoryAttribute("Direction")]
@@ -70,7 +98,7 @@ namespace PrePoMax.Forms
         public double Dx
         {
             get { return _splitByExtrudedEdges.Direction[0]; }
-            set { _splitByExtrudedEdges.Direction[0] = value; }
+            set { SetDirectionComponent(0, value); }
         }
         //
         [CategoryAttribute("Direction")]
@@ -80,7 +108,7 @@ namespace PrePoMax.Forms
         public double Dy
         {
             get { return _splitByExtrudedEdges.Direction[1]; }
-            set { _splitByExtrudedEdges.Direction[1] = value; }
+            set { SetDirectionComponent(1, value); }
         }
         //
         [CategoryAttribute("Direction")]
@@ -90,7 +118,7 @@ namespace PrePoMax.Forms
         public double Dz
         {
             get { return _splitByExtrudedEdges.Direction[2]; }
-            set { _splitByExtrudedEdges.Direction[2] = value; }
+            set { SetDirectionComponent(2, value); }
         }
         //
         [CategoryAttribute("Length")]
@@ -132,11 +160,19 @@ namespace PrePoMax.Forms
             _splitByExtrudedEdges = splitByExtrudedEdges;                   // 1 command
             _dctd = ProviderInstaller.Install(this);                        // 2 command
             //
+            DirectionNames.SetStandardValues(_dctd.GetProperty(nameof(DirectionDefinition)),
+                                             new string[] { _selectedDirectionName, _vectorName }, 3, true);
+            //
             UpdateVisibility();
         }
 
 
         // Methods
+        private void SetDirectionComponent(int axisId, double value)
+        {
+            _splitByExtrudedEdges.Direction[axisId] = value;
+            _enterVector = false;
+        }
         public override GeometryFeature GetBase()
         {
             return _splitByExtrudedEdges;

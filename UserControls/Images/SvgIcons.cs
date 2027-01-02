@@ -30,6 +30,7 @@ namespace UserControls
         private const string _prefix = "SvgIcon.";
         private const string _extension = ".svg";
         private const int _maxResourceImageSize = 64;
+        private static readonly Dictionary<SvgImage, SvgImage> _darkDrawings = new Dictionary<SvgImage, SvgImage>();
         private static readonly Dictionary<string, SvgImage> _drawingsByName = new Dictionary<string, SvgImage>();
         private static readonly Dictionary<string, SvgImage> _drawings = new Dictionary<string, SvgImage>();
         private static readonly ConditionalWeakTable<Image, string> _pixelKeys = new ConditionalWeakTable<Image, string>();
@@ -52,7 +53,9 @@ namespace UserControls
                 {
                     using (StreamReader reader = new StreamReader(assembly.GetManifestResourceStream(name)))
                     {
-                        drawing = SvgImage.Parse(reader.ReadToEnd());
+                        string source = reader.ReadToEnd();
+                        drawing = SvgImage.Parse(source, false);
+                        _darkDrawings.Add(drawing, SvgImage.Parse(source, true));
                     }
                     _drawingsByName.Add(resourceName, drawing);
                 }
@@ -127,11 +130,26 @@ namespace UserControls
             Image drawnImage;
             if (!_drawnImages.TryGetValue(key, out drawnImage))
             {
-                drawnImage = drawing.Render(size);
+                drawnImage = (DarkTheme.Enabled ? _darkDrawings[drawing] : drawing).Render(size);
                 _drawnImages.Add(key, drawnImage);
                 _drawingsOfDrawnImages.Add(drawnImage, drawing);
             }
             return drawnImage;
+        }
+        // Tool strips and buttons keep references to these bitmaps, while tree image lists copy their pixels.
+        internal static void RefreshPalette()
+        {
+            foreach (var entry in _drawnImages)
+            {
+                SvgImage drawing = entry.Key.Item1;
+                if (DarkTheme.Enabled) drawing = _darkDrawings[drawing];
+                using (Image replacement = drawing.Render(entry.Key.Item2))
+                using (Graphics graphics = Graphics.FromImage(entry.Value))
+                {
+                    graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                    graphics.DrawImageUnscaled(replacement, 0, 0);
+                }
+            }
         }
         private static string GetPixelKey(Image image)
         {

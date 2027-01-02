@@ -14,13 +14,12 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.Drawing;
 
 namespace CaeModel
 {
     [PmxType(3210)]
-    public class FixedBC : BoundaryCondition
+    public partial class FixedBC : BoundaryCondition
     {
         // Variables                                                                                                                
 
@@ -31,10 +30,6 @@ namespace CaeModel
         // Constructors                                                                                                             
         public FixedBC(string name, string regionName, RegionTypeEnum regionType, bool twoD)
             : base(name, regionName, regionType, twoD, false, 0)
-        {
-        }
-        public FixedBC(SerializationInfo info, StreamingContext context)
-           : base(info, context)
         {
         }
         

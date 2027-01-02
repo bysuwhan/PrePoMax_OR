@@ -26,6 +26,7 @@ namespace PrePoMax.Forms
     {
         // Variables                                                                                                                
         private Controller _controller;
+        private string _armedPropertyName;
         private ViewFollowerViewParameters _viewFollowerViewParameters;
 
 
@@ -70,7 +71,8 @@ namespace PrePoMax.Forms
             {
                 if (this.Visible)
                 {
-                    this.Enabled = true;    // activating selection disables the form
+                    _armedPropertyName = null;
+                    ArmSelectedRow();
                 }
                 else
                 {
@@ -85,6 +87,10 @@ namespace PrePoMax.Forms
             {
                 ExceptionTools.Show(this, ex);
             }
+        }
+        private void propertyGrid_SelectedGridItemChanged(object sender, SelectedGridItemChangedEventArgs e)
+        {
+            if (Visible) ArmSelectedRow();
         }
         private void propertyGrid_PropertyValueChanged(object s, PropertyValueChangedEventArgs e)
         {
@@ -164,7 +170,7 @@ namespace PrePoMax.Forms
         public void PickedIds(int[] ids)
         {
             bool selectionFinished = false;
-            if (ids != null)
+            if (ids != null && SinglePointDataEditor.IsPointRowSelected(propertyGrid))
             {
                 string propertyName = propertyGrid.SelectedGridItem.PropertyDescriptor.Name;
                 if (propertyName == nameof(_viewFollowerViewParameters.CenterNodeItemSetData))
@@ -199,13 +205,22 @@ namespace PrePoMax.Forms
             if (selectionFinished)
             {
                 propertyGrid.Refresh();
-                this.Enabled = true;    // activating selection disables the form
-                _controller.ClearSelectionHistoryAndCallSelectionChanged();
-                _controller.SetSelectByToOff();
-                _controller.Selection.SelectItem = vtkSelectItem.None;
-                //
+                // The row stays armed, so that another pick can correct this one
                 HighlightFollowerView();
             }
+        }
+        private void ArmSelectedRow()
+        {
+            string propertyName = null;
+            if (propertyGrid.SelectedGridItem != null && propertyGrid.SelectedGridItem.PropertyDescriptor != null)
+                propertyName = propertyGrid.SelectedGridItem.PropertyDescriptor.Name;
+            if (propertyName == _armedPropertyName) return;
+            _armedPropertyName = propertyName;
+            // Nodes picked for the previous row
+            HighlightFollowerView();
+            //
+            if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
+            else _controller.SetSelectByToOff();
         }
         private void HighlightFollowerView()
         {

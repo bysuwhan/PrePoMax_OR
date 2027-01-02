@@ -180,7 +180,7 @@ namespace CaeMesh
                     neighbours[b].Add(a);
                 }
             }
-            HashSet<long> elementPairs = new HashSet<long>();
+            HashSet<long> elementPairs = new HashSet<long>(MeshEdgeComparer.Instance);
             foreach (var element in elements)
             {
                 foreach (var a in element)

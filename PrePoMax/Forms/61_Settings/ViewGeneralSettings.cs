@@ -186,6 +186,20 @@ namespace PrePoMax.Settings
             set { _generalSettings.RunHistoryPostprocessing = value; }
         }
         //
+        [Category("Appearance")]
+        [OrderedDisplayName(0, 10, "Theme")]
+        [Description("Apply the theme to windows, icons and the 3D background. System follows the app mode of Windows. " +
+                     "Customize the background under Graphics.")]
+        [Id(1, 6)]
+        public ThemeEnum Theme
+        {
+            get { return _generalSettings.Theme; }
+            set { _generalSettings.Theme = value; }
+        }
+        //
+        [Browsable(false)]
+        public bool DarkMode { get { return _generalSettings.DarkMode; } }
+        //
         [Category("Property editor")]
         [OrderedDisplayName(0, 10, "Show all properties")]
         [Description("Select yes to always show the amplitude, coordinate system and distribution selection properties.")]

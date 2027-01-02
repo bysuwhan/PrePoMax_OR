@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -19,10 +18,10 @@ using DynamicTypeDescriptor;
 namespace CaeMesh
 {
     [PmxType(2147)]
-    public class FeMeshRefinement : MeshSetupItem
+    public partial class FeMeshRefinement : MeshSetupItem
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private double _meshSize;           //ISerializable
+        [PmxKey(0)] private double _meshSize;
 
 
         // Properties                                                                                                               
@@ -47,20 +46,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(meshRefinement);
-        }
-        public FeMeshRefinement(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_meshSize":
-                        _meshSize = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

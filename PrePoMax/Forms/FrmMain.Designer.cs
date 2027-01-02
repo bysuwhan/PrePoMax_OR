@@ -1517,6 +1517,8 @@ namespace PrePoMax
             // 
             this.tsmiSaveAs.Image = global::PrePoMax.Properties.Resources.Save_as;
             this.tsmiSaveAs.Name = "tsmiSaveAs";
+            this.tsmiSaveAs.ShortcutKeys = ((System.Windows.Forms.Keys)(((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Shift) 
+            | System.Windows.Forms.Keys.S)));
             this.tsmiSaveAs.Size = new System.Drawing.Size(219, 22);
             this.tsmiSaveAs.Text = "Save As";
             this.tsmiSaveAs.Click += new System.EventHandler(this.tsmiSaveAs_Click);
@@ -1816,6 +1818,7 @@ namespace PrePoMax
             // 
             this.tsmiFrontView.Image = global::PrePoMax.Properties.Resources.Front;
             this.tsmiFrontView.Name = "tsmiFrontView";
+            this.tsmiFrontView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D1)));
             this.tsmiFrontView.Size = new System.Drawing.Size(151, 22);
             this.tsmiFrontView.Text = "Front View";
             this.tsmiFrontView.Click += new System.EventHandler(this.tsmiFrontView_Click);
@@ -1824,6 +1827,7 @@ namespace PrePoMax
             // 
             this.tsmiBackView.Image = global::PrePoMax.Properties.Resources.Back;
             this.tsmiBackView.Name = "tsmiBackView";
+            this.tsmiBackView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D2)));
             this.tsmiBackView.Size = new System.Drawing.Size(151, 22);
             this.tsmiBackView.Text = "Back View";
             this.tsmiBackView.Click += new System.EventHandler(this.tsmiBackView_Click);
@@ -1832,6 +1836,7 @@ namespace PrePoMax
             // 
             this.tsmiTopView.Image = global::PrePoMax.Properties.Resources.Top;
             this.tsmiTopView.Name = "tsmiTopView";
+            this.tsmiTopView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D5)));
             this.tsmiTopView.Size = new System.Drawing.Size(151, 22);
             this.tsmiTopView.Text = "Top View";
             this.tsmiTopView.Click += new System.EventHandler(this.tsmiTopView_Click);
@@ -1840,6 +1845,7 @@ namespace PrePoMax
             // 
             this.tsmiBottomView.Image = global::PrePoMax.Properties.Resources.Bottom;
             this.tsmiBottomView.Name = "tsmiBottomView";
+            this.tsmiBottomView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D6)));
             this.tsmiBottomView.Size = new System.Drawing.Size(151, 22);
             this.tsmiBottomView.Text = "Bottom View";
             this.tsmiBottomView.Click += new System.EventHandler(this.tsmiBottomView_Click);
@@ -1848,6 +1854,7 @@ namespace PrePoMax
             // 
             this.tsmiLeftView.Image = global::PrePoMax.Properties.Resources.Left;
             this.tsmiLeftView.Name = "tsmiLeftView";
+            this.tsmiLeftView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D3)));
             this.tsmiLeftView.Size = new System.Drawing.Size(151, 22);
             this.tsmiLeftView.Text = "Left View";
             this.tsmiLeftView.Click += new System.EventHandler(this.tsmiLeftView_Click);
@@ -1856,6 +1863,7 @@ namespace PrePoMax
             // 
             this.tsmiRightView.Image = global::PrePoMax.Properties.Resources.Right;
             this.tsmiRightView.Name = "tsmiRightView";
+            this.tsmiRightView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D4)));
             this.tsmiRightView.Size = new System.Drawing.Size(151, 22);
             this.tsmiRightView.Text = "Right View";
             this.tsmiRightView.Click += new System.EventHandler(this.tsmiRightView_Click);
@@ -1864,6 +1872,7 @@ namespace PrePoMax
             // 
             this.tsmiNormalView.Image = global::PrePoMax.Properties.Resources.Normal;
             this.tsmiNormalView.Name = "tsmiNormalView";
+            this.tsmiNormalView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D8)));
             this.tsmiNormalView.Size = new System.Drawing.Size(151, 22);
             this.tsmiNormalView.Text = "Normal View";
             this.tsmiNormalView.Click += new System.EventHandler(this.tsmiNormalView_Click);
@@ -1880,6 +1889,7 @@ namespace PrePoMax
             // 
             this.tsmiIsometricView.Image = global::PrePoMax.Properties.Resources.Isometric;
             this.tsmiIsometricView.Name = "tsmiIsometricView";
+            this.tsmiIsometricView.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.D7)));
             this.tsmiIsometricView.Size = new System.Drawing.Size(151, 22);
             this.tsmiIsometricView.Text = "Isometric View";
             this.tsmiIsometricView.Click += new System.EventHandler(this.tsmiIsometricView_Click);
@@ -1903,6 +1913,7 @@ namespace PrePoMax
             // 
             this.tsmiZoomToFit.Image = global::PrePoMax.Properties.Resources.ZoomToFit;
             this.tsmiZoomToFit.Name = "tsmiZoomToFit";
+            this.tsmiZoomToFit.ShortcutKeys = System.Windows.Forms.Keys.F3;
             this.tsmiZoomToFit.Size = new System.Drawing.Size(236, 22);
             this.tsmiZoomToFit.Text = "Zoom to Fit";
             this.tsmiZoomToFit.Click += new System.EventHandler(this.tsmiZoomToFit_Click);
@@ -2418,7 +2429,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyGeometryParts
             // 
-            this.tsmiShowOnlyGeometryParts.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyGeometryParts.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyGeometryParts.Name = "tsmiShowOnlyGeometryParts";
             this.tsmiShowOnlyGeometryParts.Size = new System.Drawing.Size(211, 22);
             this.tsmiShowOnlyGeometryParts.Text = "Show Only";
@@ -2761,6 +2772,7 @@ namespace PrePoMax
             // 
             this.tsmiCreateMesh.Image = global::PrePoMax.Properties.Resources.Part;
             this.tsmiCreateMesh.Name = "tsmiCreateMesh";
+            this.tsmiCreateMesh.ShortcutKeys = System.Windows.Forms.Keys.F4;
             this.tsmiCreateMesh.Size = new System.Drawing.Size(176, 22);
             this.tsmiCreateMesh.Text = "Create Mesh";
             this.tsmiCreateMesh.Click += new System.EventHandler(this.tsmiCreateMesh_Click);
@@ -3008,7 +3020,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyModelParts
             // 
-            this.tsmiShowOnlyModelParts.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyModelParts.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyModelParts.Name = "tsmiShowOnlyModelParts";
             this.tsmiShowOnlyModelParts.Size = new System.Drawing.Size(163, 22);
             this.tsmiShowOnlyModelParts.Text = "Show Only";
@@ -3273,7 +3285,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyModelReferencePoint
             // 
-            this.tsmiShowOnlyModelReferencePoint.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyModelReferencePoint.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyModelReferencePoint.Name = "tsmiShowOnlyModelReferencePoint";
             this.tsmiShowOnlyModelReferencePoint.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyModelReferencePoint.Text = "Show Only";
@@ -3353,7 +3365,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyModelCoordinateSystem
             // 
-            this.tsmiShowOnlyModelCoordinateSystem.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyModelCoordinateSystem.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyModelCoordinateSystem.Name = "tsmiShowOnlyModelCoordinateSystem";
             this.tsmiShowOnlyModelCoordinateSystem.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyModelCoordinateSystem.Text = "Show Only";
@@ -4492,6 +4504,7 @@ namespace PrePoMax
             // 
             this.tsmiRunAnalysis.Image = global::PrePoMax.Properties.Resources.Run;
             this.tsmiRunAnalysis.Name = "tsmiRunAnalysis";
+            this.tsmiRunAnalysis.ShortcutKeys = System.Windows.Forms.Keys.F5;
             this.tsmiRunAnalysis.Size = new System.Drawing.Size(144, 22);
             this.tsmiRunAnalysis.Text = "Run";
             this.tsmiRunAnalysis.Click += new System.EventHandler(this.tsmiRunAnalysis_Click);
@@ -4506,6 +4519,7 @@ namespace PrePoMax
             // tsmiMonitorAnalysis
             // 
             this.tsmiMonitorAnalysis.Name = "tsmiMonitorAnalysis";
+            this.tsmiMonitorAnalysis.ShortcutKeys = System.Windows.Forms.Keys.F6;
             this.tsmiMonitorAnalysis.Size = new System.Drawing.Size(144, 22);
             this.tsmiMonitorAnalysis.Text = "Monitor";
             this.tsmiMonitorAnalysis.Click += new System.EventHandler(this.tsmiMonitorAnalysis_Click);
@@ -4513,6 +4527,7 @@ namespace PrePoMax
             // tsmiResultsAnalysis
             // 
             this.tsmiResultsAnalysis.Name = "tsmiResultsAnalysis";
+            this.tsmiResultsAnalysis.ShortcutKeys = System.Windows.Forms.Keys.F7;
             this.tsmiResultsAnalysis.Size = new System.Drawing.Size(144, 22);
             this.tsmiResultsAnalysis.Text = "Results";
             this.tsmiResultsAnalysis.Click += new System.EventHandler(this.tsmiResultsAnalysis_Click);
@@ -4613,7 +4628,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyResultParts
             // 
-            this.tsmiShowOnlyResultParts.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyResultParts.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyResultParts.Name = "tsmiShowOnlyResultParts";
             this.tsmiShowOnlyResultParts.Size = new System.Drawing.Size(208, 22);
             this.tsmiShowOnlyResultParts.Text = "Show Only";
@@ -4750,7 +4765,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyResultReferencePoint
             // 
-            this.tsmiShowOnlyResultReferencePoint.Image = global::PrePoMax.Properties.Resources.Show;
+            this.tsmiShowOnlyResultReferencePoint.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyResultReferencePoint.Name = "tsmiShowOnlyResultReferencePoint";
             this.tsmiShowOnlyResultReferencePoint.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyResultReferencePoint.Text = "Show Only";
@@ -4828,6 +4843,7 @@ namespace PrePoMax
             // 
             // tsmiShowOnlyResultCoordinateSystem
             // 
+            this.tsmiShowOnlyResultCoordinateSystem.Image = global::PrePoMax.Properties.Resources.ShowOnly;
             this.tsmiShowOnlyResultCoordinateSystem.Name = "tsmiShowOnlyResultCoordinateSystem";
             this.tsmiShowOnlyResultCoordinateSystem.Size = new System.Drawing.Size(131, 22);
             this.tsmiShowOnlyResultCoordinateSystem.Text = "Show Only";
@@ -5547,7 +5563,7 @@ namespace PrePoMax
             this.MainMenuStrip = this.menuStripMain;
             this.MinimumSize = new System.Drawing.Size(600, 400);
             this.Name = "FrmMain";
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
+            this.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
             this.Text = "PrePoMax";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.FrmMain_FormClosing);
             this.Load += new System.EventHandler(this.FrmMain_Load);

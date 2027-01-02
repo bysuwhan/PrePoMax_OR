@@ -18,7 +18,6 @@ using System.Threading;
 using System.Management;
 using System.ComponentModel;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.Windows;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
@@ -51,24 +50,24 @@ namespace CaeJob
     public partial class AnalysisJob : NamedClass
     {
         // Variables                                                                                                                        
-        [PmxKey(0)] protected string _workDirectory;                                // ISerializable
-        [PmxKey(1)] protected string _executable;                                   // ISerializable
-        [PmxKey(2)] protected string _argument;                                     // ISerializable
-        [PmxKey(3)] protected bool _compatibilityMode;                              // ISerializable
-        [PmxKey(4)] protected JobStatus _jobStatus;                                 // ISerializable
-        [PmxKey(5)] protected int _numCPUs;                                         // ISerializable
-        [PmxKey(6)] protected List<EnvironmentVariable> _environmentVariables;      // ISerializable
-        [PmxKey(7)] protected long _datFileLength;                                  // ISerializable
-        [PmxKey(8)] protected string _datFileContents;                              // ISerializable
-        [PmxKey(9)] protected long _statusFileLength;                               // ISerializable
-        [PmxKey(10)] protected string _statusFileContents;                           // ISerializable
-        [PmxKey(11)] protected long _convergenceFileLength;                          // ISerializable
-        [PmxKey(12)] protected string _convergenceFileContents;                      // ISerializable
-        [PmxKey(13)] protected DateTime _endTime;                                    // ISerializable
-        [PmxKey(14)] protected FEMSolverEnum _femSolver;                             // ISerializable
-        [PmxKey(15)] protected bool _onlyCheckModel;                                 // ISerializable
-        [PmxKey(16)] protected bool _executableOverridden;                           // ISerializable
-        [PmxKey(17)] protected bool _workDirectoryOverridden;                       // ISerializable
+        [PmxKey(0)] protected string _workDirectory;
+        [PmxKey(1)] protected string _executable;
+        [PmxKey(2)] protected string _argument;
+        [PmxKey(3)] protected bool _compatibilityMode;
+        [PmxKey(4)] protected JobStatus _jobStatus;
+        [PmxKey(5)] protected int _numCPUs;
+        [PmxKey(6)] protected List<EnvironmentVariable> _environmentVariables;
+        [PmxKey(7)] protected long _datFileLength;
+        [PmxKey(8)] protected string _datFileContents;
+        [PmxKey(9)] protected long _statusFileLength;
+        [PmxKey(10)] protected string _statusFileContents;
+        [PmxKey(11)] protected long _convergenceFileLength;
+        [PmxKey(12)] protected string _convergenceFileContents;
+        [PmxKey(13)] protected DateTime _endTime;
+        [PmxKey(14)] protected FEMSolverEnum _femSolver;
+        [PmxKey(15)] protected bool _onlyCheckModel;
+        [PmxKey(16)] protected bool _executableOverridden;
+        [PmxKey(17)] protected bool _workDirectoryOverridden;
         //
         [NonSerialized] protected Stopwatch _watch;
         [NonSerialized] private Process _exe;
@@ -226,67 +225,6 @@ namespace CaeJob
             _onlyCheckModel = false;
             _executableOverridden = false;
             _workDirectoryOverridden = false;
-        }
-        public AnalysisJob(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // Compatibility v 2.3.5
-            _executableOverridden = false;
-            _workDirectoryOverridden = false;
-            _femSolver = FEMSolverEnum.Calculix;
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_workDirectory":
-                        _workDirectory = (string)entry.Value; break;
-                    case "_executable":
-                        _executable = (string)entry.Value; break;
-                    case "_argument":
-                        _argument = (string)entry.Value; break;
-                    case "_compatibilityMode":
-                        _compatibilityMode = (bool)entry.Value; break;
-                    case "_jobStatus":
-                        _jobStatus = (JobStatus)entry.Value; break;
-                    case "_numCPUs":
-                        _numCPUs = (int)entry.Value; break;
-                    case "_environmentVariables":
-                        _environmentVariables = (List<EnvironmentVariable>)entry.Value; break;
-                    case "_datFileLength":
-                        _datFileLength = (long)entry.Value; break;
-                    case "_datFileContents":
-                        _datFileContents = (string)entry.Value; break;
-                    case "_statusFileLength":
-                        _statusFileLength = (long)entry.Value; break;
-                    case "_statusFileContents":
-                        _statusFileContents = (string)entry.Value; break;
-                    case "_convergenceFileLength":
-                        _convergenceFileLength = (long)entry.Value; break;
-                    case "_convergenceFileContents":
-                        _convergenceFileContents = (string)entry.Value; break;
-                    case "_endTime":
-                        _endTime = (DateTime)entry.Value; break;
-                    case "_femSolver":
-                        _femSolver = (FEMSolverEnum)entry.Value; break;
-                    case "_onlyCheckModel":
-                        _onlyCheckModel = (bool)entry.Value; break;
-                    case "_executableOverridden":
-                        _executableOverridden = (bool)entry.Value; break;
-                    case "_workDirectoryOverridden":
-                        _workDirectoryOverridden = (bool)entry.Value; break;
-                    case "_numCPUsOverridden":
-                        _numCPUsOverridden = (bool)entry.Value; break;
-                    case "_environmentVariablesOverridden":
-                        _environmentVariablesOverridden = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility v 3.0.0
-            _additionalCharacters = GetAdditionalNameCharacters();
-            //
-            _energyOutputParser = new CalculixEnergyOutputParser();
         }
 
         // Event handlers                                                                                                           

@@ -63,7 +63,7 @@ namespace CaeGlobals
                 {
                     if (value is double valueDouble)
                     {
-                        string valueString = valueDouble.ToString("G15");
+                        string valueString = valueDouble.ToEngineeringString();
                         if ((int)_forcePerLengthUnit != MyUnit.NoUnit)
                             valueString += " " + ForcePerLength.GetAbbreviation(_forcePerLengthUnit);
                         return valueString;

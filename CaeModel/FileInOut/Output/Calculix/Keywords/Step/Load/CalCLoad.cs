@@ -61,7 +61,7 @@ namespace FileInOut.Output.Calculix
         {
             CoordinateSystem coordinateSystem = null;
             if (_mesh != null) _mesh.CoordinateSystems.TryGetValue(_load.CoordinateSystemName, out coordinateSystem);
-            if (coordinateSystem != null) return GetDataStringInGlobalDirections(coordinateSystem);
+            if (coordinateSystem != null || IsAnyNodeTransformed()) return GetDataStringInNodeDirections(coordinateSystem);
             //
             StringBuilder sb = new StringBuilder();
             //
@@ -92,20 +92,30 @@ namespace FileInOut.Output.Calculix
             //
             return sb.ToString();
         }
-        // A *Transform would rotate every load and boundary condition of the nodes in every step, so the components
-        // are rotated here instead; a cylindrical system has directions of its own at every node
-        private string GetDataStringInGlobalDirections(CoordinateSystem coordinateSystem)
+        private int[] GetNodeIds()
         {
-            int[] nodeIds;
-            if (_load.RegionType == RegionTypeEnum.NodeId) nodeIds = new int[] { _load.NodeId };
-            else if (_load.RegionType == RegionTypeEnum.NodeSetName) nodeIds = _mesh.NodeSets[_load.RegionName].Labels;
+            if (_load.RegionType == RegionTypeEnum.NodeId) return new int[] { _load.NodeId };
+            else if (_load.RegionType == RegionTypeEnum.NodeSetName) return _mesh.NodeSets[_load.RegionName].Labels;
             else if (_load.RegionType == RegionTypeEnum.ReferencePointName)
-                nodeIds = new int[] { _referencePoints[_load.RegionName].ReferenceNodeId };
+                return new int[] { _referencePoints[_load.RegionName].ReferenceNodeId };
             else throw new NotSupportedException();
+        }
+        private bool IsAnyNodeTransformed()
+        {
+            return NodeCoordinateSystems != null && NodeCoordinateSystems.Count > 0 &&
+                   GetNodeIds().Any(NodeCoordinateSystems.ContainsKey);
+        }
+        // A *Transform would rotate every load and boundary condition of the nodes in every step, so the components
+        // are rotated here instead; a cylindrical system has directions of its own at every node. The nodes that already have
+        // a *Transform from a boundary condition need the components in its directions.
+        private string GetDataStringInNodeDirections(CoordinateSystem coordinateSystem)
+        {
+            int[] nodeIds = GetNodeIds();
             //
             double ratio = GetComplexRatio(_complexLoadType, _load.PhaseDeg.Value);
             double[] localForce = new double[] { _load.F1.Value, _load.F2.Value, _load.F3.Value };
-            bool sameAtEveryNode = coordinateSystem.Type == CoordinateSystemTypeEnum.Rectangular &&
+            bool sameAtEveryNode = coordinateSystem != null && !IsAnyNodeTransformed() &&
+                                   coordinateSystem.Type == CoordinateSystemTypeEnum.Rectangular &&
                                    _load.RegionType == RegionTypeEnum.NodeSetName;
             int numOfDirections = _load.TwoD ? 2 : 3;
             //
@@ -116,7 +126,13 @@ namespace FileInOut.Output.Calculix
                 if (_load.RegionType == RegionTypeEnum.ReferencePointName)
                     coor = _mesh.ReferencePoints[_load.RegionName].Coor();
                 else coor = _mesh.Nodes[nodeIds[i]].Coor;
-                double[] force = coordinateSystem.GetOrientedVectorAtPoint(localForce, coor);
+                CoordinateSystem nodeCoordinateSystem = GetNodeCoordinateSystem(nodeIds[i]);
+                double[] force = localForce;
+                if (coordinateSystem != nodeCoordinateSystem)
+                {
+                    if (coordinateSystem != null) force = coordinateSystem.GetOrientedVectorAtPoint(force, coor);
+                    if (nodeCoordinateSystem != null) force = nodeCoordinateSystem.GetLocalVectorAtPoint(force, coor);
+                }
                 string nodeName = sameAtEveryNode ? _load.RegionName : nodeIds[i].ToString();
                 //
                 for (int dir = 1; dir <= numOfDirections; dir++)

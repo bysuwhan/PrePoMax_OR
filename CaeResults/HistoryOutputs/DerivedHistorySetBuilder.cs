@@ -22,13 +22,15 @@ namespace CaeResults
             public HistoryResultField Field;
             public HistoryResultComponent Component;
             public HistoryResultEntries Entry;
+            public int? FieldStep;
             //
             public HistoryEntryData(HistoryResultField field, HistoryResultComponent component,
-                                    HistoryResultEntries entry)
+                                    HistoryResultEntries entry, int? fieldStep)
             {
                 Field = field;
                 Component = component;
                 Entry = entry;
+                FieldStep = fieldStep;
             }
         }
 
@@ -57,9 +59,10 @@ namespace CaeResults
             foreach (HistoryResultData source in sources)
             {
                 GetHistoryComponent(results, source, out field, out component);
+                int? fieldStep = results.GetHistoryFieldStep(source.SetName);
                 foreach (KeyValuePair<string, HistoryResultEntries> entry in component.Entries)
                 {
-                    entries.Add(new HistoryEntryData(field, component, entry.Value));
+                    entries.Add(new HistoryEntryData(field, component, entry.Value, fieldStep));
                     entryNames.Add(entry.Key);
                     entrySourceNames.Add(source.GetDisplayName());
                 }
@@ -74,10 +77,16 @@ namespace CaeResults
                     throw new CaeException("All merged history entries must use the same unit.");
             }
             //
-            List<List<KeyValuePair<double, double>>> valuesByTime =
-                entries.Select(item => GetFiniteTimeValues(item.Entry)).ToList();
             HistoryResultEntries reference = entries[0].Entry;
+            IList<double>[] values = new IList<double>[entries.Count];
+            bool sparse = reference.SolverSampleIds != null;
+            for (int i = 1; i < entries.Count; i++)
+            {
+                if (entries[i].Entry.SolverSampleIds != null) sparse = true;
+                values[i] = GetValuesAtSamples(reference, entries[i].Entry, entries[0].FieldStep, entries[i].FieldStep);
+            }
             int count = Math.Min(reference.Time.Count, reference.Values.Count);
+            List<int> sampleIds = new List<int>(count);
             List<double[]> rows = new List<double[]>();
             for (int i = 0; i < count; i++)
             {
@@ -90,20 +99,26 @@ namespace CaeResults
                 bool complete = true;
                 for (int column = 1; column < entries.Count; column++)
                 {
-                    if (!TryGetInterpolatedValue(valuesByTime[column], time, out row[column + 1]))
+                    row[column + 1] = values[column][i];
+                    if (!IsFinite(row[column + 1]))
                     {
                         complete = false;
                         break;
                     }
                 }
-                if (complete) rows.Add(row);
+                if (complete)
+                {
+                    rows.Add(row);
+                    sampleIds.Add(reference.GetSolverSampleId(i));
+                }
             }
             if (rows.Count == 0)
                 throw new CaeException("The selected history outputs have no finite points within their common time range.");
             //
             return BuildSet(resultHistoryOutput, ResultHistoryOutputFromMergedHistories.FieldName,
                             ResultHistoryOutputFromMergedHistories.ComponentName, yUnit,
-                            GetUniqueColumnNames(entryNames, entrySourceNames), rows);
+                            GetUniqueColumnNames(entryNames, entrySourceNames), rows,
+                            GetRetainedSampleIds(reference, sampleIds, sparse));
         }
         public static HistoryResultSet CreateExtractedSet(FeResults results,
                                                           ResultHistoryOutputFromExtractedEntry resultHistoryOutput)
@@ -120,16 +135,26 @@ namespace CaeResults
             //
             int count = Math.Min(entry.Time.Count, entry.Values.Count);
             List<double[]> rows = new List<double[]>();
+            List<int> sampleIds = new List<int>(count);
             for (int i = 0; i < count; i++)
             {
-                if (IsFinite(entry.Time[i]) && IsFinite(entry.Values[i]))
-                    rows.Add(new double[] { entry.Time[i], entry.Values[i] });
+                if (!IsFinite(entry.Time[i]) || !IsFinite(entry.Values[i])) continue;
+                rows.Add(new double[] { entry.Time[i], entry.Values[i] });
+                sampleIds.Add(entry.GetSolverSampleId(i));
             }
             if (rows.Count == 0) throw new CaeException("The selected history entry contains no finite data.");
             //
             return BuildSet(resultHistoryOutput, ResultHistoryOutputFromExtractedEntry.FieldName,
                             ResultHistoryOutputFromExtractedEntry.ComponentName,
-                            GetHistoryEntryUnit(results, field, component, entry), new string[] { entry.Name }, rows);
+                            GetHistoryEntryUnit(results, field, component, entry), new string[] { entry.Name }, rows,
+                            GetRetainedSampleIds(entry, sampleIds, entry.SolverSampleIds != null));
+        }
+        private static int[] GetRetainedSampleIds(HistoryResultEntries source, List<int> ids, bool sparse)
+        {
+            // Dropping nonfinite rows can leave just one of several sweeps at the same frequency.
+            if (sparse || (ids.Count < source.Time.Count && new HashSet<double>(source.Time).Count < source.Time.Count))
+                return ids.ToArray();
+            return null;
         }
         public static HistoryResultSet CreateXYSet(FeResults results, ResultHistoryOutputXY resultHistoryOutput)
         {
@@ -147,9 +172,10 @@ namespace CaeResults
             //
             HistoryResultEntries xEntry = xComponent.Entries.First().Value;
             List<KeyValuePair<string, HistoryResultEntries>> yEntries = yComponent.Entries.ToList();
-            List<List<KeyValuePair<double, double>>> yValuesByTime = new List<List<KeyValuePair<double, double>>>();
-            foreach (KeyValuePair<string, HistoryResultEntries> yEntry in yEntries)
-                yValuesByTime.Add(GetFiniteTimeValues(yEntry.Value));
+            IList<double>[] yValues = new IList<double>[yEntries.Count];
+            int? xStep = results.GetHistoryFieldStep(resultHistoryOutput.XSource.SetName);
+            int? yStep = results.GetHistoryFieldStep(resultHistoryOutput.YSource.SetName);
+            for (int i = 0; i < yEntries.Count; i++) yValues[i] = GetValuesAtSamples(xEntry, yEntries[i].Value, xStep, yStep);
             //
             List<double[]> rows = new List<double[]>();
             int xCount = Math.Min(xEntry.Time.Count, xEntry.Values.Count);
@@ -162,15 +188,14 @@ namespace CaeResults
                 double[] row = new double[yEntries.Count + 1];
                 row[0] = x;
                 bool complete = true;
-                for (int column = 0; column < yValuesByTime.Count; column++)
+                for (int column = 0; column < yValues.Length; column++)
                 {
-                    double y;
-                    if (!TryGetInterpolatedValue(yValuesByTime[column], time, out y))
+                    row[column + 1] = yValues[column][i];
+                    if (!IsFinite(row[column + 1]))
                     {
                         complete = false;
                         break;
                     }
-                    row[column + 1] = y;
                 }
                 if (complete) rows.Add(row);
             }
@@ -193,6 +218,12 @@ namespace CaeResults
                                                 string componentName, string yAxisUnit, string[] yColumnNames,
                                                 IList<double[]> rows)
         {
+            return BuildSet(resultHistoryOutput, fieldName, componentName, yAxisUnit, yColumnNames, rows, null);
+        }
+        private static HistoryResultSet BuildSet(ResultHistoryOutput resultHistoryOutput, string fieldName,
+                                                 string componentName, string yAxisUnit, string[] yColumnNames,
+                                                 IList<double[]> rows, int[] sampleIds)
+        {
             HistoryResultField field = new HistoryResultField(fieldName);
             HistoryResultComponent component = new HistoryResultComponent(componentName);
             for (int column = 0; column < yColumnNames.Length; column++)
@@ -200,6 +231,7 @@ namespace CaeResults
                 HistoryResultEntries entries = new HistoryResultEntries(yColumnNames[column], false);
                 entries.Unit = yAxisUnit;
                 foreach (double[] row in rows) entries.Add(row[0], row[column + 1]);
+                entries.SolverSampleIds = sampleIds;
                 component.Entries.Add(entries.Name, entries);
             }
             component.Unit = yAxisUnit;
@@ -227,6 +259,59 @@ namespace CaeResults
             if (unit == null) unit = component.Unit;
             if (unit == null) unit = results.GetHistoryUnitAbbreviation(field.Name, component.Name, -1, -1);
             return unit ?? "";
+        }
+        private static IList<double> GetValuesAtSamples(HistoryResultEntries reference, HistoryResultEntries source,
+                                                         int? referenceStep, int? sourceStep)
+        {
+            // Equal grids already identify corresponding samples, even across repeated frequency sweeps.
+            if (source.Time.Count == source.Values.Count && reference.HasSameSamples(source, referenceStep, sourceStep))
+                return source.Values;
+            double[] values = new double[reference.Time.Count];
+            Array.Fill(values, double.NaN);
+            bool repeatedSource = new HashSet<double>(source.Time).Count < source.Time.Count;
+            bool mixedPrecision = referenceStep.HasValue != sourceStep.HasValue;
+            bool matchPositions = reference.SolverSampleIds != null && (source.SolverSampleIds != null || repeatedSource) ||
+                                  source.SolverSampleIds != null && new HashSet<double>(reference.Time).Count < reference.Time.Count;
+            if (matchPositions && !HistoryResultEntries.CompareSelectedSteps(referenceStep, sourceStep))
+            {
+                // A node missing one entire sweep still looks like a single-valued interpolation curve.
+                // Match by the original solver position before considering any interpolation.
+                // Other step types can be interleaved with the sweeps in a real field history.
+                int count = Math.Min(source.Time.Count, source.Values.Count);
+                Dictionary<int, int> rows = new Dictionary<int, int>(count);
+                for (int i = 0; i < count; i++) rows.Add(source.GetSolverSampleId(i), i);
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (rows.TryGetValue(reference.GetSolverSampleId(i), out int j) &&
+                        HistoryResultEntries.SameSampleTime(source.Time[j], reference.Time[i], mixedPrecision))
+                        values[i] = source.Values[j];
+                }
+            }
+            else if (repeatedSource)
+            {
+                if (source.TryGetSampleRows(reference.Time, out int[] rows))
+                {
+                    int count = Math.Min(source.Time.Count, source.Values.Count);
+                    for (int i = 0; i < count; i++) values[rows == null ? i : rows[i]] = source.Values[i];
+                }
+                else if (reference.TryGetSampleRows(source.Time, out rows))
+                {
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        if (rows[i] < source.Values.Count) values[i] = source.Values[rows[i]];
+                    }
+                }
+                else throw new CaeException("The repeated history samples cannot be matched uniquely between the selected curves.");
+            }
+            else
+            {
+                List<KeyValuePair<double, double>> samples = GetFiniteTimeValues(source);
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (TryGetInterpolatedValue(samples, reference.Time[i], out double y)) values[i] = y;
+                }
+            }
+            return values;
         }
         public static List<KeyValuePair<double, double>> GetFiniteTimeValues(HistoryResultEntries entry)
         {

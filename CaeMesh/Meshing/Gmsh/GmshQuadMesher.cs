@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using CaeGlobals;
 using CaeMesh.Sweep;
 using GmshCommon;
@@ -66,7 +67,12 @@ namespace CaeMesh
         public static bool Mesh(int surfaceId, out int numOfTriangles, out string reason,
                                 List<GmshMirrorPlane> mirrorPlanes = null, bool withRegions = true)
         {
-            bool replaced = MeshFace(surfaceId, mirrorPlanes, withRegions, out numOfTriangles, out reason);
+            return Mesh(surfaceId, out numOfTriangles, out reason, mirrorPlanes, withRegions, null);
+        }
+        internal static bool Mesh(int surfaceId, out int numOfTriangles, out string reason,
+                                  List<GmshMirrorPlane> mirrorPlanes, bool withRegions, GmshPlaneTrial trial)
+        {
+            bool replaced = MeshFace(surfaceId, mirrorPlanes, withRegions, trial, out numOfTriangles, out reason);
             if (mirrorPlanes != null)
             {
                 foreach (var plane in mirrorPlanes) GmshMirrorNodes.MakeSymmetric(plane, surfaceId, true);
@@ -74,7 +80,7 @@ namespace CaeMesh
             return replaced;
         }
         private static bool MeshFace(int surfaceId, List<GmshMirrorPlane> mirrorPlanes, bool withRegions,
-                                     out int numOfTriangles, out string reason)
+                                     GmshPlaneTrial trial, out int numOfTriangles, out string reason)
         {
             numOfTriangles = 0;
             reason = null;
@@ -291,7 +297,7 @@ namespace CaeMesh
                 if (TryClean(surfaceId, points, w, normals, orientation, attempt < 2, attempt == 0, mirrorLines, fixedNodes,
                              elements, xyz, uv, nodeTags, numOfBoundaryNodes, segments, cut, embedded, triangleFree,
                              numOfTriangles, rimTags, gmshElements, poleNodes, oddTotal ? oddReason : null,
-                             out numOfTriangles, out reason))
+                             trial, out numOfTriangles, out reason))
                     return true;
                 if (attempt == 1) firstReason = reason ?? "";
             }
@@ -341,7 +347,7 @@ namespace CaeMesh
                                      double[][] uv, List<IntPtr> nodeTags, int numOfBoundaryNodes, List<int[]> segments,
                                      bool cut, bool embedded, bool triangleFree, int numOfGmshTriangles,
                                      HashSet<IntPtr> rimTags, List<IntPtr[]> gmshElements, HashSet<int> poleNodes,
-                                     string oddReason, out int numOfTriangles, out string reason)
+                                     string oddReason, GmshPlaneTrial trial, out int numOfTriangles, out string reason)
         {
             numOfTriangles = numOfGmshTriangles;
             reason = null;
@@ -351,10 +357,14 @@ namespace CaeMesh
             {
                 GmshQuadSurface surface = normals == null ? null :
                                           new GmshQuadSurface(surfaceId, null, GmshQuadSurface.GetSize(xyz));
-                result = cleansRegions ?
-                         QuadCleanup.CleanWithRegions(points ?? xyz, normals, cleanupOrientation, surface, elements, fixedNodes,
-                                                      mirrorLines) :
-                         QuadCleanup.Clean(points ?? xyz, normals, cleanupOrientation, surface, elements, fixedNodes, lastPasses);
+                if (!cleansRegions)
+                    result = QuadCleanup.Clean(points ?? xyz, normals, cleanupOrientation, surface, elements,
+                                               fixedNodes, lastPasses);
+                else if (trial != null && points != null)
+                    result = trial.Clean(surfaceId, points, elements, fixedNodes, mirrorLines);
+                else
+                    result = QuadCleanup.CleanWithRegions(points ?? xyz, normals, cleanupOrientation, surface, elements,
+                                                          fixedNodes, mirrorLines);
             }
             catch (CaeException ex)
             {
@@ -694,7 +704,7 @@ namespace CaeMesh
         internal static HashSet<long> GetEmbeddedEdges(List<int> boundaryEdgeIds, int[][] elements,
                                                        Dictionary<IntPtr, int> tagIndex)
         {
-            HashSet<long> meshEdges = new HashSet<long>();
+            HashSet<long> meshEdges = new HashSet<long>(2 * elements.Length, MeshEdgeComparer.Instance);
             foreach (var element in elements)
             {
                 for (int c = 0; c < element.Length; c++)
@@ -771,7 +781,8 @@ namespace CaeMesh
                                                    List<IntPtr> nodeTags, ref double[][] xyz, ref double[][] uv,
                                                    int[][] elements)
         {
-            Dictionary<long, List<int>> edgeElements = new Dictionary<long, List<int>>();
+            Dictionary<long, List<int>> edgeElements =
+                new Dictionary<long, List<int>>(2 * elements.Length, MeshEdgeComparer.Instance);
             SortedDictionary<int, List<int>> nodeElements = new SortedDictionary<int, List<int>>();
             HashSet<int> cutNodes = new HashSet<int>();
             foreach (var key in embeddedEdges)
@@ -1045,15 +1056,13 @@ namespace CaeMesh
         /// </summary>
         internal static List<int[]> GetBoundarySegments(int[][] elements)
         {
-            Dictionary<long, int> edgeCount = new Dictionary<long, int>();
+            Dictionary<long, int> edgeCount = new Dictionary<long, int>(2 * elements.Length, MeshEdgeComparer.Instance);
             foreach (var element in elements)
             {
                 for (int c = 0; c < element.Length; c++)
                 {
                     long key = GetEdgeKey(element[c], element[(c + 1) % element.Length]);
-                    int count;
-                    edgeCount.TryGetValue(key, out count);
-                    edgeCount[key] = count + 1;
+                    CollectionsMarshal.GetValueRefOrAddDefault(edgeCount, key, out _)++;
                 }
             }
             List<int[]> segments = new List<int[]>();

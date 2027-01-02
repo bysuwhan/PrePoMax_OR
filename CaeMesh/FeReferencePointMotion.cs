@@ -79,7 +79,12 @@ namespace CaeMesh
             // A single point does not rotate
             if (length <= 1E-12 * Math.Max(1, Norm(center)))
             {
-                displacement = Subtract(deformedCenter, center);
+                // Adding a small harmonic response to the coordinates can round both parts to zero.
+                displacement = new double[3];
+                for (int i = 0; i < numOfNodes; i++)
+                {
+                    for (int j = 0; j < 3; j++) displacement[j] += _weights[i] * displacements[i][j];
+                }
                 computed = new bool[3];
                 for (int j = 0; j < 3; j++)
                 {

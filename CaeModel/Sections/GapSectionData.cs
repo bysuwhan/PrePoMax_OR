@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,18 +17,18 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3197)]
-    public class GapSectionData : SectionData
+    public partial class GapSectionData : SectionData
     {
         // Static Variables                                                                                                         
-        public static readonly double InitialSpringStiffness = 1E12;
-        public static readonly double InitialTensileForceAtNegativeInfinity = 1E-3;
+        public static readonly string InitialSpringStiffness = "1E12 N/mm";
+        public static readonly string InitialTensileForceAtNegativeInfinity = "0.001 N";
 
 
         // Variables                                                                                                                
-        [PmxKey(0)] private double _clearance;                          //ISerializable
-        [PmxKey(1)] private double[] _direction;                        //ISerializable
-        [PmxKey(2)] private double _springStiffness;                    //ISerializable
-        [PmxKey(3)] private double _tensileForceAtNegativeInfinity;     //ISerializable
+        [PmxKey(0)] private double _clearance;
+        [PmxKey(1)] private double[] _direction;
+        [PmxKey(2)] private double _springStiffness;
+        [PmxKey(3)] private double _tensileForceAtNegativeInfinity;
 
 
         // Properties                                                                                                               
@@ -52,30 +51,6 @@ namespace CaeModel
             _direction = direction;
             _springStiffness = springStiffness;
             _tensileForceAtNegativeInfinity = tensileForceAtNegativeInfinity;
-        }
-        public GapSectionData(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_clearance":
-                        _clearance = (double)entry.Value;
-                        break;
-                    case "_direction":
-                        _direction = (double[])entry.Value;
-                        break;
-                    case "_springStiffness":
-                        _springStiffness = (double)entry.Value;
-                        break;
-                    case "_tensileForceAtNegativeInfinity":
-                        _tensileForceAtNegativeInfinity = (double)entry.Value;
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

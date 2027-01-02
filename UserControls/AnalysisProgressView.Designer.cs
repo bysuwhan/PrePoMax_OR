@@ -36,12 +36,12 @@ namespace UserControls
             this._tableLayoutPanel = new System.Windows.Forms.TableLayoutPanel();
             this._statusTabControl = new System.Windows.Forms.TabControl();
             this._statusTabPage = new System.Windows.Forms.TabPage();
-            this._statusGraph = new ZedGraph.ZedGraphControl();
+            this._statusGraph = new UserControls.PlotView();
             this._detailTabControl = new System.Windows.Forms.TabControl();
             this._convergenceTabPage = new System.Windows.Forms.TabPage();
-            this._convergenceGraph = new ZedGraph.ZedGraphControl();
+            this._convergenceGraph = new UserControls.PlotView();
             this._energyTabPage = new System.Windows.Forms.TabPage();
-            this._energyGraph = new ZedGraph.ZedGraphControl();
+            this._energyGraph = new UserControls.PlotView();
             this._tableLayoutPanel.SuspendLayout();
             this._statusTabControl.SuspendLayout();
             this._statusTabPage.SuspendLayout();
@@ -90,20 +90,12 @@ namespace UserControls
             // _statusGraph
             // 
             this._statusGraph.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._statusGraph.IsShowPointValues = true;
             this._statusGraph.Location = new System.Drawing.Point(3, 3);
             this._statusGraph.Margin = new System.Windows.Forms.Padding(0);
             this._statusGraph.Name = "_statusGraph";
-            this._statusGraph.ScrollGrace = 0D;
-            this._statusGraph.ScrollMaxX = 0D;
-            this._statusGraph.ScrollMaxY = 0D;
-            this._statusGraph.ScrollMaxY2 = 0D;
-            this._statusGraph.ScrollMinX = 0D;
-            this._statusGraph.ScrollMinY = 0D;
-            this._statusGraph.ScrollMinY2 = 0D;
+            this._statusGraph.ShowPointValues = true;
             this._statusGraph.Size = new System.Drawing.Size(580, 113);
             this._statusGraph.TabIndex = 0;
-            this._statusGraph.UseExtendedPrintDialog = true;
             // 
             // _detailTabControl
             // 
@@ -131,20 +123,12 @@ namespace UserControls
             // _convergenceGraph
             // 
             this._convergenceGraph.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._convergenceGraph.IsShowPointValues = true;
             this._convergenceGraph.Location = new System.Drawing.Point(3, 3);
             this._convergenceGraph.Margin = new System.Windows.Forms.Padding(0);
             this._convergenceGraph.Name = "_convergenceGraph";
-            this._convergenceGraph.ScrollGrace = 0D;
-            this._convergenceGraph.ScrollMaxX = 0D;
-            this._convergenceGraph.ScrollMaxY = 0D;
-            this._convergenceGraph.ScrollMaxY2 = 0D;
-            this._convergenceGraph.ScrollMinX = 0D;
-            this._convergenceGraph.ScrollMinY = 0D;
-            this._convergenceGraph.ScrollMinY2 = 0D;
+            this._convergenceGraph.ShowPointValues = true;
             this._convergenceGraph.Size = new System.Drawing.Size(580, 113);
             this._convergenceGraph.TabIndex = 0;
-            this._convergenceGraph.UseExtendedPrintDialog = true;
             // 
             // _energyTabPage
             // 
@@ -160,20 +144,12 @@ namespace UserControls
             // _energyGraph
             // 
             this._energyGraph.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._energyGraph.IsShowPointValues = true;
             this._energyGraph.Location = new System.Drawing.Point(3, 3);
             this._energyGraph.Margin = new System.Windows.Forms.Padding(0);
             this._energyGraph.Name = "_energyGraph";
-            this._energyGraph.ScrollGrace = 0D;
-            this._energyGraph.ScrollMaxX = 0D;
-            this._energyGraph.ScrollMaxY = 0D;
-            this._energyGraph.ScrollMaxY2 = 0D;
-            this._energyGraph.ScrollMinX = 0D;
-            this._energyGraph.ScrollMinY = 0D;
-            this._energyGraph.ScrollMinY2 = 0D;
+            this._energyGraph.ShowPointValues = true;
             this._energyGraph.Size = new System.Drawing.Size(580, 113);
             this._energyGraph.TabIndex = 0;
-            this._energyGraph.UseExtendedPrintDialog = true;
             // 
             // AnalysisProgressView
             // 
@@ -197,12 +173,12 @@ namespace UserControls
         private System.Windows.Forms.TableLayoutPanel _tableLayoutPanel;
         private System.Windows.Forms.TabControl _statusTabControl;
         private System.Windows.Forms.TabPage _statusTabPage;
-        private ZedGraph.ZedGraphControl _statusGraph;
+        private UserControls.PlotView _statusGraph;
         private System.Windows.Forms.TabControl _detailTabControl;
         private System.Windows.Forms.TabPage _convergenceTabPage;
-        private ZedGraph.ZedGraphControl _convergenceGraph;
+        private UserControls.PlotView _convergenceGraph;
         private System.Windows.Forms.TabPage _energyTabPage;
-        private ZedGraph.ZedGraphControl _energyGraph;
+        private UserControls.PlotView _energyGraph;
         private System.ComponentModel.IContainer components;
     }
 }

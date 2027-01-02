@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.ComponentModel;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 namespace CaeModel
 {
@@ -29,10 +28,10 @@ namespace CaeModel
     }
 
     [PmxType(3252)]
-    public class SectionHistoryOutput : HistoryOutput
+    public partial class SectionHistoryOutput : HistoryOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private SectionHistoryVariableEnum _variables;              //ISerializable
+        [PmxKey(0)] private SectionHistoryVariableEnum _variables;
 
 
         // Properties                                                                                                               
@@ -44,18 +43,6 @@ namespace CaeModel
             : base(name, regionName, regionType)
         {
             _variables = variables;
-        }
-        public SectionHistoryOutput(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_variables":
-                        _variables = (SectionHistoryVariableEnum)entry.Value; break;
-                }
-            }
         }
 
 

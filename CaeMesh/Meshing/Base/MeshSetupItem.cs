@@ -12,24 +12,30 @@ using Octree;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace CaeMesh
 {
     [PmxType(2093)]
-    public abstract class MeshSetupItem : NamedClass, IContainsPropertyEquations
+    public abstract partial class MeshSetupItem : NamedClass, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected int[] _creationIds;               //ISerializable
+        [PmxKey(0)] protected int[] _creationIds;
         [PmxKey(2)] protected PropertyEquations _propertyEquations;
-        [PmxKey(1)] protected Selection _creationData;          //ISerializable
+        [PmxKey(1)] protected Selection _creationData;
+        [PmxKey(3)] protected MissingReference[] _missingReferences;
 
 
         // Properties                                                                                                               
         public int[] CreationIds { get { return _creationIds; } set { _creationIds = value; } }
         public Selection CreationData { get { return _creationData; } set { _creationData = value; } }
+        public MissingReference[] MissingReferences
+        {
+            get { return _missingReferences ?? new MissingReference[0]; }
+            set { _missingReferences = value == null || value.Length == 0 ? null : value; }
+        }
+        public bool HasMissingReferences { get { return _missingReferences != null; } }
         public virtual MesherTypeEnum MesherType { get { return MesherTypeEnum.None; } }
         public PropertyEquations PropertyEquations
         {
@@ -54,23 +60,6 @@ namespace CaeMesh
         {
             CopyFrom(meshSetupItem);
         }
-        public MeshSetupItem(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_creationIds":
-                    case "_geometryIds":    // Compatibility for version v1.4.1
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-        }
 
 
         // Methods                                                                                                                  
@@ -87,6 +76,7 @@ namespace CaeMesh
             _creationIds = meshSetupItem.CreationIds?.ToArray();
             _creationData = meshSetupItem.CreationData?.DeepCopy(true, false);
             _propertyEquations = meshSetupItem.PropertyEquations.DeepClone();
+            MissingReferences = meshSetupItem.MissingReferences.ToArray();
         }
 
     }

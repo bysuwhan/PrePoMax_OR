@@ -99,7 +99,7 @@ namespace CaeGlobals
                         if (double.IsPositiveInfinity(valueDouble)) return _undefined;
                         else
                         {
-                            string valueString = valueDouble.ToString("G15");
+                            string valueString = valueDouble.ToEngineeringString();
                             if ((int)_temperatureUnit != MyUnit.NoUnit)
                                 valueString += " " + Temperature.GetAbbreviation(_temperatureUnit);
                             return valueString;

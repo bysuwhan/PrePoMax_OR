@@ -12,20 +12,19 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 
 namespace CaeGlobals
 {
     [PmxType(1027)]
-    public class SelectionNodeIds : SelectionNode
+    public partial class SelectionNodeIds : SelectionNode
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _selectAll;                                //ISerializable
-        [PmxKey(1)] private int[] _itemIds;                                 //ISerializable
-        [PmxKey(2)] private bool _isGeometryBased;                          //ISerializable
+        [PmxKey(0)] private bool _selectAll;
+        [PmxKey(1)] private int[] _itemIds;
+        [PmxKey(2)] private bool _isGeometryBased;
+        [PmxKey(3)] private GeometrySelectModeEnum _geometrySelectMode;
         // Corresponding entities on the reloaded geometry, independent of mesh numbering.
         [PmxKey(100)] public int[] ReloadGeometryIds;
-        [PmxKey(3)] private GeometrySelectModeEnum _geometrySelectMode;     //ISerializable
 
 
         // Properties                                                                                                               
@@ -57,27 +56,6 @@ namespace CaeGlobals
             else _itemIds = null;
             _isGeometryBased = geometryBased;
             _geometrySelectMode = geometrySelectMode;
-        }
-        public SelectionNodeIds(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_selectAll":
-                        _selectAll = (bool)entry.Value; break;
-                    case "_itemIds":
-                        _itemIds = (int[])entry.Value; break;
-                    case "_geometryIds":    // compatibility version v2.1.2
-                    case "_isGeometryBased":
-                        _isGeometryBased = (bool)entry.Value; break;
-                    case "_geometrySelectMode":
-                        _geometrySelectMode = (GeometrySelectModeEnum)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

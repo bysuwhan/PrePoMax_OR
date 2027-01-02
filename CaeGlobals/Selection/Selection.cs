@@ -11,7 +11,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Security.Policy;
 using System.Text;
 using System.Threading.Tasks;
@@ -19,19 +18,19 @@ using System.Threading.Tasks;
 namespace CaeGlobals
 {
     [PmxType(1025)]
-    public class Selection
+    public partial class Selection
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private List<SelectionNode> _nodes;                 //ISerializable
-        [PmxKey(1)] private vtkSelectItem _selectItem;                  //ISerializable
-        [PmxKey(2)] private int _currentView;                           //ISerializable
-        [PmxKey(3)] private int _maxNumberOfGeometryIds;                //ISerializable
-        [PmxKey(4)] private int _maxNumberOfItemIds;                    //ISerializable
-        [PmxKey(5)] private bool _limitSelectionToFirstPart;            //ISerializable
-        [PmxKey(6)] private bool _limitSelectionToFirstGeometryType;    //ISerializable
-        [PmxKey(7)] private bool _limitSelectionToFirstMesherType;      //ISerializable     // netgen or mmg
-        [PmxKey(8)] private bool _limitSelectionToShellEdges;           //ISerializable
-        [PmxKey(9)] private bool _enableShellEdgeFaceSelection;         //ISerializable
+        [PmxKey(0)] private List<SelectionNode> _nodes;
+        [PmxKey(1)] private vtkSelectItem _selectItem;
+        [PmxKey(2)] private int _currentView;
+        [PmxKey(3)] private int _maxNumberOfGeometryIds;
+        [PmxKey(4)] private int _maxNumberOfItemIds;
+        [PmxKey(5)] private bool _limitSelectionToFirstPart;
+        [PmxKey(6)] private bool _limitSelectionToFirstGeometryType;
+        [PmxKey(7)] private bool _limitSelectionToFirstMesherType; // netgen or mmg
+        [PmxKey(8)] private bool _limitSelectionToShellEdges;
+        [PmxKey(9)] private bool _enableShellEdgeFaceSelection;
         
 
         // Temporary storage for speed optimization: keep current ids;
@@ -146,45 +145,6 @@ namespace CaeGlobals
             _limitSelectionToFirstMesherType = selection._limitSelectionToFirstMesherType;
             _limitSelectionToShellEdges = selection._limitSelectionToShellEdges;
             _enableShellEdgeFaceSelection = selection._enableShellEdgeFaceSelection;
-        }
-        public Selection(SerializationInfo info, StreamingContext context)
-        {
-            _currentView = -1;                          // Compatibility for version v0.5.2
-            _maxNumberOfGeometryIds = -1;               // Compatibility for version v0.8.0
-            _limitSelectionToFirstPart = false;         // Compatibility for version v0.9.0
-            _limitSelectionToFirstGeometryType = false; // Compatibility for version v0.9.0
-            _enableShellEdgeFaceSelection = false;      // Compatibility for version v0.9.0
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_nodes":
-                        _nodes = (List<SelectionNode>)entry.Value; 
-                        break;
-                    case "_selectItem":
-                        _selectItem = (vtkSelectItem)entry.Value; break;
-                    case "_currentView":
-                        _currentView = (int)entry.Value; break;
-                    case "_maxNumberOfIds":
-                    case "_maxNumberOfGeometryIds":
-                        _maxNumberOfGeometryIds = (int)entry.Value; break;
-                    case "_maxNumberOfItemIds":
-                        _maxNumberOfItemIds = (int)entry.Value; break;
-                    case "_limitSelectionToFirstPart":
-                        _limitSelectionToFirstPart = (bool)entry.Value; break;
-                    case "_limitSelectionToFirstGeometryType":
-                        _limitSelectionToFirstGeometryType = (bool)entry.Value; break;
-                    case "_limitSelectionToFirstMesherType":
-                        _limitSelectionToFirstMesherType = (bool)entry.Value; break;
-                    case "_limitSelectionToShellEdges":
-                        _limitSelectionToShellEdges = (bool)entry.Value; break;
-                    case "_enableShellEdgeFaceSelection":
-                        _enableShellEdgeFaceSelection = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

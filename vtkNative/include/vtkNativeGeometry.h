@@ -404,9 +404,11 @@ VTKN_API vtkn_status VTKN_CALL vtkn_view_set_blended_animation_frame(vtkn_view v
 /* The bounds of the visible props of the base, selection and overlay layers (GetBoundingBox); has_bounds is 0
    when nothing is visible */
 VTKN_API vtkn_status VTKN_CALL vtkn_view_get_bounds(vtkn_view view, double* bounds6, int32_t* has_bounds);
-/* RenderToPNG: the picture of the view magnified 1 to 8 times, its background transparent when asked */
+/* RenderToPNG: the picture of the view magnified 1 to 8 times, its background transparent when asked. The scene is
+   drawn on screen again afterwards, unless the caller changed the view for the picture and draws it itself */
 VTKN_API vtkn_status VTKN_CALL vtkn_view_render_to_png(vtkn_view view, const char* file_name,
-                                                        int32_t transparent_background, int32_t magnification);
+                                                        int32_t transparent_background, int32_t magnification,
+                                                        int32_t draw_scene);
 /* vtkn_clear */
 VTKN_API vtkn_status VTKN_CALL vtkn_view_clear(vtkn_view view, int32_t what);
 VTKN_API vtkn_status VTKN_CALL vtkn_view_remove_overlay_actors(vtkn_view view, const char* names);

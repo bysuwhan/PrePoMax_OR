@@ -424,11 +424,12 @@ namespace vtkControl.Native
             return hasBounds == 0 ? null : bounds;
         }
         //
-        public void RenderToPng(string fileName, bool transparentBackground, int magnification)
+        public void RenderToPng(string fileName, bool transparentBackground, int magnification, bool drawScene)
         {
             if (fileName == null) throw new ArgumentNullException("fileName");
             VtkNativeLibrary.Check(VtkNativeMethods.vtkn_view_render_to_png(Handle(), VtkNativeLibrary.ToUtf8(fileName),
-                                                                              transparentBackground ? 1 : 0, magnification));
+                                                                              transparentBackground ? 1 : 0, magnification,
+                                                                              drawScene ? 1 : 0));
         }
         //
         public void SetActorVisible(string name, VtkNativeLayer layer, bool visible)

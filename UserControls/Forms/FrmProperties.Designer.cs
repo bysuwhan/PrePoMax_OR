@@ -111,6 +111,7 @@ namespace UserControls
             // 
             // FrmProperties
             // 
+            this.AcceptButton = this.btnOK;
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.CancelButton = this.btnCancel;
             this.ClientSize = new System.Drawing.Size(334, 411);

@@ -73,6 +73,33 @@ namespace CaeMesh
             return true;
         }
         /// <summary>
+        /// Moves the inner nodes of the target, whose mesh is the mirror image of the one of the source across the plane but for
+        /// their places, to the mirror images of those of the source. False, with no node moved, when the target is not plane or
+        /// a node has no image.
+        /// </summary>
+        internal static bool MoveToImages(GmshMirrorPlane plane, int sourceId, int targetId, Dictionary<long, long> nodeImage)
+        {
+            if (!GmshQuadSurface.IsPlane(targetId) ||
+                !TryReadFace(sourceId, GmshBoundaryLayerEnum.All, out RowFace source, out _) ||
+                !TryReadFace(targetId, GmshBoundaryLayerEnum.All, out RowFace target, out _)) return false;
+            Dictionary<long, int> tagNode = new Dictionary<long, int>();
+            for (int i = source.NumOfFixedNodes; i < source.Xyz.Length; i++) tagNode[source.NodeTags[i].ToInt64()] = i;
+            List<double[]> inner = new List<double[]>();
+            for (int i = target.NumOfFixedNodes; i < target.Xyz.Length; i++)
+            {
+                if (!nodeImage.TryGetValue(target.NodeTags[i].ToInt64(), out long imageTag) ||
+                    !tagNode.TryGetValue(imageTag, out int image)) return false;
+                inner.Add(plane.Mirror(source.Xyz[image]));
+            }
+            if (inner.Count == 0) return true;
+            double[] parameters = GmshSurfaceProjector.GetParameters(targetId, inner.SelectMany(point => point).ToArray());
+            if (parameters.Length != 2 * inner.Count) return false;
+            for (int i = 0; i < inner.Count; i++)
+                Gmsh.Model.Mesh.SetNode(target.NodeTags[target.NumOfFixedNodes + i], inner[i],
+                                        new[] { parameters[2 * i], parameters[2 * i + 1] });
+            return true;
+        }
+        /// <summary>
         /// Makes the mesh of a face that is its own image across the plane the mirror image of itself: the better of its
         /// two halves is laid on both sides. The elements across the plane keep their nodes on one side and get the images
         /// of these on the other. False, with the mesh as it is, when the nodes at the edges are not mirrored, when neither half closes the face or

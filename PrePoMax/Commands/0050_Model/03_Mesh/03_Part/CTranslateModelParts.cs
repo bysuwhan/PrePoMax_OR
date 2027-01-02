@@ -17,13 +17,12 @@ using CaeModel;
 using CaeMesh;
 using CaeGlobals;
 using PrePoMax.Python.Journal;
-using System.Runtime.Serialization;
 
 
 namespace PrePoMax.Commands
 {
     [PmxType(10099)]
-    class CTranslateModelParts : PreprocessCommand 
+    partial class CTranslateModelParts : PreprocessCommand 
     {
         // Variables                                                                                                                
         [PmxKey(0)] private string[] _partNames;
@@ -38,28 +37,6 @@ namespace PrePoMax.Commands
             _partNames = partNames;
             _translateVector = translateVector;
             _numberOfCopies = numberOfCopies;
-        }
-        public CTranslateModelParts(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_partNames":
-                        _partNames = (string[])entry.Value;
-                        break;
-                    case "_translateVector":
-                        _translateVector = (double[])entry.Value;
-                        break;
-                    case "_copy":   // Compatibility for version v.2.4.3
-                        _numberOfCopies = (bool)entry.Value ? 1 : -1;
-                        break;
-                    case "_numberOfCopies":
-                        _numberOfCopies = (int)entry.Value;
-                        break;
-                }
-            }
         }
 
 

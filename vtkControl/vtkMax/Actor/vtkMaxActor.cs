@@ -54,6 +54,10 @@ namespace vtkControl
         protected bool _geometryHiddenBySectionView;
         protected List<vtkMaxActor> _copies;
         protected vtkMaxActorAnimationData[] _animationData;
+        private vtkMaxActor _copySource;
+        private int[] _interiorIds;
+        private (int Frame, NodesExchangeData Nodes) _interiorFrame;
+        private (int Frame, NodesExchangeData Nodes) _previousInteriorFrame;
         protected int _animationFrameNumber;
         protected int _animationNextFrameNumber;
         protected float _animationFrameWeight;
@@ -295,6 +299,7 @@ namespace vtkControl
                                    (sourceActor._scaledValues != null && sourceActor._values == sourceActor._scaledValues);
             _values = _refreshScaledValues ? null : sourceActor._values;
             _animationData = sourceActor._animationData;
+            _copySource = sourceActor._copySource ?? sourceActor;
             _animationFrameNumber = sourceActor._animationFrameNumber;
             _animationNextFrameNumber = sourceActor._animationNextFrameNumber;
             _animationFrameWeight = sourceActor._animationFrameWeight;
@@ -485,7 +490,16 @@ namespace vtkControl
                 _minNode = null;
                 _maxNode = null;
             }
-            else SetExtremes(extremeNodes);
+            else
+            {
+                SetExtremes(extremeNodes);
+                if (_transform != null)
+                {
+                    _minNode = TransformExtreme(_minNode, _transform);
+                    _maxNode = TransformExtreme(_maxNode, _transform);
+                }
+            }
+            if (_animationData == null) _interiorFrame = default;
         }
         // The style the native view draws the actor with: its data's, with what changed on the actor since
         public VtkNativePartStyle GetNativeStyle()
@@ -617,13 +631,23 @@ namespace vtkControl
         public void AppendTransform(double[] matrix)
         {
             _transform = _transform == null ? (double[])matrix.Clone() : Multiply(matrix, _transform);
+            if (_geometryResultField == null)
+            {
+                _minNode = TransformExtreme(_minNode, matrix);
+                _maxNode = TransformExtreme(_maxNode, matrix);
+            }
+        }
+        private static vtkMaxExtreemeNode TransformExtreme(vtkMaxExtreemeNode node, double[] matrix)
+        {
+            if (node == null) return null;
+            return new vtkMaxExtreemeNode(node.Id, node.Coor == null ? null : TransformPoint(matrix, node.Coor), node.Value);
         }
         // Result fields
         public void UpdateResultFields(ResultFieldExchangeData geometryResultField)
         {
             _geometryResultField = GetCompatibleResultField(geometryResultField, _pointCount);
-            // Keep the actor's cumulative transformation and reconstruct the newly selected component
-            if (_geometryResultField != null) SetTransformedValues();
+            // SetValues already supplied the original part's full-volume extrema. Only copies need projection.
+            if (_geometryResultField != null && _transform != null) SetTransformedValues();
         }
         public void ApplyResultFieldTransformation(double[] transformation)
         {
@@ -635,7 +659,20 @@ namespace vtkControl
         }
         private void SetTransformedValues()
         {
-            float[] values = _geometryResultField.GetTransformedValues(_resultFieldTransformation);
+            float[] values = null;
+            if (_animationFrameWeight > 0 && _animationData != null)
+            {
+                ResultFieldExchangeData first = _animationData[_animationFrameNumber].ResultField;
+                ResultFieldExchangeData second = _animationData[_animationNextFrameNumber].ResultField;
+                // A scale animation already interpolates the factor on shared components. Other animations
+                // need the two transformed endpoint values, even if they share only the real components.
+                if (first != null && second != null &&
+                    (first.ComponentValues != second.ComponentValues ||
+                     first.ImaginaryComponentValues != second.ImaginaryComponentValues ||
+                     first.ValueMode != second.ValueMode || first.ComponentIndex != second.ComponentIndex))
+                    values = first.GetInterpolatedValues(_resultFieldTransformation, second, _animationFrameWeight);
+            }
+            if (values == null) values = _geometryResultField.GetTransformedValues(_resultFieldTransformation);
             if (values == null || values.Length != _pointCount) return;
             _refreshScaledValues = false;
             _values = values;
@@ -662,18 +699,85 @@ namespace vtkControl
                     maxValue = value;
                 }
             }
-            if (minIndex < 0)
-            {
-                _minNode = null;
-                _maxNode = null;
-                return;
-            }
-            //
             int[] ids = _data?.Geometry.Nodes.Ids;
-            int minId = ids == null ? -1 : ids[minIndex];
-            int maxId = ids == null ? -1 : ids[maxIndex];
-            _minNode = new vtkMaxExtreemeNode(minId, GetPoint(minIndex), minValue);
-            _maxNode = new vtkMaxExtreemeNode(maxId, GetPoint(maxIndex), maxValue);
+            _minNode = minIndex < 0 ? null : new vtkMaxExtreemeNode(ids?[minIndex] ?? -1, GetPoint(minIndex), minValue);
+            _maxNode = maxIndex < 0 ? null : new vtkMaxExtreemeNode(ids?[maxIndex] ?? -1, GetPoint(maxIndex), maxValue);
+            if (_animationFrameNumber >= 0 || _copySource != null) IncludeInteriorExtremes();
+        }
+        // All copies use the same source nodes. Keep only the two frames needed for interpolation.
+        private NodesExchangeData GetInteriorFrame(int frame)
+        {
+            if (!_hasVolumeCells || _animationNodesProvider == null || _partNodeIds == null)
+                return null;
+            if (_interiorIds == null)
+            {
+                int[] ids = _data?.Geometry.Nodes.Ids;
+                if (ids == null || ids.Length != _pointCount) return null;
+                // Sharp edges can duplicate surface labels, so the point count cannot identify a solid without interior nodes.
+                HashSet<int> surface = new HashSet<int>(ids);
+                _interiorIds = Array.FindAll(_partNodeIds, id => !surface.Contains(id));
+            }
+            if (_interiorIds.Length == 0) return null;
+            if (_interiorFrame.Nodes != null && _interiorFrame.Frame == frame) return _interiorFrame.Nodes;
+            if (_previousInteriorFrame.Nodes != null && _previousInteriorFrame.Frame == frame)
+            {
+                (_previousInteriorFrame, _interiorFrame) = (_interiorFrame, _previousInteriorFrame);
+                return _interiorFrame.Nodes;
+            }
+            // Frame -1 uses the stationary plot on the current mesh. SetValues invalidates it on a field change.
+            if (frame >= 0) _previousInteriorFrame = _interiorFrame;
+            _interiorFrame = (frame, GetAnimationNodes(frame, _interiorIds));
+            return _interiorFrame.Nodes;
+        }
+        private void IncludeInteriorExtremes()
+        {
+            vtkMaxActor source = _copySource ?? this;
+            NodesExchangeData first = source.GetInteriorFrame(_animationFrameNumber);
+            if (first == null) return;
+            float weight = _animationFrameWeight;
+            NodesExchangeData second = weight == 0 ? first : source.GetInteriorFrame(_animationNextFrameNumber);
+            if (second == null) return;
+            int min = -1;
+            int max = -1;
+            float low = float.PositiveInfinity;
+            float high = float.NegativeInfinity;
+            if (_copySource != null && _geometryResultField != null)
+            {
+                if (first.ResultField == null || first.ResultField.GetNumberOfValues() != source._interiorIds.Length ||
+                    !first.ResultField.TryGetTransformedExtremes(_resultFieldTransformation, second.ResultField, weight,
+                                                                 out low, out high, out min, out max)) return;
+            }
+            else
+            {
+                if (first.Values?.Length != source._interiorIds.Length || second.Values?.Length != first.Values.Length) return;
+                for (int i = 0; i < first.Values.Length; i++)
+                {
+                    float value = (1 - weight) * first.Values[i] + weight * second.Values[i];
+                    if (!float.IsFinite(value)) continue;
+                    if (value < low)
+                    {
+                        low = value;
+                        min = i;
+                    }
+                    if (value > high)
+                    {
+                        high = value;
+                        max = i;
+                    }
+                }
+            }
+            vtkMaxExtreemeNode Extreme(int index, float value)
+            {
+                double[] point = new double[3];
+                for (int j = 0; j < 3; j++)
+                {
+                    int k = 3 * index + j;
+                    point[j] = (1 - weight) * first.FlatCoor[k] + weight * second.FlatCoor[k];
+                }
+                return new vtkMaxExtreemeNode(source._interiorIds[index], TransformPoint(_transform, point), value);
+            }
+            if (min >= 0 && (_minNode == null || low < _minNode.Value)) _minNode = Extreme(min, low);
+            if (max >= 0 && (_maxNode == null || high > _maxNode.Value)) _maxNode = Extreme(max, high);
         }
         internal bool TryGetAnimationResultRange(IEnumerable<double[]> transformations, out double minimum,
                                                   out double maximum)
@@ -683,13 +787,23 @@ namespace vtkControl
             if (_animationData == null || transformations == null) return false;
             //
             bool found = false;
-            foreach (vtkMaxActorAnimationData animationData in _animationData)
+            for (int frame = 0; frame < _animationData.Length; frame++)
             {
-                ResultFieldExchangeData resultField = animationData.ResultField;
+                // Compact animations only hold the directional components of frames already displayed.
+                // Evaluate each other frame once for all copies without caching it for the life of the animation.
+                ResultFieldExchangeData resultField = _animationData[frame].ResultField ??
+                                                      _data?.FrameSource?.ResultFieldProvider?.Invoke(frame);
                 if (resultField == null) continue;
+                ResultFieldExchangeData interior = GetInteriorFrame(frame)?.ResultField;
                 foreach (double[] transformation in transformations)
                 {
                     if (resultField.TryGetTransformedRange(transformation, out float min, out float max))
+                    {
+                        if (min < minimum) minimum = min;
+                        if (max > maximum) maximum = max;
+                        found = true;
+                    }
+                    if (interior != null && interior.TryGetTransformedRange(transformation, out min, out max))
                     {
                         if (min < minimum) minimum = min;
                         if (max > maximum) maximum = max;
@@ -740,6 +854,9 @@ namespace vtkControl
             _animationNextFrameNumber = -1;
             _animationFrameWeight = 0;
             _blendedAnimationData = null;
+            _interiorIds = null;
+            _interiorFrame = default;
+            _previousInteriorFrame = default;
             if (data.Geometry.NodesAnimation == null)
             {
                 _animationData = null;
@@ -817,19 +934,30 @@ namespace vtkControl
             _animationNextFrameNumber = nextFrameNumber;
             _animationFrameWeight = weight;
             ApplyAnimationFrameData(_blendedAnimationData);
+            // Blending the extrema is exact only when the same node wins at both endpoints.
+            vtkMaxActorAnimationData first = _animationData[frameNumber];
+            vtkMaxActorAnimationData second = _animationData[nextFrameNumber];
+            if ((first.MinNode?.Id != second.MinNode?.Id || first.MaxNode?.Id != second.MaxNode?.Id) &&
+                _data?.Geometry.Nodes.Ids?.Length == _pointCount && Values?.Length == _pointCount)
+                UpdateResultExtremes(Values);
         }
         internal void RefreshAnimationCopy(vtkMaxActor source)
         {
+            // The geometry transform already includes every preceding copy in the pattern.
+            source = _copySource ?? source;
             _animationFrameNumber = source._animationFrameNumber;
             _animationNextFrameNumber = source._animationNextFrameNumber;
             _animationFrameWeight = source._animationFrameWeight;
             _blendedAnimationData = source._blendedAnimationData;
             _geometryResultField = source._geometryResultField;
-            _minNode = source._minNode == null ? null : new vtkMaxExtreemeNode(source._minNode);
-            _maxNode = source._maxNode == null ? null : new vtkMaxExtreemeNode(source._maxNode);
             _refreshScaledValues = source._refreshScaledValues;
             _values = source._values;
             if (_geometryResultField != null) SetTransformedValues();
+            else
+            {
+                _minNode = TransformExtreme(source._minNode, _transform);
+                _maxNode = TransformExtreme(source._maxNode, _transform);
+            }
         }
         private void ApplyAnimationFrameData(vtkMaxActorAnimationData animationData)
         {
@@ -908,7 +1036,7 @@ namespace vtkControl
         // The nodes of the part at a frame, read from the results
         internal NodesExchangeData GetAnimationNodes(int frameNumber, int[] nodeIds)
         {
-            if (_animationNodesProvider == null || frameNumber < 0) return null;
+            if (_animationNodesProvider == null || frameNumber < -1) return null;
             NodesExchangeData nodes = _animationNodesProvider(_name, frameNumber, nodeIds);
             if (nodes == null || nodes.FlatCoor == null || nodes.FlatCoor.Length != 3 * nodeIds.Length) return null;
             return nodes;

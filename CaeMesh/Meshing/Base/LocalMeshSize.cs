@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -29,12 +28,12 @@ namespace CaeMesh
     }
 
     [PmxType(2091)]
-    public class LocalMeshSize : MeshSetupItem
+    public partial class LocalMeshSize : MeshSetupItem
     {
         // Variables
-        [PmxKey(0)] private LocalMeshSizeTypeEnum _type;    //ISerializable
-        [PmxKey(1)] private double _meshSize;               //ISerializable
-        [PmxKey(2)] private int _numOfElements;             //ISerializable
+        [PmxKey(0)] private LocalMeshSizeTypeEnum _type;
+        [PmxKey(1)] private double _meshSize;
+        [PmxKey(2)] private int _numOfElements;
 
 
         // Properties
@@ -73,26 +72,6 @@ namespace CaeMesh
             //
             _type = LocalMeshSizeTypeEnum.ElementSize;
             _meshSize = meshRefinement.MeshSize;
-        }
-        public LocalMeshSize(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            Reset();    // Compatibility v2.4.4
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_type":
-                        _type = (LocalMeshSizeTypeEnum)entry.Value; break;
-                    case "_meshSize":
-                        _meshSize = (double)entry.Value; break;
-                    case "_numOfElements":
-                        _numOfElements = (int)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

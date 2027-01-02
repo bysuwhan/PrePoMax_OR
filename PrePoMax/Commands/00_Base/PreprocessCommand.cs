@@ -14,12 +14,11 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Reflection;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 namespace PrePoMax.Commands
 {
     [PmxType(10222)]
-    public abstract class PreprocessCommand : Command
+    public abstract partial class PreprocessCommand : Command
     {
         // Variables                                                                                                                
 
@@ -30,10 +29,6 @@ namespace PrePoMax.Commands
         // Constructors                                                                                                             
         public PreprocessCommand(string name)
             : base(name)
-        {
-        }
-        protected PreprocessCommand(SerializationInfo info, StreamingContext context)
-            : base(info, context)
         {
         }
 

@@ -9,6 +9,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.Intrinsics;
+using System.Threading.Tasks;
 
 namespace CaeMesh.Sweep
 {
@@ -248,38 +250,43 @@ namespace CaeMesh.Sweep
         /// </summary>
         public int SolveHarmonic(double[] values, bool[] isBoundaryNode, int maxIterations, double tolerance)
         {
+            return SolveHarmonic(values, isBoundaryNode, maxIterations, tolerance, CreateWorkspace());
+        }
+        // Each fit keeps its own workspace across layers with the same boundary. Boundary entries of x
+        // and p start at zero and the solver writes only to the interior entries.
+        internal Vector256<double>[][] CreateWorkspace()
+        {
+            Vector256<double>[][] workspace = new Vector256<double>[4][];
+            for (int i = 0; i < workspace.Length; i++) workspace[i] = new Vector256<double>[_numNodes];
+            return workspace;
+        }
+        internal int SolveHarmonic(double[] values, bool[] isBoundaryNode, int maxIterations, double tolerance,
+                                  Vector256<double>[][] workspace)
+        {
             int n = _numNodes;
-            double[] x = new double[3 * n];
-            double[] r = new double[3 * n];
-            double[] z = new double[3 * n];
-            double[] p = new double[3 * n];
-            double[] ap = new double[3 * n];
-            // Unknowns, zero on the boundary
+            // Keep each node's three components together. The fourth lane is padding, and the dot products
+            // still sum x, y and z in node order so the iteration and stopping decisions stay the same.
+            Vector256<double>[] x = workspace[0];
+            Vector256<double>[] r = workspace[1];
+            Vector256<double>[] p = workspace[2];
+            // The matrix product and preconditioned residual are never needed at the same time.
+            Vector256<double>[] work = workspace[3];
+            double normSquared = 0;
             for (int i = 0; i < n; i++)
             {
                 if (isBoundaryNode[i]) continue;
-                x[3 * i] = values[3 * i];
-                x[3 * i + 1] = values[3 * i + 1];
-                x[3 * i + 2] = values[3 * i + 2];
-            }
-            // Right hand side from the boundary values, and the initial residual r = b - A x
-            for (int i = 0; i < n; i++)
-            {
-                if (isBoundaryNode[i]) continue;
-                double bx = 0, by = 0, bz = 0;
+                x[i] = Vector256.Create(values[3 * i], values[3 * i + 1], values[3 * i + 2], 0.0);
+                Vector256<double> b = Vector256<double>.Zero;
                 for (int k = _rowStart[i]; k < _rowStart[i + 1]; k++)
                 {
                     int j = _columns[k];
                     if (!isBoundaryNode[j]) continue;
-                    bx += _weights[k] * values[3 * j];
-                    by += _weights[k] * values[3 * j + 1];
-                    bz += _weights[k] * values[3 * j + 2];
+                    b += _weights[k] * Vector256.Create(values[3 * j], values[3 * j + 1], values[3 * j + 2], 0.0);
                 }
-                r[3 * i] = bx;
-                r[3 * i + 1] = by;
-                r[3 * i + 2] = bz;
+                r[i] = b;
+                normSquared = Accumulate(normSquared, b * b);
             }
-            double normB = Math.Sqrt(Dot(r, r));
+            double normB = Math.Sqrt(normSquared);
             if (normB < 1E-300)
             {
                 // The boundary does not move; the harmonic extension is identically zero
@@ -292,94 +299,118 @@ namespace CaeMesh.Sweep
                 }
                 return 0;
             }
-            Multiply(x, ap, isBoundaryNode);
-            for (int i = 0; i < r.Length; i++) r[i] -= ap[i];
-            //
-            ApplyJacobi(r, z, isBoundaryNode);
-            Array.Copy(z, p, p.Length);
-            double rz = Dot(r, z);
+            // Initial residual and Jacobi search direction
+            double rz = 0;
+            normSquared = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (isBoundaryNode[i]) continue;
+                r[i] -= MultiplyRow(i, x);
+                p[i] = r[i] / _diagonal[i];
+                rz = Accumulate(rz, r[i] * p[i]);
+                normSquared = Accumulate(normSquared, r[i] * r[i]);
+            }
+            // The two fits can run together already. Split the matrix product of each fit only
+            // when the rows are numerous enough to cover the cost of synchronizing the workers.
+            const int minParallelNodes = 28000;
+            Func<double> parallelProduct = n >= minParallelNodes && Environment.ProcessorCount >= 8 ?
+                                           CreateParallelProduct(p, work, isBoundaryNode) : null;
             int iteration = 0;
             double target = tolerance * normB;
-            //
             for (; iteration < maxIterations; iteration++)
             {
-                if (Math.Sqrt(Dot(r, r)) <= target) break;
-                //
-                Multiply(p, ap, isBoundaryNode);
-                double pap = Dot(p, ap);
+                if (Math.Sqrt(normSquared) <= target) break;
+                double pap = 0;
+                if (parallelProduct != null) pap = parallelProduct();
+                else
+                {
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (isBoundaryNode[i]) continue;
+                        work[i] = MultiplyRow(i, p);
+                        pap = Accumulate(pap, p[i] * work[i]);
+                    }
+                }
                 if (Math.Abs(pap) < 1E-300) break;
                 double alpha = rz / pap;
-                for (int i = 0; i < x.Length; i++)
+                double rzNew = 0;
+                normSquared = 0;
+                for (int i = 0; i < n; i++)
                 {
+                    if (isBoundaryNode[i]) continue;
                     x[i] += alpha * p[i];
-                    r[i] -= alpha * ap[i];
+                    r[i] -= alpha * work[i];
+                    work[i] = r[i] / _diagonal[i];
+                    rzNew = Accumulate(rzNew, r[i] * work[i]);
+                    normSquared = Accumulate(normSquared, r[i] * r[i]);
                 }
-                ApplyJacobi(r, z, isBoundaryNode);
-                double rzNew = Dot(r, z);
                 double beta = rzNew / rz;
                 rz = rzNew;
-                for (int i = 0; i < p.Length; i++) p[i] = z[i] + beta * p[i];
+                for (int i = 0; i < n; i++)
+                {
+                    if (!isBoundaryNode[i]) p[i] = work[i] + beta * p[i];
+                }
             }
             //
             for (int i = 0; i < n; i++)
             {
                 if (isBoundaryNode[i]) continue;
-                values[3 * i] = x[3 * i];
-                values[3 * i + 1] = x[3 * i + 1];
-                values[3 * i + 2] = x[3 * i + 2];
+                values[3 * i] = x[i][0];
+                values[3 * i + 1] = x[i][1];
+                values[3 * i + 2] = x[i][2];
             }
             return iteration;
         }
-        private void Multiply(double[] v, double[] result, bool[] isBoundaryNode)
+        private Func<double> CreateParallelProduct(Vector256<double>[] p, Vector256<double>[] work, bool[] isBoundaryNode)
         {
-            int n = _numNodes;
-            for (int i = 0; i < n; i++)
+            const int blocks = 4;
+            int blockSize = _numNodes / blocks;
+            // Each worker writes independent rows. Only the first one can also start the dot product,
+            // which must accumulate in the original node order to preserve convergence and rounding.
+            double firstProduct = 0;
+            Action<int> multiply = block =>
             {
-                if (isBoundaryNode[i])
+                if (block == 0)
                 {
-                    result[3 * i] = 0;
-                    result[3 * i + 1] = 0;
-                    result[3 * i + 2] = 0;
-                    continue;
+                    double sum = 0;
+                    for (int i = 0; i < blockSize; i++)
+                    {
+                        if (isBoundaryNode[i]) continue;
+                        work[i] = MultiplyRow(i, p);
+                        sum = Accumulate(sum, p[i] * work[i]);
+                    }
+                    firstProduct = sum;
+                    return;
                 }
-                double sx = _diagonal[i] * v[3 * i];
-                double sy = _diagonal[i] * v[3 * i + 1];
-                double sz = _diagonal[i] * v[3 * i + 2];
-                for (int k = _rowStart[i]; k < _rowStart[i + 1]; k++)
+                int end = block == blocks - 1 ? _numNodes : (block + 1) * blockSize;
+                for (int i = block * blockSize; i < end; i++)
                 {
-                    int j = _columns[k];
-                    if (isBoundaryNode[j]) continue;
-                    sx -= _weights[k] * v[3 * j];
-                    sy -= _weights[k] * v[3 * j + 1];
-                    sz -= _weights[k] * v[3 * j + 2];
+                    if (!isBoundaryNode[i]) work[i] = MultiplyRow(i, p);
                 }
-                result[3 * i] = sx;
-                result[3 * i + 1] = sy;
-                result[3 * i + 2] = sz;
-            }
-        }
-        private void ApplyJacobi(double[] v, double[] result, bool[] isBoundaryNode)
-        {
-            for (int i = 0; i < _numNodes; i++)
+            };
+            return () =>
             {
-                if (isBoundaryNode[i])
+                Parallel.For(0, blocks, multiply);
+                double sum = firstProduct;
+                for (int i = blockSize; i < _numNodes; i++)
                 {
-                    result[3 * i] = 0;
-                    result[3 * i + 1] = 0;
-                    result[3 * i + 2] = 0;
-                    continue;
+                    if (!isBoundaryNode[i]) sum = Accumulate(sum, p[i] * work[i]);
                 }
-                double d = _diagonal[i];
-                result[3 * i] = v[3 * i] / d;
-                result[3 * i + 1] = v[3 * i + 1] / d;
-                result[3 * i + 2] = v[3 * i + 2] / d;
-            }
+                return sum;
+            };
         }
-        private static double Dot(double[] a, double[] b)
+        // Boundary entries of the solution and the search direction are zero. The prescribed values
+        // have already been included in the right hand side.
+        private Vector256<double> MultiplyRow(int i, Vector256<double>[] v)
         {
-            double sum = 0;
-            for (int i = 0; i < a.Length; i++) sum += a[i] * b[i];
+            Vector256<double> sum = _diagonal[i] * v[i];
+            for (int k = _rowStart[i]; k < _rowStart[i + 1]; k++)
+                sum -= _weights[k] * v[_columns[k]];
             return sum;
+        }
+        private static double Accumulate(double sum, Vector256<double> products)
+        {
+            return sum + products[0] + products[1] + products[2];
         }
     }
 }

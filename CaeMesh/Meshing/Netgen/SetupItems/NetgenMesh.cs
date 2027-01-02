@@ -8,7 +8,6 @@
 // Contributors:
 
 using System;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeMesh
@@ -19,15 +18,15 @@ namespace CaeMesh
     /// alone. It is what a part is given when the structured mesh its geometry supports is not wanted.
     /// </summary>
     [PmxType(2125)]
-    public class NetgenMesh : MeshSetupItem
+    public partial class NetgenMesh : MeshSetupItem
     {
         // Variables
-        [PmxKey(0)] private int _optimizeSteps2D;               //ISerializable
-        [PmxKey(1)] private int _optimizeSteps3D;               //ISerializable
-        [PmxKey(2)] private bool _quadDominated;                //ISerializable
-        [PmxKey(3)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;   //ISerializable
-        [PmxKey(4)] private bool _transfiniteFourSided;         //ISerializable
-        [PmxKey(5)] private double _transfiniteAngleDeg;        //ISerializable
+        [PmxKey(0)] private int _optimizeSteps2D;
+        [PmxKey(1)] private int _optimizeSteps3D;
+        [PmxKey(2)] private bool _quadDominated;
+        [PmxKey(3)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;
+        [PmxKey(4)] private bool _transfiniteFourSided;
+        [PmxKey(5)] private double _transfiniteAngleDeg;
 
 
         // Properties
@@ -89,42 +88,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(netgenMesh);
-        }
-        public NetgenMesh(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            // Compatibility for the Tetrahedral Netgen item, which carried no values
-            SetDefaultValues();
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_optimizeSteps2D":
-                        _optimizeSteps2D = (int)entry.Value; break;
-                    case "_optimizeSteps3D":
-                        _optimizeSteps3D = (int)entry.Value; break;
-                    case "_quadDominated":
-                        _quadDominated = (bool)entry.Value; break;
-                    case "_transfiniteFaces":
-                        // The 4-sided faces of an earlier version, which had no 3-sided ones
-                        _transfiniteFourSided = (NetgenTransfiniteFacesEnum)entry.Value != NetgenTransfiniteFacesEnum.None;
-                        break;
-                    case "_transfiniteThreeSided":
-                        // Compatibility for version v2.6.4: a switch, on for the three blocks of quads made then
-                        if (entry.Value is bool threeSided)
-                            _transfiniteThreeSided = threeSided ? TransfiniteThreeSidedEnum.Mapped :
-                                                                  TransfiniteThreeSidedEnum.No;
-                        else _transfiniteThreeSided = (TransfiniteThreeSidedEnum)entry.Value;
-                        break;
-                    case "_transfiniteFourSided":
-                        _transfiniteFourSided = (bool)entry.Value; break;
-                    case "_transfiniteAngleDeg":
-                        _transfiniteAngleDeg = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

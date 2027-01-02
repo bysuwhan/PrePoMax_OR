@@ -73,6 +73,8 @@ namespace UserControls
         // Variables                                                                                                                
         private bool _disableMouse;
         private bool _resizeNeeded;
+        private int _contentWidth;
+        private bool _resizingColumns;
         private ListViewItem _prevSelectedItem;
         private Color[] _prevSelectedItemsColors;
         private Color _mouseOverColor = Color.FromArgb((int)(SystemColors.Highlight.R + (255 - SystemColors.Highlight.R) * 0.8),
@@ -161,45 +163,39 @@ namespace UserControls
                 ResizeColumnHeaders();
             }
             //
-            //switch (m.Msg)
-            //{
-            //    case 0x1007:    //ListViewItemAdd-A
-            //        System.Diagnostics.Debug.WriteLine("Item added (A)");
-            //        //ResizeColumnHeaders();
-            //        break;
-            //    case 0x104D:    //ListViewItemAdd-W
-            //        System.Diagnostics.Debug.WriteLine("Item added (W)");
-            //        //ResizeColumnHeaders();
-            //        break;
-            //    case 0x1008:
-            //        System.Diagnostics.Debug.WriteLine("Item removed");
-            //        //ResizeColumnHeaders();
-            //        break;
-            //    case 0x1009:
-            //        System.Diagnostics.Debug.WriteLine("Item removed (All)");
-            //        //ResizeColumnHeaders();
-            //        break;
-            //    default:
-            //        break;
-            //}
-            //
+            // The string overload of Items.Add and Items.Clear bypass the collection's item events.
+            const int LVM_INSERTITEMW = 0x104D;
+            const int LVM_DELETEALLITEMS = 0x1009;
+            if (m.Msg == LVM_INSERTITEMW || m.Msg == LVM_DELETEALLITEMS) _resizeNeeded = true;
             base.WndProc(ref m);
         }
+        protected override void OnFontChanged(EventArgs e)
+        {
+            _resizeNeeded = true;
+            base.OnFontChanged(e);
+        }
         public void ResizeColumnHeaders()
+        {
+            // Adjusting the horizontal scrollbar can synchronously send another WM_PAINT.
+            if (_resizingColumns || Columns.Count == 0) return;
+            _resizingColumns = true;
+            try { UpdateColumnWidths(); }
+            finally { _resizingColumns = false; }
+        }
+        private void UpdateColumnWidths()
         {
             if (_resizeNeeded)
             {
                 _resizeNeeded = false;
-                //
-                if (this.Columns.Count > 0)
-                {
-                    for (int i = 0; i < this.Columns.Count - 1; i++) AutoResizeColumn(i, ColumnHeaderAutoResizeStyle.ColumnContent);
-                    // -1 Contents
-                    // -2 fill
-                    this.Columns[this.Columns.Count - 1].Width = -1;
-                    //this.Columns[this.Columns.Count - 1].Width = -2;
-                    //this.Columns[this.Columns.Count - 1].Width -= 2;
-                }
+                for (int i = 0; i < Columns.Count - 1; i++) AutoResizeColumn(i, ColumnHeaderAutoResizeStyle.ColumnContent);
+                Columns[Columns.Count - 1].Width = -1;
+                _contentWidth = Columns[0].Width;
+            }
+            // Keep the native column divider at the edge, allowing horizontal scrolling for long names.
+            if (Columns.Count == 1 && HeaderStyle == ColumnHeaderStyle.None && View == View.Details)
+            {
+                int width = Math.Max(ClientSize.Width, _contentWidth);
+                if (Columns[0].Width != width) Columns[0].Width = width;
             }
         }
         internal void ItemAdded(ListViewItem listViewItem)
@@ -248,10 +244,9 @@ namespace UserControls
                     foreach (ListViewItem item in SelectedItems)
                     {
                         _prevSelectedItem = item;
-                        _prevSelectedItemsColors = new Color[] { item.BackColor, item.ForeColor };
+                        _prevSelectedItemsColors = GetOwnColors(item);
                         //
-                        item.BackColor = SystemColors.Highlight;
-                        item.ForeColor = SystemColors.HighlightText;
+                        SetSelectionColors(item);
                         //
                         item.Selected = false;  // calls itself
                     }
@@ -282,6 +277,57 @@ namespace UserControls
                 _prevSelectedItem.Selected = true;
             }
             base.OnEnabledChanged(e);
+            UpdateDisabledAppearance();
+        }
+        private static void SetSelectionColors(ListViewItem item)
+        {
+            item.BackColor = DarkTheme.Enabled ? DarkTheme.Selection : SystemColors.Highlight;
+            item.ForeColor = DarkTheme.Enabled ? Color.White : SystemColors.HighlightText;
+        }
+        // An item without its own colors gives the colors of the list. They are kept as not set, or the item would hold them
+        // after the dark mode is switched
+        private Color[] GetOwnColors(ListViewItem item)
+        {
+            return new Color[] { item.BackColor == BackColor ? Color.Empty : item.BackColor,
+                                 item.ForeColor == ForeColor ? Color.Empty : item.ForeColor };
+        }
+        internal void RefreshSelectionColors()
+        {
+            if (_prevSelectedItem != null) SetSelectionColors(_prevSelectedItem);
+        }
+        internal void UpdateDisabledAppearance()
+        {
+            // The native disabled list uses the light system background even with a dark BackColor.
+            bool paint = DarkTheme.Enabled && !Enabled && View == View.Details &&
+                         HeaderStyle == ColumnHeaderStyle.None && Columns.Count == 1;
+            if (paint == GetStyle(ControlStyles.UserPaint)) return;
+            SetStyle(ControlStyles.UserPaint, paint);
+            Invalidate();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (!GetStyle(ControlStyles.UserPaint))
+            {
+                base.OnPaint(e);
+                return;
+            }
+            Graphics graphics = e.Graphics;
+            graphics.Clear(DarkTheme.Input);
+            int padding = LogicalToDeviceUnits(4);
+            using (Brush highlight = new SolidBrush(DarkTheme.Hover))
+            {
+                foreach (ListViewItem item in Items)
+                {
+                    Rectangle row = item.Bounds;
+                    if (row.Top >= e.ClipRectangle.Bottom) break;
+                    if (!row.IntersectsWith(e.ClipRectangle)) continue;
+                    if (item.Selected) graphics.FillRectangle(highlight, row);
+                    row.Inflate(-padding, 0);
+                    TextRenderer.DrawText(graphics, item.Text, item.Font, row, item.Selected ? DarkTheme.Text : DarkTheme.Muted,
+                                          TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                                          TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                }
+            }
         }
         //
         public ListViewItem SelectedItem
@@ -328,7 +374,7 @@ namespace UserControls
                 {
                     ClearMouseOverSelection();
                     //
-                    _prevMouseOverNodeColors = new Color[] { item.BackColor, item.ForeColor };
+                    _prevMouseOverNodeColors = GetOwnColors(item);
                     //
                     item.BackColor = _mouseOverColor;
                     _prevMouseOverItem = item;

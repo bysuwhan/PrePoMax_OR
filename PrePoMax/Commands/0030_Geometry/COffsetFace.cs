@@ -22,7 +22,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10064)]
-    class COffsetFace : PreprocessCommand
+    class COffsetFace : PreprocessCommand, ICommandWithSelections
     {
         // Variables
         [PmxKey(0)] private FaceOffset _faceOffset;
@@ -43,6 +43,10 @@ namespace PrePoMax.Commands
             return true;
         }
 
+        public Selection[] GetSelections()
+        {
+            return new Selection[] { _faceOffset.CreationData };
+        }
         public override void ToPython(PythonJournalWriter writer)
         {
             string selection = PythonSelectionEmitter.Emit(writer, _faceOffset.CreationData);

@@ -74,6 +74,7 @@ namespace FileInOut.Output.Calculix
                     double[] force = new double[] { cLoad.F1.Value, cLoad.F2.Value, cLoad.F3.Value };
                     if (coordinateSystem != null)
                         force = coordinateSystem.GetOrientedVectorAtPoint(force, _mesh.Nodes[cLoad.NodeId].Coor);
+                    force = GetVectorInNodeDirections(cLoad.NodeId, force, _mesh);
                     //
                     for (int dir = 1; dir <= numOfDirections; dir++)
                     {

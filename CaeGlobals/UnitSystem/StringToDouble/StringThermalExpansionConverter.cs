@@ -65,7 +65,7 @@ namespace CaeGlobals
                 {
                     if (value is double valueDouble)
                     {
-                        string valueString = valueDouble.ToString("G15");
+                        string valueString = valueDouble.ToEngineeringString();
                         if ((int)_expansionUnit != MyUnit.NoUnit)
                             valueString += " " + CoefficientOfThermalExpansion.GetAbbreviation(_expansionUnit);
                         return valueString;

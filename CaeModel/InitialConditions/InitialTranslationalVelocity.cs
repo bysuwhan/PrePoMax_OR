@@ -22,14 +22,14 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3173)]
-    public class InitialTranslationalVelocity : InitialCondition, IPreviewable
+    public partial class InitialTranslationalVelocity : InitialCondition, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _nodeId;                        //ISerializable
-        [PmxKey(1)] private EquationContainer _v1;              //ISerializable
-        [PmxKey(2)] private EquationContainer _v2;              //ISerializable
-        [PmxKey(3)] private EquationContainer _v3;              //ISerializable
-        [PmxKey(4)] private EquationContainer _magnitude;       //ISerializable
+        [PmxKey(0)] private int _nodeId;
+        [PmxKey(1)] private EquationContainer _v1;
+        [PmxKey(2)] private EquationContainer _v2;
+        [PmxKey(3)] private EquationContainer _v3;
+        [PmxKey(4)] private EquationContainer _magnitude;
 
 
         // Properties                                                                                                               
@@ -70,28 +70,6 @@ namespace CaeModel
                    initialVelocity.V1, initialVelocity.V2, initialVelocity.V3,
                    initialVelocity.TwoD)
         {
-        }
-        public InitialTranslationalVelocity(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_nodeId":
-                        _nodeId = (int)entry.Value; break;
-                    case "_v1":
-                        SetV1((EquationContainer)entry.Value, false); break;
-                    case "_v2":
-                        SetV2((EquationContainer)entry.Value, false); break;
-                    case "_v3":
-                        SetV3((EquationContainer)entry.Value, false); break;
-                    case "_magnitude":
-                        SetMagnitude((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -137,6 +137,7 @@ namespace vtkn
     // Before its colors are set the bar has no labels to lay out
     void ScalarBarWidget::SetTextStyle(const vtkn_text_style& style)
     {
+        BarBorderActor->GetProperty()->SetColor(style.color[0], style.color[1], style.color[2]);
         TextStyle = style;
         HasTextStyle = true;
         ApplyTextStyle(TextMapper->GetTextProperty(), ScaleTextStyle(style));

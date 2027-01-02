@@ -19,12 +19,12 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3269)]
-    public class ShellEdgeLoad : Load
+    public partial class ShellEdgeLoad : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;            //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;     //ISerializable
-        [PmxKey(2)] private EquationContainer _magnitude;   //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private EquationContainer _magnitude;
 
 
         // Properties                                                                                                               
@@ -42,29 +42,6 @@ namespace CaeModel
             _surfaceName = surfaceName;
             _regionType = regionType;
             Magnitude = new EquationContainer(typeof(StringForcePerLengthConverter), magnitude);
-        }
-        public ShellEdgeLoad(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceName":
-                        _surfaceName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_magnitude":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueDouble)
-                            Magnitude = new EquationContainer(typeof(StringForcePerLengthConverter), valueDouble);
-                        else
-                            SetMagnitude((EquationContainer)entry.Value, false);
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

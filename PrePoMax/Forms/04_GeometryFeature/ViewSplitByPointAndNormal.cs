@@ -23,7 +23,10 @@ namespace PrePoMax.Forms
     public class ViewSplitByPointAndNormal : ViewGeometryFeature
     {
         // Variables
+        private const string _selectionName = "Selection";
+        //
         [PmxKey(0)] private SplitByPointAndNormal _splitByPointAndNormal;
+        [NonSerialized] private bool _pickNormal;
 
 
         // Properties
@@ -64,23 +67,46 @@ namespace PrePoMax.Forms
         public double Z { get { return _splitByPointAndNormal.Point[2]; } set { _splitByPointAndNormal.Point[2] = value; } }
         //
         [CategoryAttribute("Normal")]
-        [OrderedDisplayName(0, 10, "Nx")]
-        [DescriptionAttribute("X component of the splitting plane normal.")]
+        [OrderedDisplayName(0, 10, "Direction")]
+        [DescriptionAttribute("Choose the direction of a coordinate axis for the splitting plane normal, or Reverse to " +
+                              "flip it. Choose Selection to pick the geometry that gives it.")]
         [Id(1, 4)]
+        public string NormalDirection
+        {
+            get { return DirectionNames.GetAxisName(_splitByPointAndNormal.Normal) ?? _selectionName; }
+            set
+            {
+                double[] normal;
+                PickNormal = value == _selectionName;
+                if (!DirectionNames.TryGetDirection(value, _splitByPointAndNormal.Normal, out normal)) return;
+                //
+                _splitByPointAndNormal.Normal = normal;
+                for (int i = 0; i < normal.Length; i++)
+                {
+                    _splitByPointAndNormal.PropertyEquations.SetEquation(
+                        "Normal[" + i + "]", new EquationContainer(typeof(StringDoubleConverter), normal[i]));
+                }
+            }
+        }
+        //
+        [CategoryAttribute("Normal")]
+        [OrderedDisplayName(1, 10, "Nx")]
+        [DescriptionAttribute("X component of the splitting plane normal.")]
+        [Id(2, 4)]
         [EquationProperty("Normal[0]")]
         public double Nx { get { return _splitByPointAndNormal.Normal[0]; } set { _splitByPointAndNormal.Normal[0] = value; } }
         //
         [CategoryAttribute("Normal")]
-        [OrderedDisplayName(1, 10, "Ny")]
+        [OrderedDisplayName(2, 10, "Ny")]
         [DescriptionAttribute("Y component of the splitting plane normal.")]
-        [Id(2, 4)]
+        [Id(3, 4)]
         [EquationProperty("Normal[1]")]
         public double Ny { get { return _splitByPointAndNormal.Normal[1]; } set { _splitByPointAndNormal.Normal[1] = value; } }
         //
         [CategoryAttribute("Normal")]
-        [OrderedDisplayName(2, 10, "Nz")]
+        [OrderedDisplayName(3, 10, "Nz")]
         [DescriptionAttribute("Z component of the splitting plane normal.")]
-        [Id(3, 4)]
+        [Id(4, 4)]
         [EquationProperty("Normal[2]")]
         public double Nz { get { return _splitByPointAndNormal.Normal[2]; } set { _splitByPointAndNormal.Normal[2] = value; } }
         //
@@ -92,6 +118,9 @@ namespace PrePoMax.Forms
         [TypeConverter(typeof(StringLengthConverter))]
         [Id(1, 5)]
         public double Offset { get { return _splitByPointAndNormal.Offset; } set { _splitByPointAndNormal.Offset = value; } }
+        //
+        [Browsable(false)]
+        public bool PickNormal { get { return _pickNormal; } set { _pickNormal = value; } }
 
 
         // Constructors
@@ -99,6 +128,9 @@ namespace PrePoMax.Forms
         {
             _splitByPointAndNormal = splitByPointAndNormal;                 // 1 command
             _dctd = ProviderInstaller.Install(this);                        // 2 command
+            //
+            DirectionNames.SetStandardValues(_dctd.GetProperty(nameof(NormalDirection)),
+                                             new string[] { _selectionName }, 3, true);
             //
             UpdateVisibility();
         }

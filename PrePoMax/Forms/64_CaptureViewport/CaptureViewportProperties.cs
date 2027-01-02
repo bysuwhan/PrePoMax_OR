@@ -27,6 +27,7 @@ namespace PrePoMax
         [PmxKey(4)] private bool _transparentBackground;
         [PmxKey(5)] private int _magnification;
         [PmxKey(6)] private bool _copyToClipboard;
+        [PmxKey(7)] private bool _lightPicture;
 
 
         // Properties                                                                                                             
@@ -63,6 +64,7 @@ namespace PrePoMax
             }
         }
         public bool CopyToClipboard { get { return _copyToClipboard; } set { _copyToClipboard = value; } }
+        public bool LightPicture { get { return _lightPicture; } set { _lightPicture = value; } }
 
 
         // Constructors                                                                                                             
@@ -75,6 +77,7 @@ namespace PrePoMax
             _transparentBackground = true;
             _magnification = 1;
             _copyToClipboard = true;
+            _lightPicture = true;
         }
 
 

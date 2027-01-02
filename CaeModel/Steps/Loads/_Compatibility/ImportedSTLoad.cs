@@ -21,18 +21,18 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3273)]
-    public class ImportedSTLoad : Load, IPreviewable
+    public partial class ImportedSTLoad : Load, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _surfaceName;                        //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;                 //ISerializable
-        [PmxKey(2)] private string _fileName;                           //ISerializable
-        [PmxKey(3)] private CloudInterpolatorEnum _interpolatorType;    //ISerializable
-        [PmxKey(4)] private EquationContainer _interpolatorRadius;      //ISerializable
-        [PmxKey(5)] private EquationContainer _magnitudeFactor;         //ISerializable
-        [PmxKey(6)] private EquationContainer _geomScaleFactor;         //ISerializable
+        [PmxKey(0)] private string _surfaceName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private string _fileName;
+        [PmxKey(3)] private CloudInterpolatorEnum _interpolatorType;
+        [PmxKey(4)] private EquationContainer _interpolatorRadius;
+        [PmxKey(5)] private EquationContainer _magnitudeFactor;
+        [PmxKey(6)] private EquationContainer _geomScaleFactor;
         //
-        [PmxKey(7)] private FileInfo _oldFileInfo;                      //ISerializable
+        [PmxKey(7)] private FileInfo _oldFileInfo;
         //
         [NonSerialized] private double _prevScaleFactor;
         [NonSerialized] private CloudInterpolator _interpolator;
@@ -76,34 +76,6 @@ namespace CaeModel
             GeometryScaleFactor = new EquationContainer(typeof(StringDoubleConverter), 1);
             //
             _oldFileInfo = null;
-        }
-        public ImportedSTLoad(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_surfaceName":
-                        _surfaceName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_fileName":
-                        _fileName = (string)entry.Value; break;
-                    case "_interpolatorType":
-                        _interpolatorType = (CloudInterpolatorEnum)entry.Value; break;
-                    case "_interpolatorRadius":
-                        SetInterpolatorRadius((EquationContainer)entry.Value, false); break;
-                    case "_magnitudeFactor":
-                        SetMagnitudeFactor((EquationContainer)entry.Value, false); break;
-                    case "_geomScaleFactor":
-                        SetGeomScaleFactor((EquationContainer)entry.Value, false); break;
-                    case "_oldFileInfo":
-                        _oldFileInfo = (FileInfo)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

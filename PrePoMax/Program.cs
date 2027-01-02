@@ -485,16 +485,19 @@ namespace PrePoMax
                 // PREPOMAX_DPI = SystemAware, PerMonitorV2 or DpiUnaware chooses another mode without a new build
                 HighDpiMode highDpiMode;
                 if (!Enum.TryParse(Environment.GetEnvironmentVariable("PREPOMAX_DPI"), true, out highDpiMode))
-                    highDpiMode = HighDpiMode.SystemAware;
+                    highDpiMode = HighDpiMode.PerMonitorV2;
                 Application.SetHighDpiMode(highDpiMode);
                 Application.SetDefaultFont(System.Drawing.SystemFonts.DefaultFont);
+                SettingsContainer settings = new SettingsContainer();
+                settings.LoadFromFile();
+                if (settings.General.DarkMode) UserControls.DarkTheme.Enable();
                 Application.AddMessageFilter(new UserControls.NoBeepMessageFilter());
                 //
                 // The graphics are checked while the main form is built, which takes about as long; the check is waited
                 // for before the form is run, which creates the 3D view
                 Task graphicsCheck = Task.Run(() => vtkControl.Native.VtkNativeLibrary.EnsureOpenGL());
                 //
-                using (FrmMain mainForm = new FrmMain(cmdOptions))
+                using (FrmMain mainForm = new FrmMain(cmdOptions, settings))
                 {
                     _mainForm = mainForm;
                     CheckGraphics(graphicsCheck, mainForm, cmdOptions);

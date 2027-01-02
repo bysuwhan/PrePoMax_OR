@@ -65,7 +65,7 @@ namespace CaeGlobals
                 {
                     if (value is double valueDouble)
                     {
-                        string valueString = valueDouble.ToString("G15");
+                        string valueString = valueDouble.ToEngineeringString();
                         if ((int)_rotationalSpeedUnit != MyUnit.NoUnit)
                             valueString += " " + RotationalSpeed.GetAbbreviation(_rotationalSpeedUnit);
                         return valueString;

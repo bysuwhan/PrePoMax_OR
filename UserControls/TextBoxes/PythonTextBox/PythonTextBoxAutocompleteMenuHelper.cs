@@ -45,6 +45,8 @@ namespace UserControls
             menu.Font = textBox.Font;
             menu.MinimumSize = textBox.LogicalToDeviceUnits(new Size(220, 0));
             menu.MaximumSize = textBox.LogicalToDeviceUnits(new Size(500, 180));
+            ApplyTheme(menu);
+            menu.Opening += delegate { ApplyTheme(menu); };
             menu.SelectedColor = SelectionBackColor;
             menu.HoveredColor = SelectionBackColor;
             menu.Items.SelectedColor = SelectionBackColor;
@@ -52,6 +54,11 @@ namespace UserControls
             menu.Items.FocussedItemIndexChanged += delegate { menu.Items.Invalidate(); };
             //
             return menu;
+        }
+        private static void ApplyTheme(AutocompleteMenu menu)
+        {
+            menu.Items.BackColor = DarkTheme.Enabled ? DarkTheme.Input : Color.White;
+            menu.Items.ForeColor = DarkTheme.Enabled ? DarkTheme.Text : SystemColors.ControlText;
         }
         public static bool ShowPrepared(AutocompleteMenu menu, IEnumerable<string> completions)
         {

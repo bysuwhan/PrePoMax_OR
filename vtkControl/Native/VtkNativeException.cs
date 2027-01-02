@@ -11,7 +11,6 @@ using System;
 
 namespace vtkControl.Native
 {
-    [Serializable]
     public class VtkNativeException : Exception
     {
         // Variables
@@ -22,16 +21,11 @@ namespace vtkControl.Native
         public VtkNativeStatus Status { get { return _status; } }
 
 
-        // Constructors
+        // Constructor
         public VtkNativeException(VtkNativeStatus status, string message)
             : base(message)
         {
             _status = status;
-        }
-        protected VtkNativeException(System.Runtime.Serialization.SerializationInfo info,
-                                     System.Runtime.Serialization.StreamingContext context)
-            : base(info, context)
-        {
         }
     }
 }

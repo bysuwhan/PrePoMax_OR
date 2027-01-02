@@ -30,6 +30,8 @@ namespace PrePoMax.Forms
     {
         // Variables                                                                                                                
         private string _previousSettings;
+        private bool _draftDarkMode;
+        private ThemeEnum _draftTheme;
         private Dictionary<string, IViewSettings> _viewSettings;
         private double _labelRatio = 2.3;
         private Func<string> _getRunningAutomationEndpointUrl;
@@ -117,8 +119,28 @@ namespace PrePoMax.Forms
         }
         private void propertyGrid_PropertyValueChanged(object s, PropertyValueChangedEventArgs e)
         {
+            if (propertyGrid.SelectedObject is ViewGeneralSettings &&
+                e.ChangedItem.PropertyDescriptor?.Name == nameof(ViewGeneralSettings.Theme) &&
+                ((ViewGeneralSettings)propertyGrid.SelectedObject).DarkMode != _draftDarkMode)
+            {
+                SetThemeBackground();
+                SetThemeTextShadow();
+            }
             propertyGrid.Refresh();
             _propertyItemChanged = true;
+        }
+        private void SetThemeBackground()
+        {
+            ViewGeneralSettings general = (ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName];
+            ViewGraphicsSettings graphics = (ViewGraphicsSettings)_viewSettings[Globals.GraphicsSettingsName];
+            graphics.SetThemeBackground(general.DarkMode);
+            _draftDarkMode = general.DarkMode;
+        }
+        private void SetThemeTextShadow()
+        {
+            ViewGeneralSettings general = (ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName];
+            ViewWidgetSettings widgets = (ViewWidgetSettings)_viewSettings[Globals.WidgetSettingsName];
+            widgets.SetThemeTextShadow(general.DarkMode);
         }
         private void cmsPropertyGrid_Opening(object sender, CancelEventArgs e)
         {
@@ -176,25 +198,27 @@ namespace PrePoMax.Forms
         {
             if (propertyGrid.SelectedObject is IReset resetObject)
             {
+                bool resetTheme = resetObject is ViewGeneralSettings general && general.DarkMode;
                 resetObject.Reset();
+                if (resetTheme || resetObject is ViewGraphicsSettings) SetThemeBackground();
+                if (resetTheme || resetObject is ViewWidgetSettings) SetThemeTextShadow();
                 propertyGrid.Refresh();
                 _propertyItemChanged = true;
             }
         }
         private void btnApply_Click(object sender, EventArgs e)
         {
-            Apply();
+            ApplyFromButton(false);
         }
         private void btnOK_Click(object sender, EventArgs e)
         {
+            ApplyFromButton(true);
+        }
+        private void ApplyFromButton(bool close)
+        {
             try
             {
-                if (Apply())
-                {
-                    //
-                    DialogResult = DialogResult.OK;
-                    Hide();
-                }
+                ApplySettings(close);
             }
             catch (Exception ex)
             {
@@ -233,6 +257,9 @@ namespace PrePoMax.Forms
             else
             {
                 Settings = controller.Settings.ToDictionary();
+                _draftDarkMode = ((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).DarkMode;
+                _draftTheme = ((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).Theme;
+                ((ViewGraphicsSettings)_viewSettings[Globals.GraphicsSettingsName]).SetDarkMode(_draftDarkMode);
                 //
                 ListViewItem lvi;
                 foreach (var entry in _viewSettings)
@@ -266,11 +293,28 @@ namespace PrePoMax.Forms
         }
         public bool Apply()
         {
+            return ApplySettings(false);
+        }
+        private bool ApplySettings(bool close)
+        {
+            // A property editor can commit its value without raising PropertyValueChanged.
+            if (((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).DarkMode != _draftDarkMode)
+            {
+                SetThemeBackground();
+                SetThemeTextShadow();
+                _propertyItemChanged = true;
+            }
+            if (((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).Theme != _draftTheme)
+            {
+                _draftTheme = ((ViewGeneralSettings)_viewSettings[Globals.GeneralSettingsName]).Theme;
+                _propertyItemChanged = true;
+            }
             Dictionary<string, ISettings> settings = Settings;
             //
             foreach (var entry in settings) entry.Value.CheckValues();
             //
             SettingsContainer settingsContainer = new SettingsContainer(settings);
+            if (settingsContainer.UpdateTheme()) _propertyItemChanged = true;
             string workDirectory = settingsContainer.GetWorkDirectory();
             if (workDirectory != null && workDirectory.ContainsNonEnglishCharacters())
             {
@@ -284,6 +328,13 @@ namespace PrePoMax.Forms
                 UpdateSettings?.Invoke(settingsContainer);
                 _propertyItemChanged = false;
             }
+            // Complete the OK action before changing the native palette and recreating control handles.
+            if (close)
+            {
+                DialogResult = DialogResult.OK;
+                Hide();
+            }
+            DarkTheme.Switch(settingsContainer.General.DarkMode);
             return true;
         }
     }

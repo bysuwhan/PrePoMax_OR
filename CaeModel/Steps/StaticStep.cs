@@ -12,21 +12,20 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3276)]
-    public class StaticStep : Step
+    public partial class StaticStep : Step
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private double _timePeriod;                 //ISerializable
-        [PmxKey(1)] private double _initialTimeIncrement;       //ISerializable
-        [PmxKey(2)] private double _minTimeIncrement;           //ISerializable
-        [PmxKey(3)] private double _maxTimeIncrement;           //ISerializable
-        [PmxKey(4)] private bool _direct;                       //ISerializable
+        [PmxKey(0)] private double _timePeriod;
+        [PmxKey(1)] private double _initialTimeIncrement;
+        [PmxKey(2)] private double _minTimeIncrement;
+        [PmxKey(3)] private double _maxTimeIncrement;
+        [PmxKey(4)] private bool _direct;
 
 
         // Properties                                                                                                               
@@ -99,35 +98,12 @@ namespace CaeModel
             }
         }
 
-        //ISerializable
-        public StaticStep(SerializationInfo info, StreamingContext context)
-            :base(info, context)
-        {            
-            // Compatibility for version v.0.5.3
-            _direct = false;
-            //
-            int count = 0;
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_timePeriod":
-                        _timePeriod = (double)entry.Value; count++; break;
-                    case "_initialTimeIncrement":
-                        _initialTimeIncrement = (double)entry.Value; count++; break;
-                    case "_minTimeIncrement":
-                        _minTimeIncrement = (double)entry.Value; count++; break;
-                    case "_maxTimeIncrement":
-                        _maxTimeIncrement = (double)entry.Value; count++; break;
-                    case "_direct":
-                        _direct = (bool)entry.Value; break;
-                }
-            }
-            if (count != 4) throw new NotSupportedException();
-        }
-
 
         // Methods                                                                                                                  
+        public override bool IsNlgeomSupported()
+        {
+            return true;
+        }
         public override bool IsPerturbationSupported()
         {
             return false;

@@ -8,31 +8,30 @@
 // Contributors:
 
 using System;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeMesh
 {
     [PmxType(2128)]
-    public class ShellQuadWild : MeshSetupItem
+    public partial class ShellQuadWild : MeshSetupItem
     {
         // Variables
-        [PmxKey(0)] private MesherTypeEnum _triangulationMesher;                      // ISerializable
-        [PmxKey(1)] private bool _preview;                                           // ISerializable
-        [PmxKey(2)] private bool _smooth;                                            // ISerializable
-        [PmxKey(3)] private double _alpha;                                           // ISerializable
-        [PmxKey(4)] private QuadWildFlowProfileEnum _flowProfile;                     // ISerializable
-        [PmxKey(5)] private QuadWildBoundaryLayerEnum _boundaryLayer;                 // ISerializable
-        [PmxKey(6)] private bool _keepFilesOnFailure;                                // ISerializable
-        [PmxKey(7)] private bool _debugVisualization;                                // ISerializable
-        [PmxKey(8)] private bool _oldAlgorithm;                                      // ISerializable
-        [PmxKey(9)] private bool _pinEdgeNodes;                                      // ISerializable
-        [PmxKey(10)] private bool _edgeRotations;                                     // ISerializable
-        [PmxKey(11)] private double _singularityPosition;                             // ISerializable
-        [PmxKey(12)] private int _countSearch;                                        // ISerializable
-        [PmxKey(13)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;        // ISerializable
-        [PmxKey(14)] private bool _transfiniteFourSided;                              // ISerializable
-        [PmxKey(15)] private double _transfiniteAngleDeg;                             // ISerializable
+        [PmxKey(0)] private MesherTypeEnum _triangulationMesher;
+        [PmxKey(1)] private bool _preview;
+        [PmxKey(2)] private bool _smooth;
+        [PmxKey(3)] private double _alpha;
+        [PmxKey(4)] private QuadWildFlowProfileEnum _flowProfile;
+        [PmxKey(5)] private QuadWildBoundaryLayerEnum _boundaryLayer;
+        [PmxKey(6)] private bool _keepFilesOnFailure;
+        [PmxKey(7)] private bool _debugVisualization;
+        [PmxKey(8)] private bool _oldAlgorithm;
+        [PmxKey(9)] private bool _pinEdgeNodes;
+        [PmxKey(10)] private bool _edgeRotations;
+        [PmxKey(11)] private double _singularityPosition;
+        [PmxKey(12)] private int _countSearch;
+        [PmxKey(13)] private TransfiniteThreeSidedEnum _transfiniteThreeSided;
+        [PmxKey(14)] private bool _transfiniteFourSided;
+        [PmxKey(15)] private double _transfiniteAngleDeg;
 
 
         // Properties
@@ -96,59 +95,6 @@ namespace CaeMesh
             : base("tmpName")
         {
             CopyFrom(shellQuadWild);
-        }
-        public ShellQuadWild(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            Reset();
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_triangulationMesher":
-                        _triangulationMesher = (MesherTypeEnum)entry.Value; break;
-                    case "_preview":
-                        _preview = (bool)entry.Value; break;
-                    case "_smooth":
-                        _smooth = (bool)entry.Value; break;
-                    case "_scaleFactor":
-                        break;  // Removed - the quad size follows the triangulation
-                    case "_alpha":
-                        _alpha = (double)entry.Value; break;
-                    case "_flowProfile":
-                        _flowProfile = (QuadWildFlowProfileEnum)entry.Value; break;
-                    case "_boundaryLayer":
-                        _boundaryLayer = (QuadWildBoundaryLayerEnum)entry.Value; break;
-                    case "_keepFilesOnFailure":
-                        _keepFilesOnFailure = (bool)entry.Value; break;
-                    case "_debugVisualization":
-                        _debugVisualization = (bool)entry.Value; break;
-                    case "_oldAlgorithm":
-                        _oldAlgorithm = (bool)entry.Value; break;
-                    case "_pinEdgeNodes":
-                        _pinEdgeNodes = (bool)entry.Value; break;
-                    case "_edgeRotations":
-                        _edgeRotations = (bool)entry.Value; break;
-                    case "_singularityPosition":
-                        _singularityPosition = (double)entry.Value; break;
-                    case "_countSearch":
-                        _countSearch = (int)entry.Value; break;
-                    case "_transfiniteThreeSided":
-                        // Compatibility for version v2.6.4: a switch, on for the three blocks of quads made then
-                        if (entry.Value is bool threeSided)
-                            _transfiniteThreeSided = threeSided ? TransfiniteThreeSidedEnum.Mapped :
-                                                                  TransfiniteThreeSidedEnum.No;
-                        else _transfiniteThreeSided = (TransfiniteThreeSidedEnum)entry.Value;
-                        break;
-                    case "_transfiniteFourSided":
-                        _transfiniteFourSided = (bool)entry.Value; break;
-                    case "_transfiniteAngleDeg":
-                        _transfiniteAngleDeg = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

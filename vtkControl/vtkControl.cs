@@ -61,6 +61,9 @@ namespace vtkControl
         private double _ambientOcclusionRelativeRadius = 0.05;
         private int _ambientOcclusionKernelSize = 64;
         private int _textFontSize = VtkNativeViewFont.DefaultSize;
+        private bool _lightWidgetText;
+        private static readonly double[] _darkWidgetBackground = new double[] { 0.15, 0.15, 0.15 };
+        private static readonly double[] _lightWidgetForeground = new double[] { 0.77, 0.80, 0.84 };
         private double _pixelScale = 1;
         private Form _dpiForm;
         private bool _userPick;     // used to determine if the selection distance should be limited
@@ -183,6 +186,7 @@ namespace vtkControl
         // The display pixels of a pixel at 96 DPI: the DPI of the control over 96. The sizes in pixels of the view, its
         // widgets and its tolerances are given at 96 DPI and drawn scaled by it; positions are display pixels
         public double PixelScale { get { return _pixelScale; } }
+        public bool IsBackgroundDark { get { return _lightWidgetText; } }
         public bool ViewAnimationEnabled { get { return _viewAnimationEnabled; } set { _viewAnimationEnabled = value; } }
         public vtkEdgesVisibility EdgesVisibility
         {
@@ -340,6 +344,7 @@ namespace vtkControl
         public Func<int[], int[], vtkMaxActorData> Controller_GetCellActorData;
         public Func<int, int[], vtkMaxActorData> Controller_GetCellFaceActorData;
         public Func<int, int[], int> Controller_GetHoverFaceId;
+        public Func<int, int[], vtkSelectBy, int[]> Controller_GetAngleSelectionNodeIds;
         public Func<int, int[], vtkMaxActorData> Controller_GetEdgeActorData;
         public GetSurfaceEdgesActorDataFromElementIdDelegate Controller_GetSurfaceEdgesActorDataFromElementId;
         public GetSurfaceEdgesActorDataFromNodeAndElementIdsDelegate Controller_GetSurfaceEdgesActorDataFromNodeAndElementIds;
@@ -716,7 +721,14 @@ namespace vtkControl
         private void style_RightButtonPressEvent(object sender, MouseEventArgs e)
         {
             // Off
-            if (_selectBy == vtkSelectBy.Off) return;
+            if (_selectBy == vtkSelectBy.Off)
+            {
+                // The menu of a part hides and shows it also when an open dialog picks nothing
+                if (sender is vtkMaxBorderWidget || sender is VtkNativeScalarBar) return;
+                string actorName = NativeMirrorPickPoint(e.Location.X, e.Location.Y, out _, out _);
+                if (actorName != null) Controller_ActorsPicked?.Invoke(e, ModifierKeys, new string[] { actorName });
+                return;
+            }
             else if (_selectBy == vtkSelectBy.Widget) return;
             else if (!_widgetInteractionEnabled && (sender is vtkMaxBorderWidget || sender is VtkNativeScalarBar)) return;
             //
@@ -1004,7 +1016,6 @@ namespace vtkControl
             _statusBlockWidget = new vtkMaxStatusBlockWidget();
             _statusBlockWidget.SetTextStyle(CreateTextStyle());
             _statusBlockWidget.SetPadding(5);
-            _statusBlockWidget.SetBackgroundColor(1, 1, 1);
             _statusBlockWidget.BackgroundVisibilityOff();
             _statusBlockWidget.VisibilityOff();
             // Probe widget
@@ -2278,7 +2289,6 @@ namespace vtkControl
         {
             if (_colorBarWidget.GetVisibility() == 1)
             {
-                _colorBarWidget.SetBackgroundColor(1, 1, 1);
                 if (drawBackground) _colorBarWidget.BackgroundVisibilityOn();
                 else _colorBarWidget.BackgroundVisibilityOff();
             }
@@ -2314,7 +2324,6 @@ namespace vtkControl
         }
         public void DrawStatusBlockBackground(bool drawBackground)
         {
-            _statusBlockWidget.SetBackgroundColor(1, 1, 1);
             if (drawBackground) _statusBlockWidget.BackgroundVisibilityOn();
             else _statusBlockWidget.BackgroundVisibilityOff();
         }
@@ -2343,13 +2352,26 @@ namespace vtkControl
             else _statusBlockWidget.VisibilityOff();
         }
         // General
-        public void SetBackground(bool gradient, Color topColor, Color bottomColor, bool redraw)
+        public void SetBackground(vtkBackgroundGradient gradient, Color topColor, Color bottomColor, bool redraw)
         {
-            _gradientBackground = gradient;
+            _backgroundGradient = gradient;
             _backgroundTop = new double[] { topColor.R / 255.0, topColor.G / 255.0, topColor.B / 255.0 };
             _backgroundBottom = new double[] { bottomColor.R / 255.0, bottomColor.G / 255.0, bottomColor.B / 255.0 };
+            // Follow the actual background, including a custom solid color or a restored light gradient.
+            double brightness = GetBrightness(bottomColor);
+            if (gradient != vtkBackgroundGradient.None) brightness = (brightness + GetBrightness(topColor)) / 2;
+            if (_lightWidgetText != (brightness < 118))
+            {
+                _lightWidgetText = brightness < 118;
+                UpdateWidgetStyles();
+                MirrorScalarBarFrame();
+            }
             RunNative("SetBackground", SyncNativeMirror);
             if (redraw) RenderScene();
+        }
+        private static double GetBrightness(Color color)
+        {
+            return 0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B;
         }
         public void SetLighting(double ambient, double diffuse, bool redraw)
         {
@@ -3217,12 +3239,10 @@ namespace vtkControl
                                             ResultFieldExchangeData resultField)
         {
             vtkMaxActor actor = _actors[actorName];
-            // Transformed copies
-            foreach (var copy in actor.Copies) UpdateActorScalarField(copy.Name, values, extremeNodes, resultField);
-            // Set scalars
+            // Refresh the source before the copies read the interior values shared by this field.
             actor.SetValues(values, extremeNodes);
-            // Refresh the complete directional field and reconstruct this actor's selected component
             actor.UpdateResultFields(resultField);
+            foreach (var copy in actor.Copies) UpdateActorScalarField(copy.Name, values, extremeNodes, resultField);
         }
         private void RemoveActorScalarField(string actorName)
         {
@@ -3482,10 +3502,15 @@ namespace vtkControl
         // The picture of the native view, magnified, with a transparent background when asked
         public void RenderToPNG(string fileName, bool transparentBackground, int magnification)
         {
+            RenderToPNG(fileName, transparentBackground, magnification, true);
+        }
+        // A caller that changed the view for the picture only draws the scene itself, after it has put the view back
+        public void RenderToPNG(string fileName, bool transparentBackground, int magnification, bool drawScene)
+        {
             if (magnification < 1) magnification = 1;
             else if (magnification > MaxImageMagnification) magnification = MaxImageMagnification;
             //
-            if (_nativeMirror != null) _nativeMirror.RenderToPng(fileName, transparentBackground, magnification);
+            if (_nativeMirror != null) _nativeMirror.RenderToPng(fileName, transparentBackground, magnification, drawScene);
         }
 
         #endregion #################################################################################################################
@@ -3651,6 +3676,7 @@ namespace vtkControl
         }
         public void ClearCurrentMouseSelection(bool render)
         {
+            ResumeHoverOfPickedItem();
             ClearNativeMouseSelection();
             //
             if (_probeWidget != null && _probeWidget.GetVisibility() == 1) _probeWidget.VisibilityOff();
@@ -3873,14 +3899,19 @@ namespace vtkControl
             return Math.Max(1, ScaledPixels(_textFontSize));
         }
         // The font of every text of the view: a family the view finds no files of falls back to VtkNativeViewFont
-        public void SetTextFont(string familyName, int fontSize)
+        public void SetTextFont(string familyName, int fontSize, bool shadow)
         {
             string previousFamilyName = VtkNativeViewFont.FamilyName;
             string currentFamilyName = VtkNativeViewFont.SetFamily(familyName);
+            bool shadowChanged = VtkNativeViewFont.SetShadow(shadow);
             fontSize = VtkNativeViewFont.ClampSize(fontSize);
-            if (fontSize == _textFontSize && currentFamilyName == previousFamilyName) return;
+            if (fontSize == _textFontSize && currentFamilyName == previousFamilyName && !shadowChanged) return;
             _textFontSize = fontSize;
-            //
+            UpdateWidgetStyles();
+            RenderScene();
+        }
+        private void UpdateWidgetStyles()
+        {
             _scaleWidget.SetTextStyle(CreateTextStyle());
             _colorBarWidget.SetTextStyle(CreateTextStyle());
             _statusBlockWidget.SetTextStyle(CreateTextStyle());
@@ -3889,12 +3920,17 @@ namespace vtkControl
             foreach (vtkMaxTextWithArrowWidget arrowWidget in _arrowWidgets.Values)
                 arrowWidget.SetTextStyle(CreateTextStyle());
             if (_nativeMirrorScalarBar != null) _nativeMirrorScalarBar.SetTextStyle(CreateTextStyle());
-            //
-            RenderScene();
         }
         private VtkNativeTextStyle CreateTextStyle()
         {
-            return VtkNativeTextStyle.CreateWidgetStyle(_textFontSize);
+            VtkNativeTextStyle style = VtkNativeTextStyle.CreateWidgetStyle(_textFontSize);
+            if (_lightWidgetText)
+            {
+                style.ColorR = _lightWidgetForeground[0];
+                style.ColorG = _lightWidgetForeground[1];
+                style.ColorB = _lightWidgetForeground[2];
+            }
+            return style;
         }
         // Pixels at 96 DPI in display pixels
         private int ScaledPixels(int pixels)
@@ -3974,7 +4010,6 @@ namespace vtkControl
                 arrowWidget.SetBorderColor(0, 0, 0);
                 arrowWidget.SetTextStyle(CreateTextStyle());
                 arrowWidget.SetPadding(ArrowWidgetPadding);
-                arrowWidget.SetBackgroundColor(1, 1, 1);
                 // Set number format before the widget contents are updated
                 arrowWidget.SetNumberFormat(numberFormat);
                 // Add
@@ -4517,7 +4552,7 @@ namespace vtkControl
         {
             if (_nativeMirror == null) return;
             _nativeMirror.SetSize(Math.Max(1, _nativeHost.ClientSize.Width), Math.Max(1, _nativeHost.ClientSize.Height));
-            _nativeMirror.SetBackground(_gradientBackground, _backgroundTop, _backgroundBottom);
+            _nativeMirror.SetBackground(_backgroundGradient, _backgroundTop, _backgroundBottom);
             _nativeMirror.SetAntiAliasing(_antiAliasing);
             _nativeMirror.SetPixelScale(_pixelScale);
             _nativeMirror.SetEdgesVisibility(_edgesVisibility);
@@ -4595,8 +4630,9 @@ namespace vtkControl
         private void MirrorScalarBarFrame()
         {
             if (_nativeMirrorScalarBar == null) return;
-            _nativeMirrorScalarBar.SetFrame(_scalarBarBackgroundVisible, new double[] { 1, 1, 1 }, _scalarBarBorderVisible,
-                                            new double[] { 0, 0, 0 });
+            double[] background = _lightWidgetText ? _darkWidgetBackground : new double[] { 1, 1, 1 };
+            double[] border = _lightWidgetText ? _lightWidgetForeground : new double[] { 0, 0, 0 };
+            _nativeMirrorScalarBar.SetFrame(_scalarBarBackgroundVisible, background, _scalarBarBorderVisible, border);
         }
         //
         // A pick of the native view: a left click or a box selection at the given points. The events it raises are
@@ -4638,8 +4674,10 @@ namespace vtkControl
                     double[] pickedPoint;
                     string pickedActorName = NativeMirrorPickPoint(x1, y1, out pickedPoint, out direction);
                     pickedActorNames = pickedActorName == null ? new string[0] : new string[] { pickedActorName };
+                    vtkSelectBy selectBy = _selectBy;
                     OnMouseLeftButtonUpSelection?.Invoke(pickedPoint, direction, null, completelyInside,
                                                          selectOperation, pickedActorNames);
+                    if (pickedActorName != null && _selectBy == selectBy) PauseHoverOfPickedItem(x1, y1);
                 }
                 else
                 {

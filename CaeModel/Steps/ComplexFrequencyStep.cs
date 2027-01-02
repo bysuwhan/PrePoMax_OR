@@ -12,17 +12,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3215)]
-    public class ComplexFrequencyStep : Step
+    public partial class ComplexFrequencyStep : Step
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _numOfFrequencies;          //ISerializable
+        [PmxKey(0)] private int _numOfFrequencies;
 
 
         // Properties                                                                                                               
@@ -45,19 +44,6 @@ namespace CaeModel
             //
             AddFieldOutput(new NodalFieldOutput("NF-Output-1", NodalFieldVariable.U | NodalFieldVariable.PU));
             AddFieldOutput(new ElementFieldOutput("EF-Output-1", ElementFieldVariable.E | ElementFieldVariable.S));
-        }
-        //ISerializable
-        public ComplexFrequencyStep(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_numOfFrequencies":
-                        _numOfFrequencies = (int)entry.Value; break;
-                }
-            }
         }
 
 

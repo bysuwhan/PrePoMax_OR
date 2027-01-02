@@ -12,7 +12,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
-using ZedGraph;
 
 namespace UserControls
 {
@@ -20,11 +19,13 @@ namespace UserControls
     {
         // Variables                                                                                                                
         private const int _maxPlotCount = 4;
-        private static readonly Color _highlightColor = Color.FromArgb(214, 227, 245);
-        private static readonly Color _highlightHeaderColor = Color.LightSteelBlue;
+        private static Color _highlightColor => DarkTheme.Enabled ? DarkTheme.Hover : Color.FromArgb(214, 227, 245);
+        private static Color _highlightHeaderColor => DarkTheme.Enabled ? DarkTheme.Selection : Color.LightSteelBlue;
         private int _columnCount;
         private bool _sharedXValues;
         private bool _splitterDistanceInitialized;
+        private bool _splitterMovedByUser;
+        private float _dataHeight;
         private int _maxCurveCount;
         private List<XYPlot> _plots;
         private XYPlot _selectedPlot;
@@ -92,6 +93,7 @@ namespace UserControls
             InitializeToolTips();
             //
             splitContainer.SizeChanged += splitContainer_SizeChanged;
+            splitContainer.SplitterMoving += splitContainer_SplitterMoving;
             splitContainer.SplitterMoved += splitContainer_SplitterMoved;
             dgvData.ColumnHeaderMouseClick += dgvData_ColumnHeaderMouseClick;
             dgvData.ColumnHeaderMouseDoubleClick += dgvData_ColumnHeaderMouseDoubleClick;
@@ -187,9 +189,9 @@ namespace UserControls
                 if (_selectedPlot == null) return;
                 //
                 int curveId = GetCurveIdFromColumnId(e.ColumnIndex);
-                CurveList curves = _selectedPlot.Pane.CurveList;
+                XYPlotCurve[] curves = _selectedPlot.Curves;
                 //
-                if (curveId >= 0 && curveId < curves.Count) _selectedPlot.EditCurve(curves[curveId]);
+                if (curveId >= 0 && curveId < curves.Length) _selectedPlot.EditCurve(curves[curveId]);
             }
             catch (Exception ex)
             {
@@ -204,9 +206,19 @@ namespace UserControls
         private void splitContainer_SizeChanged(object sender, EventArgs e)
         {
             InitializeSplitterDistance();
+            ApplyDataHeight();
+        }
+        private void splitContainer_SplitterMoving(object sender, SplitterCancelEventArgs e)
+        {
+            _splitterMovedByUser = true;
         }
         private void splitContainer_SplitterMoved(object sender, SplitterEventArgs e)
         {
+            if (_splitterMovedByUser)
+            {
+                _splitterMovedByUser = false;
+                StoreDataHeight();
+            }
             OnStateChanged();
         }
         private void dgvData_ColumnHeaderMouseClick(object sender, DataGridViewCellMouseEventArgs e)
@@ -216,9 +228,9 @@ namespace UserControls
                 if (_selectedPlot == null) return;
                 //
                 int curveId = GetCurveIdFromColumnId(e.ColumnIndex);
-                CurveList curves = _selectedPlot.Pane.CurveList;
+                XYPlotCurve[] curves = _selectedPlot.Curves;
                 //
-                if (curveId >= 0 && curveId < curves.Count) _selectedPlot.SelectedCurve = curves[curveId];
+                if (curveId >= 0 && curveId < curves.Length) _selectedPlot.SelectedCurve = curves[curveId];
                 else
                 {
                     _selectedPlot.SelectedCurve = null;
@@ -240,7 +252,7 @@ namespace UserControls
         }
         private void InitializeSplitterDistance()
         {
-            if (_splitterDistanceInitialized || !Visible || !IsHandleCreated) return;
+            if (_splitterDistanceInitialized || !Visible || !IsHandleCreated || Dock != DockStyle.Fill) return;
             //
             int distance = splitContainer.Height / 2;
             if (distance < splitContainer.Panel1MinSize ||
@@ -248,6 +260,37 @@ namespace UserControls
             //
             splitContainer.SplitterDistance = distance;
             _splitterDistanceInitialized = true;
+            StoreDataHeight();
+        }
+        // The height of the data is kept in the units of 100 % scale, since the split container loses it when the panel
+        // is scaled to another display
+        private void StoreDataHeight()
+        {
+            _dataHeight = splitContainer.Panel2.Height * 96F / DeviceDpi;
+        }
+        private void ApplyDataHeight()
+        {
+            if (!_splitterDistanceInitialized || _dataHeight <= 0 || !Visible || !IsHandleCreated) return;
+            //
+            int dataHeight = (int)Math.Round(_dataHeight * DeviceDpi / 96F);
+            int distance = splitContainer.Height - splitContainer.SplitterWidth - dataHeight;
+            int maximum = splitContainer.Height - splitContainer.Panel2MinSize - splitContainer.SplitterWidth;
+            if (maximum < splitContainer.Panel1MinSize) return;
+            //
+            distance = Math.Max(splitContainer.Panel1MinSize, Math.Min(maximum, distance));
+            if (splitContainer.SplitterDistance != distance) splitContainer.SplitterDistance = distance;
+        }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            BeginInvoke(new Action(ApplyDataHeight));
+        }
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            //
+            if (IsHandleCreated) BeginInvoke(new Action(ApplyDataHeight));
         }
         public XYPlot AddPlot()
         {
@@ -422,6 +465,7 @@ namespace UserControls
             distance = Math.Max(splitContainer.Panel1MinSize, Math.Min(maximum, distance));
             splitContainer.SplitterDistance = distance;
             _splitterDistanceInitialized = true;
+            StoreDataHeight();
         }
         private void OnStateChanged()
         {
@@ -439,36 +483,35 @@ namespace UserControls
                 //
                 if (plot == null) return;
                 //
-                GraphPane pane = plot.Pane;
-                CurveList curves = pane.CurveList;
-                if (curves.Count == 0) return;
+                XYPlotCurve[] curves = plot.Curves;
+                if (curves.Length == 0) return;
                 //
                 _sharedXValues = HaveEqualXValues(curves);
                 //
-                int columnCount = _sharedXValues ? curves.Count + 1 : 2 * curves.Count;
+                int columnCount = _sharedXValues ? curves.Length + 1 : 2 * curves.Length;
                 DataGridViewColumn[] columns = new DataGridViewColumn[columnCount];
                 if (_sharedXValues)
                 {
-                    columns[0] = GetDataGridColumn(GetAxisTitle(pane.XAxis.Title.Text, "X"), 0);
-                    for (int i = 0; i < curves.Count; i++)
+                    columns[0] = GetDataGridColumn(GetAxisTitle(plot.XAxisTitle, "X"), 0);
+                    for (int i = 0; i < curves.Length; i++)
                         columns[i + 1] = GetDataGridColumn(GetCurveName(curves[i], i), i + 1);
                 }
                 else
                 {
-                    for (int i = 0; i < curves.Count; i++)
+                    for (int i = 0; i < curves.Length; i++)
                     {
                         string curveName = GetCurveName(curves[i], i);
                         columns[2 * i] = GetDataGridColumn(curveName + " - " +
-                                                          GetAxisTitle(pane.XAxis.Title.Text, "X"), 2 * i);
+                                                          GetAxisTitle(plot.XAxisTitle, "X"), 2 * i);
                         columns[2 * i + 1] = GetDataGridColumn(curveName + " - " +
-                                                              GetAxisTitle(pane.YAxis.Title.Text, "Y"), 2 * i + 1);
+                                                              GetAxisTitle(plot.YAxisTitle, "Y"), 2 * i + 1);
                     }
                 }
                 dgvData.Columns.AddRange(columns);
                 //
                 int rowCount = 0;
-                for (int i = 0; i < curves.Count; i++)
-                    if (curves[i].Points.Count > rowCount) rowCount = curves[i].Points.Count;
+                for (int i = 0; i < curves.Length; i++)
+                    if (curves[i].Count > rowCount) rowCount = curves[i].Count;
                 //
                 if (rowCount > 0)
                 {
@@ -476,18 +519,18 @@ namespace UserControls
                     for (int i = 0; i < rowCount; i++)
                     {
                         object[] values = new object[columnCount];
-                        for (int j = 0; j < curves.Count; j++)
+                        for (int j = 0; j < curves.Length; j++)
                         {
-                            if (i >= curves[j].Points.Count) continue;
+                            if (i >= curves[j].Count) continue;
                             if (_sharedXValues)
                             {
-                                if (j == 0) values[0] = curves[j].Points[i].X;
-                                values[j + 1] = curves[j].Points[i].Y;
+                                if (j == 0) values[0] = curves[j].XValues[i];
+                                values[j + 1] = curves[j].YValues[i];
                             }
                             else
                             {
-                                values[2 * j] = curves[j].Points[i].X;
-                                values[2 * j + 1] = curves[j].Points[i].Y;
+                                values[2 * j] = curves[j].XValues[i];
+                                values[2 * j + 1] = curves[j].YValues[i];
                             }
                         }
                         rows[i] = GetDataGridRow(values);
@@ -509,7 +552,7 @@ namespace UserControls
         {
             if (plot == null) return;
             //
-            int selectedCurveId = plot.SelectedCurve == null ? -1 : plot.Pane.CurveList.IndexOf(plot.SelectedCurve);
+            int selectedCurveId = Array.IndexOf(plot.Curves, plot.SelectedCurve);
             //
             bool highlight;
             DataGridViewColumn column;
@@ -547,23 +590,20 @@ namespace UserControls
             row.CreateCells(dgvData, values);
             return row;
         }
-        private bool HaveEqualXValues(CurveList curves)
+        private bool HaveEqualXValues(XYPlotCurve[] curves)
         {
-            for (int i = 1; i < curves.Count; i++)
+            for (int i = 1; i < curves.Length; i++)
             {
-                if (curves[i].Points.Count != curves[0].Points.Count) return false;
-                for (int j = 0; j < curves[i].Points.Count; j++)
-                    if (curves[i].Points[j].X != curves[0].Points[j].X) return false;
+                if (curves[i].Count != curves[0].Count) return false;
+                for (int j = 0; j < curves[i].Count; j++)
+                    if (curves[i].XValues[j] != curves[0].XValues[j]) return false;
             }
             return true;
         }
-        private string GetCurveName(CurveItem curve, int curveId)
+        private string GetCurveName(XYPlotCurve curve, int curveId)
         {
-            XYPlotCurveSettings settings = curve.Tag as XYPlotCurveSettings;
-            if (settings != null && settings.Name.Length > 0) return settings.Name;
-            //
-            if (curve.Label == null || string.IsNullOrEmpty(curve.Label.Text)) return "Curve " + (curveId + 1);
-            return curve.Label.Text;
+            if (curve.Name.Length > 0) return curve.Name;
+            else return "Curve " + (curveId + 1);
         }
         private string GetAxisTitle(string axisTitle, string defaultTitle)
         {
@@ -572,7 +612,7 @@ namespace UserControls
         }
         public override void UpdateDesign()
         {
-            for (int i = 0; i < _plots.Count; i++) _plots[i].Graph.Invalidate();
+            for (int i = 0; i < _plots.Count; i++) _plots[i].UpdateDesign();
         }
     }
 }

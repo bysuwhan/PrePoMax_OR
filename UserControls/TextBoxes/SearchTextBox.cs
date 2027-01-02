@@ -22,7 +22,6 @@ namespace UserControls
     public partial class SearchTextBox : UserControl
     {
         // Variables                                                                                                                
-        private Color textBoxBackColor;
         private Image _iconImage;
 
 
@@ -44,8 +43,9 @@ namespace UserControls
         }
         private void tbSearchBox_EnabledChanged(object sender, EventArgs e)
         {
-            if (tbSearchBox.Enabled) tbSearchBox.BackColor = Color.Empty;
-            else tbSearchBox.BackColor = textBoxBackColor;
+            if (DarkTheme.Enabled) tbSearchBox.BackColor = DarkTheme.Input;
+            else if (tbSearchBox.Enabled) tbSearchBox.BackColor = Color.Empty;
+            else tbSearchBox.BackColor = Color.FromArgb(SystemColors.Window.ToArgb());
         }
 
 
@@ -53,8 +53,6 @@ namespace UserControls
         public SearchTextBox()
         {
             InitializeComponent();
-            //
-            textBoxBackColor = Color.FromArgb(tbSearchBox.BackColor.ToArgb());  // copy only the color values
         }
 
 

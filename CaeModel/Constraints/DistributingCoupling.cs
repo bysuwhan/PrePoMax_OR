@@ -9,22 +9,21 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3007)]
-    public class DistributingCoupling : Coupling // ISerializable must be here
+    public partial class DistributingCoupling : Coupling
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _u1;                           //ISerializable
-        [PmxKey(1)] private bool _u2;                           //ISerializable
-        [PmxKey(2)] private bool _u3;                           //ISerializable
-        [PmxKey(3)] private bool _ur1;                          //ISerializable
-        [PmxKey(4)] private bool _ur2;                          //ISerializable
-        [PmxKey(5)] private bool _ur3;                          //ISerializable
+        [PmxKey(0)] private bool _u1;
+        [PmxKey(1)] private bool _u2;
+        [PmxKey(2)] private bool _u3;
+        [PmxKey(3)] private bool _ur1;
+        [PmxKey(4)] private bool _ur2;
+        [PmxKey(5)] private bool _ur3;
 
 
         // Properties                                                                                                               
@@ -47,31 +46,6 @@ namespace CaeModel
             UR1 = true;
             UR2 = true;
             UR3 = true;
-        }
-        public DistributingCoupling(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_u1":
-                        _u1 = (bool)entry.Value; break;
-                    case "_u2":
-                        _u2 = (bool)entry.Value; break;
-                    case "_u3":
-                        _u3 = (bool)entry.Value; break;
-                    case "_ur1":
-                        _ur1 = (bool)entry.Value; break;
-                    case "_ur2":
-                        _ur2 = (bool)entry.Value; break;
-                    case "_ur3":
-                        _ur3 = (bool)entry.Value; break;
-                    //
-                    default:
-                        break;
-                }
-            }
         }
 
 

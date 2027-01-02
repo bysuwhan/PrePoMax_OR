@@ -146,7 +146,7 @@ namespace CaeGlobals
                 {
                     if (value is double valueDouble)
                     {
-                        string valueString = valueDouble.ToString("G15");
+                        string valueString = valueDouble.ToEngineeringString();
                         string unit = GetUnitAbbreviation(_powerUnit, _lengthUnit, _temperatureDeltaUnit, _thermalConductivityUnit);
                         if (unit.Length > 0) valueString += " " + unit;
                         return valueString;
@@ -248,7 +248,7 @@ namespace CaeGlobals
                 {
                     GetConversionFromSI(out conversionFromSI);
                     //
-                    if (Math.Abs(conversionToSI - 1 / conversionFromSI) > 1E-6)
+                    if (Math.Abs(conversionToSI * conversionFromSI - 1) > 1E-6)
                         valueDouble *= conversionToSI * conversionFromSI;
                 }
                 //

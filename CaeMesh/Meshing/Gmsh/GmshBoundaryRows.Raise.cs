@@ -18,7 +18,7 @@ namespace CaeMesh
     {
         // Variables                                                                                                                
         private const int NumOfRaisedRings = 2;
-        private static readonly List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> NoMirrors =
+        internal static readonly List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> NoMirrors =
             new List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)>();
 
 
@@ -27,15 +27,17 @@ namespace CaeMesh
         /// Raises the weak elements of the finished mesh of the face (QuadCornerRaiser): the inner nodes within
         /// NumOfRaisedRings rings of elements around them are moved on the surface, each connected region of its own, and
         /// the nodes on the edges and the elements stay as they are, and so do the nodes of the first row of a free face
-        /// along the loops the boundary layer setting asks rows for by name. On a structured face only the corners are
-        /// raised. A face whose mesh is its own mirror image across the planes, with the images of its nodes for each, keeps
-        /// it so. Returns whether a node was moved.
+        /// along the loops the boundary layer setting asks rows for by name and those of the straight regions. On a structured face
+        /// only the corners are raised. A face whose mesh is its own mirror image across the planes, with the images of its
+        /// nodes for each, keeps it so. Returns whether a node was moved.
         /// </summary>
         internal static bool RaiseWeakElements(int surfaceId, bool structured, GmshBoundaryLayerEnum boundaryLayer,
-                                               List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> mirrors)
+                                               List<(GmshMirrorPlane Plane, Dictionary<long, long> NodeImage)> mirrors,
+                                               List<HashSet<(double X, double Y, double Z)>> straightRegions = null)
         {
             if (!TryReadFace(surfaceId, GmshBoundaryLayerEnum.All, out RowFace face, out _)) return false;
             HashSet<int> heldNodes = new HashSet<int>(Enumerable.Range(0, face.NumOfFixedNodes));
+            heldNodes.UnionWith(GetStraightNodes(face, straightRegions, false));
             if (!structured && boundaryLayer != GmshBoundaryLayerEnum.Irregular &&
                 TryReadFace(surfaceId, boundaryLayer, out RowFace rowFace, out _)) heldNodes.UnionWith(GetRowNodes(rowFace));
             HashSet<int> reached = GetRaisedNodes(face.Xyz, face.Normals, face.Elements, face.Orientation, heldNodes, structured);
@@ -44,7 +46,9 @@ namespace CaeMesh
             if (reached.Count > 0 && mirrors.Count > 0)
             {
                 var held = mirrors.Select(mirror => (mirror.Plane, Images: GetNodeImages(face, mirror.NodeImage)))
-                                  .Where(mirror => mirror.Images != null).ToArray();
+                                  .Where(mirror => mirror.Images != null &&
+                                                   mirror.Images.Take(face.NumOfFixedNodes).All(image =>
+                                                       image < face.NumOfFixedNodes)).ToArray();
                 planes = held.Select(mirror => mirror.Plane).ToArray();
                 nodeImages = held.Select(mirror => mirror.Images).ToArray();
                 foreach (int[] images in nodeImages) reached.UnionWith(reached.Select(node => images[node]).ToArray());
@@ -80,11 +84,13 @@ namespace CaeMesh
         /// </summary>
         internal static void RaiseInPlane(double[][] uv, int[][] elements, int numOfFixedNodes, double orientation)
         {
+            RaiseInPlane(uv, elements, new HashSet<int>(Enumerable.Range(0, numOfFixedNodes)), orientation);
+        }
+        internal static void RaiseInPlane(double[][] uv, int[][] elements, HashSet<int> heldNodes, double orientation)
+        {
             double[][] xyz = uv.Select(point => new double[] { point[0], point[1], 0 }).ToArray();
             double[][] normals = Enumerable.Repeat(new double[] { 0, 0, 1 }, uv.Length).ToArray();
-            int[] nodes = GetRaisedNodes(xyz, normals, elements, orientation,
-                                         new HashSet<int>(Enumerable.Range(0, numOfFixedNodes)), false).OrderBy(node => node)
-                                                                                                       .ToArray();
+            int[] nodes = GetRaisedNodes(xyz, normals, elements, orientation, heldNodes, false).OrderBy(node => node).ToArray();
             if (nodes.Length == 0) return;
             QuadCornerRaiser.Raise(xyz, normals, elements, nodes, orientation, false,
                                    QuadCornerRaiser.GetLongestSide(xyz, elements), new GmshMirrorPlane[0], new int[0][]);
@@ -119,19 +125,18 @@ namespace CaeMesh
             }
         }
         /// <summary>
-        /// The image of every node of the face among its nodes, null when a node has none there or an inner node has a node
-        /// of an edge as its image.
+        /// The image of every node of the face among its nodes, null when a node has none there.
         /// </summary>
         private static int[] GetNodeImages(RowFace face, Dictionary<long, long> nodeImage)
         {
-            Dictionary<long, int> tagNode = Enumerable.Range(0, face.NodeTags.Count)
-                                                      .ToDictionary(node => face.NodeTags[node].ToInt64());
+            // The nodes of an edge inside the face are there once for each of its sides
+            Dictionary<long, int> tagNode = new Dictionary<long, int>();
+            for (int node = 0; node < face.NodeTags.Count; node++) tagNode[face.NodeTags[node].ToInt64()] = node;
             int[] images = new int[face.NodeTags.Count];
             for (int node = 0; node < images.Length; node++)
             {
                 if (!nodeImage.TryGetValue(face.NodeTags[node].ToInt64(), out long imageTag) ||
-                    !tagNode.TryGetValue(imageTag, out images[node]) ||
-                    node < face.NumOfFixedNodes != images[node] < face.NumOfFixedNodes) return null;
+                    !tagNode.TryGetValue(imageTag, out images[node])) return null;
             }
             return images;
         }

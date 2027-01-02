@@ -28,6 +28,8 @@ namespace UserControls
         private readonly MarkerStyle _matchingBracketStyle;
         private PythonEditorFastTextBox _textBox;
         private AutocompleteMenu _autocompleteMenu;
+        private int _startDpi;
+        private float _startFontSize;
         private bool _internalTextChange;
         private bool _lastKnownModified;
         private string _fileName = "";
@@ -63,6 +65,10 @@ namespace UserControls
 
 
         // Properties                                                                                                               
+        private static Color ErrorLineColor
+        {
+            get { return DarkTheme.Enabled ? DarkTheme.ErrorBackground : Color.FromArgb(255, 235, 235); }
+        }
         [Browsable(false)]
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string ScriptText
@@ -197,7 +203,7 @@ namespace UserControls
         public PythonEditorTextBox()
         {
             _syntaxHighlighter = new PythonTextBoxSyntaxHighlighter();
-            _errorLineStyle = new TextStyle(null, new SolidBrush(Color.FromArgb(255, 235, 235)), FontStyle.Regular);
+            _errorLineStyle = new TextStyle(null, new SolidBrush(ErrorLineColor), FontStyle.Regular);
             _matchingBracketStyle = new MarkerStyle(new SolidBrush(Color.FromArgb(80, Color.SteelBlue)));
             //
             InitializeComponent();
@@ -237,6 +243,8 @@ namespace UserControls
             _textBox.AutoCompleteBrackets = true;
             _textBox.AutoCompleteBracketsList = new char[] { '(', ')', '{', '}', '[', ']', '"', '"', '\'', '\'' };
             _textBox.Font = new Font("Consolas", 10.0f);
+            _startDpi = DeviceDpi;
+            _startFontSize = _textBox.Font.SizeInPoints;
             _textBox.BorderStyle = BorderStyle.FixedSingle;
             _textBox.CurrentLineColor = Color.FromArgb(35, Color.LightSteelBlue);
             _textBox.SelectionColor = Color.FromArgb(60, 0, 0, 255);
@@ -956,6 +964,7 @@ namespace UserControls
 
             FastColoredTextBoxNS.Range range =
                 new FastColoredTextBoxNS.Range(_textBox, 0, _errorLine, lineLength, _errorLine);
+            ((SolidBrush)_errorLineStyle.BackgroundBrush).Color = ErrorLineColor;
             range.SetStyle(_errorLineStyle);
         }
         private void HighlightMatchingBrackets()
@@ -1435,6 +1444,28 @@ namespace UserControls
         private bool IsAutocompleteTriggerCharacter(char c)
         {
             return c == '.' || c == '_' || char.IsLetterOrDigit(c);
+        }
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            //
+            ScaleFontToDpi();
+        }
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            //
+            ScaleFontToDpi();
+        }
+        private void ScaleFontToDpi()
+        {
+            if (_textBox == null || _startDpi == 0) return;
+            //
+            float fontSize = _startFontSize * DeviceDpi / _startDpi;
+            if (Math.Abs(_textBox.Font.SizeInPoints - fontSize) < 0.01) return;
+            //
+            _textBox.Font = new Font(_textBox.Font.FontFamily, fontSize, _textBox.Font.Style);
+            if (_autocompleteMenu != null) _autocompleteMenu.Font = _textBox.Font;
         }
         protected override void Dispose(bool disposing)
         {

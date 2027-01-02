@@ -896,7 +896,7 @@ namespace CaeMesh
                                                 double tolerance, Dictionary<int, double[]> points,
                                                 Dictionary<int, List<(double T, int Vertex)>> stations,
                                                 List<(int A, int B)> cuts, HashSet<int> shared, int station,
-                                                bool thinArms, bool islands = false)
+                                                bool thinArms, bool islands = false, bool refine = true)
         {
             HashSet<int> ends = new HashSet<int>();
             var arcs = new List<(int A, int B, int Edge, double[][] Line)>();
@@ -926,7 +926,8 @@ namespace CaeMesh
                         double start = 0;
                         double[][] Part(double end, int target)
                         {
-                            if (vertices[h].Length > 1) return new[] { points[a], points[target] };
+                            if (vertices[h].Length > 1 && Math.Abs(PatchPiece.GetTurnDeg(loops[h][j])) <= 1E-5)
+                                return new[] { points[a], points[target] };
                             var section = new List<double[]> { points[a] };
                             for (int n = (int)Math.Floor(start) + 1; n < end - 1E-8; n++)
                                 if (n > start + 1E-8) section.Add(loops[h][j][n]);
@@ -1017,6 +1018,12 @@ namespace CaeMesh
                 }
                 double[] turns = PatchFaceDetector.GetLoopAnglesDeg(rim);
                 bool rectangle = children.Count == 1 && IsStripRectangle(rim, turns);
+                if (!refine)
+                {
+                    pieces.Add(Classify(id, children.ToArray(), lines.ToArray(), nodes.ToArray(), tolerance, rectangle,
+                                        mixed: true));
+                    continue;
+                }
                 if (children.Count == 1 && lines[0].Count(e => e == Cut) == 2 &&
                     rim.Any(line => PatchPiece.GetTurnDeg(line) > 70) &&
                     path.All(i => arcs[i].Edge == Cut || arcs[i].Line.Length > 2))

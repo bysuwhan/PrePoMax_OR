@@ -23,10 +23,15 @@ namespace PrePoMax
         // Variables                                                                                                                
         private ExecutableJob _executableJob;
         private Func<TimeSpan> _getTimeLimit;
+        private const int MaxConcurrentMeshJobs = 4;
+        private volatile CancellationTokenSource _meshBatch;
 
 
         // Properties                                                                                                               
-        public bool IsRunning { get { return _executableJob != null && _executableJob.JobStatus == JobStatus.Running; } }
+        public bool IsRunning
+        {
+            get { return _meshBatch != null || _executableJob != null && _executableJob.JobStatus == JobStatus.Running; }
+        }
         public bool WasKilled { get { return _executableJob != null && _executableJob.JobStatus == JobStatus.Killed; } }
         public bool WasTimedOut { get { return _executableJob != null && _executableJob.JobStatus == JobStatus.TimedOut; } }
         public string ErrorData { get { return _executableJob == null ? null : _executableJob.ErrorData; } }
@@ -44,7 +49,11 @@ namespace PrePoMax
         public JobStatus Run(string name, string executable, string argument, string workDirectory,
                              Action<string> appendOutput)
         {
-            _executableJob = new ExecutableJob(name, executable, argument, workDirectory);
+            return Run(new ExecutableJob(name, executable, argument, workDirectory), appendOutput);
+        }
+        public JobStatus Run(ExecutableJob job, Action<string> appendOutput)
+        {
+            _executableJob = job;
             _executableJob.TimeLimit = _getTimeLimit();
             // A job run from the user interface thread holds that thread until the job ends, while the output
             // the job reports from its reading thread is marshalled to the output window on it - which waits
@@ -77,6 +86,66 @@ namespace PrePoMax
             }
             //
             return _executableJob.JobStatus;
+        }
+        /// <summary>
+        /// Only the external processes run concurrently. Each job has its own files and time limit.
+        /// Deliver output in selection order on the calling thread.
+        /// </summary>
+        public void RunMeshBatch(ExecutableJob[] jobs, Exception[] errors, Action<string> appendOutput)
+        {
+            int count = jobs.Length;
+            TimeSpan timeLimit = _getTimeLimit();
+            // The mesher also uses several threads and holds a copy of its mesh.
+            int workers = Math.Min(MaxConcurrentMeshJobs, Math.Min(Environment.ProcessorCount, count));
+            int next = -1;
+            _executableJob = null;
+            using (CancellationTokenSource stop = new CancellationTokenSource())
+            {
+                _meshBatch = stop;
+                try
+                {
+                    // One queue per part keeps the output together, including on the UI thread.
+                    BlockingCollection<string>[] outputs = new BlockingCollection<string>[count];
+                    for (int i = 0; i < count; i++) outputs[i] = new BlockingCollection<string>();
+                    List<Task> tasks = new List<Task>(workers);
+                    try
+                    {
+                        for (int w = 0; w < workers; w++)
+                            tasks.Add(Task.Factory.StartNew(RunJobs, CancellationToken.None, TaskCreationOptions.LongRunning,
+                                                            TaskScheduler.Default));
+                        foreach (BlockingCollection<string> output in outputs)
+                        {
+                            foreach (string data in output.GetConsumingEnumerable()) appendOutput(data);
+                        }
+                    }
+                    finally
+                    {
+                        Task.WaitAll(tasks.ToArray());
+                        foreach (BlockingCollection<string> output in outputs) output.Dispose();
+                    }
+                    //
+                    void RunJobs()
+                    {
+                        int index;
+                        while ((index = Interlocked.Increment(ref next)) < count)
+                        {
+                            ExecutableJob job = jobs[index];
+                            BlockingCollection<string> output = outputs[index];
+                            try
+                            {
+                                if (job == null || stop.IsCancellationRequested) continue;
+                                job.AllowConcurrentRuns = true;
+                                job.TimeLimit = timeLimit;
+                                job.AppendOutput += output.Add;
+                                job.Submit(stop.Token);
+                            }
+                            catch (Exception ex) { errors[index] = ex; }
+                            finally { output.CompleteAdding(); }
+                        }
+                    }
+                }
+                finally { _meshBatch = null; }
+            }
         }
         public void RunConcurrently(string name, string executable, string[] arguments, string workDirectory,
                                     Action<string> appendOutput, Action<int, JobStatus> jobEnded)
@@ -158,6 +227,13 @@ namespace PrePoMax
         }
         public bool Kill(string message)
         {
+            CancellationTokenSource batch = _meshBatch;
+            if (batch != null)
+            {
+                try { batch.Cancel(); }
+                catch (ObjectDisposedException) { return false; }
+                return true;
+            }
             if (!IsRunning) return false;
             //
             _executableJob.Kill(message);

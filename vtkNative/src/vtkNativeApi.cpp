@@ -70,6 +70,14 @@ extern "C"
         });
     }
 
+    vtkn_status VTKN_CALL vtkn_set_font_shadow(int32_t shadow)
+    {
+        return Guard([&]() {
+            Fonts::SetShadow(shadow != 0);
+            return VTKN_OK;
+        });
+    }
+
     vtkn_status VTKN_CALL vtkn_check_opengl(int32_t* supported, char* buffer, int32_t capacity, int32_t* required)
     {
         return Guard([&]() {
@@ -140,7 +148,7 @@ extern "C"
                                                    const double* bottom_rgb)
     {
         return GuardVtk([&]() {
-            View::FromHandle(view)->SetBackground(gradient != 0, top_rgb, bottom_rgb);
+            View::FromHandle(view)->SetBackground(gradient, top_rgb, bottom_rgb);
             return VTKN_OK;
         });
     }

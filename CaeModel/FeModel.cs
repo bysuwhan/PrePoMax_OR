@@ -15,7 +15,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using Calculix = FileInOut.Output.Calculix;
 using System.IO;
 using System.Drawing;
@@ -32,29 +31,29 @@ using System.Collections.Concurrent;
 namespace CaeModel
 {
     [PmxType(3035)]
-    public class FeModel
+    public partial class FeModel
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _name;                                                                   //ISerializable
-        [PmxKey(1)] private string _hashName;                                                               //ISerializable
-        [PmxKey(2)] private FeMesh _geometry;                                                               //ISerializable
-        [PmxKey(3)] private FeMesh _mesh;                                                                   //ISerializable
-        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, UserViewParameters> _userViews;                     //ISerializable
-        [PmxKey(5)] private EquationParameterCollection _parameters;                                        //ISerializable
-        [PmxKey(6)] private CaeGlobals.OrderedDictionary<string, Material> _materials;                                 //ISerializable
-        [PmxKey(7)] private CaeGlobals.OrderedDictionary<string, Section> _sections;                                   //ISerializable
-        [PmxKey(8)] private CaeGlobals.OrderedDictionary<string, MaterialOrientation> _materialOrientations;           //ISerializable
-        [PmxKey(9)] private CaeGlobals.OrderedDictionary<string, Constraint> _constraints;                             //ISerializable
-        [PmxKey(10)] private CaeGlobals.OrderedDictionary<string, SurfaceInteraction> _surfaceInteractions;             //ISerializable
-        [PmxKey(11)] private CaeGlobals.OrderedDictionary<string, ContactPair> _contactPairs;                           //ISerializable
-        [PmxKey(12)] private CaeGlobals.OrderedDictionary<string, Distribution> _distributions;                         //ISerializable
-        [PmxKey(13)] private CaeGlobals.OrderedDictionary<string, Amplitude> _amplitudes;                               //ISerializable
-        [PmxKey(14)] private CaeGlobals.OrderedDictionary<string, InitialCondition> _initialConditions;                 //ISerializable
-        [PmxKey(15)] private StepCollection _stepCollection;                                                 //ISerializable
-        [PmxKey(16)] private CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> _calculixUserKeywords;   //ISerializable
-        [PmxKey(17)] private List<Calculix.CalculixKeywordOverride> _calculixKeywordOverrides;                //ISerializable
-        [PmxKey(18)] private ModelProperties _properties;                                                    //ISerializable
-        [PmxKey(19)] private UnitSystem _unitSystem;                                                         //ISerializable
+        [PmxKey(0)] private string _name;
+        [PmxKey(1)] private string _hashName;
+        [PmxKey(2)] private FeMesh _geometry;
+        [PmxKey(3)] private FeMesh _mesh;
+        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, UserViewParameters> _userViews;
+        [PmxKey(5)] private EquationParameterCollection _parameters;
+        [PmxKey(6)] private CaeGlobals.OrderedDictionary<string, Material> _materials;
+        [PmxKey(7)] private CaeGlobals.OrderedDictionary<string, Section> _sections;
+        [PmxKey(8)] private CaeGlobals.OrderedDictionary<string, MaterialOrientation> _materialOrientations;
+        [PmxKey(9)] private CaeGlobals.OrderedDictionary<string, Constraint> _constraints;
+        [PmxKey(10)] private CaeGlobals.OrderedDictionary<string, SurfaceInteraction> _surfaceInteractions;
+        [PmxKey(11)] private CaeGlobals.OrderedDictionary<string, ContactPair> _contactPairs;
+        [PmxKey(12)] private CaeGlobals.OrderedDictionary<string, Distribution> _distributions;
+        [PmxKey(13)] private CaeGlobals.OrderedDictionary<string, Amplitude> _amplitudes;
+        [PmxKey(14)] private CaeGlobals.OrderedDictionary<string, InitialCondition> _initialConditions;
+        [PmxKey(15)] private StepCollection _stepCollection;
+        [PmxKey(16)] private CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> _calculixUserKeywords;
+        [PmxKey(17)] private List<Calculix.CalculixKeywordOverride> _calculixKeywordOverrides;
+        [PmxKey(18)] private ModelProperties _properties;
+        [PmxKey(19)] private UnitSystem _unitSystem;
         [NonSerialized] private Dictionary<int, int> _elementIdSectionId;
         [NonSerialized] private List<Section> _assignedSections;
         [NonSerialized] private int[] _unAssignedElementIds;
@@ -165,135 +164,6 @@ namespace CaeModel
             _calculixKeywordOverrides = copy._calculixKeywordOverrides;
             _properties = copy._properties;
             _unitSystem = copy._unitSystem;
-        }
-        public FeModel(SerializationInfo info, StreamingContext context)
-        {
-            StringComparer sc = StringComparer.OrdinalIgnoreCase;
-            // Compatibility for version v.0.6.0
-            _surfaceInteractions = new CaeGlobals.OrderedDictionary<string, SurfaceInteraction>("Surface Tractions", sc);
-            _contactPairs = new CaeGlobals.OrderedDictionary<string, ContactPair>("Contact Pairs", sc);
-            // Compatibility for version v.0.7.0
-            _unitSystem = new UnitSystem();
-            // Compatibility for version v.0.8.0
-            _hashName = Tools.GetRandomString(8);
-            // Compatibility for version v.1.0.0
-            _initialConditions = new CaeGlobals.OrderedDictionary<string, InitialCondition>("Initial Conditions", sc);
-            // Compatibility for version v.2.3.3
-            _distributions = new CaeGlobals.OrderedDictionary<string, Distribution>("Distributions", sc);
-            // Compatibility for version v.1.2.1
-            _amplitudes = new CaeGlobals.OrderedDictionary<string, Amplitude>("Amplitudes", sc);
-            // Compatibility for version v.1.4.0
-            _parameters = new EquationParameterCollection();
-            // Compatibility for version v.2.3.9
-            _userViews = new CaeGlobals.OrderedDictionary<string, UserViewParameters>("User Views", sc);
-            // Compatibility for models saved before CalculiX keyword overrides were introduced
-            _calculixKeywordOverrides = new List<Calculix.CalculixKeywordOverride>();
-            // Compatibility for models saved before material orientations were introduced
-            _materialOrientations = new CaeGlobals.OrderedDictionary<string, MaterialOrientation>("Material Orientations", sc);
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "<Name>k__BackingField":               // Compatibility for version v.0.5.1
-                    case "_name":
-                        _name = (string)entry.Value; break;
-                    case "_geometry":
-                        _geometry = (FeMesh)entry.Value; break;
-                    case "_mesh":
-                        _mesh = (FeMesh)entry.Value; break;
-                    case "_userViews":
-                        _userViews = (CaeGlobals.OrderedDictionary<string, UserViewParameters>)entry.Value;
-                        break;
-                    case "_parameters":                         // Compatibility for version v.2.1.11
-                        if (entry.Value is CaeGlobals.OrderedDictionary<string, EquationParameter> dic)
-                        {
-                            dic.OnDeserialization(null);
-                            _parameters = new EquationParameterCollection(dic);
-                        }
-                        else _parameters = (EquationParameterCollection)entry.Value;
-                        break;
-                    case "_materials":
-                        if (entry.Value is Dictionary<string, Material> md)
-                        {
-                            // Compatibility for version v.0.5.1
-                            md.OnDeserialization(null);
-                            _materials = new CaeGlobals.OrderedDictionary<string, Material>("Materials", md, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, Material> mod) _materials = mod;
-                        else if (entry.Value == null) _materials = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_sections":
-                        if (entry.Value is Dictionary<string, Section> sd)
-                        {
-                            // Compatibility for version v.0.5.1
-                            sd.OnDeserialization(null);
-                            _sections = new CaeGlobals.OrderedDictionary<string, Section>("Sections", sd, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, Section> sod) _sections = sod;
-                        else if (entry.Value == null) _sections = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_constraints":
-                        if (entry.Value is Dictionary<string, Constraint> cd)   
-                        {
-                            // Compatibility for version v.0.5.1
-                            cd.OnDeserialization(null);
-                            _constraints = new CaeGlobals.OrderedDictionary<string, Constraint>("Constraints", cd, sc);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<string, Constraint> cod) _constraints = cod;
-                        else if (entry.Value == null) _constraints = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_surfaceInteractions":
-                        _surfaceInteractions = (CaeGlobals.OrderedDictionary<string, SurfaceInteraction>)entry.Value; break;
-                    case "_contactPairs":
-                        _contactPairs = (CaeGlobals.OrderedDictionary<string, ContactPair>)entry.Value; break;
-                    case "_distributions":
-                        _distributions = (CaeGlobals.OrderedDictionary<string, Distribution>)entry.Value; break;
-                    case "_materialOrientations":
-                        _materialOrientations = (CaeGlobals.OrderedDictionary<string, MaterialOrientation>)entry.Value; break;
-                    case "_amplitudes":
-                        _amplitudes = (CaeGlobals.OrderedDictionary<string, Amplitude>)entry.Value; break;
-                    case "_initialConditions":
-                        _initialConditions = (CaeGlobals.OrderedDictionary<string, InitialCondition>)entry.Value; break;
-                    case "_stepCollection":
-                        _stepCollection = (StepCollection)entry.Value; break;
-                    case "_calculixUserKeywords":
-                        if (entry.Value is Dictionary<int[], Calculix.CalculixUserKeyword> cukd)
-                        {
-                            // Compatibility for version v.0.5.1
-                            cukd.OnDeserialization(null);
-                            _calculixUserKeywords = new CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword>("Keywords", cukd);
-                        }
-                        else if (entry.Value is CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> cukod)
-                            _calculixUserKeywords = cukod;
-                        else if (entry.Value == null) _calculixUserKeywords = null;
-                        else throw new NotSupportedException();
-                        break;
-                    case "_calculixKeywordOverrides":
-                        CalculixKeywordOverrides = (List<Calculix.CalculixKeywordOverride>)entry.Value;
-                        break;
-                    case "_properties":
-                        _properties = (ModelProperties)entry.Value;
-                        break;
-                    case "_unitSystem":
-                        _unitSystem = (UnitSystem)entry.Value; break;
-                    case "_hashName":
-                        _hashName = (string)entry.Value; break;
-                    default:
-                        throw new NotSupportedException();
-                }
-            }
-            //
-            _unitSystem.SetConverterUnits();
-            //
-            // Call it to load the dictionary immediately
-            //_parameters.OnDeserialization(null);    
-            //_geometry.Parts.OnDeserialization(null);
-            //_mesh.Parts.OnDeserialization(null);
-            //UpdateNCalcParameters();  // is called after the data is read from binary reader
         }
 
 
@@ -1549,6 +1419,53 @@ namespace CaeModel
             return false;
         }
         //
+        // The solver uses one coordinate system for everything prescribed at a node, in all steps. Returns the pairs of boundary
+        // conditions that share nodes but not the directions. A boundary condition that fixes all directions can be combined
+        // with any other.
+        public string[] GetBoundaryConditionDirectionConflicts()
+        {
+            List<(string Name, string CoordinateSystemName, bool IsActive, bool HasDirections, HashSet<int> NodeIds)> items =
+                new List<(string, string, bool, bool, HashSet<int>)>();
+            foreach (var step in _stepCollection.StepsList)
+            {
+                foreach (var entry in step.BoundaryConditions)
+                {
+                    BoundaryCondition boundaryCondition = entry.Value;
+                    if (!boundaryCondition.Active || !boundaryCondition.Valid) continue;
+                    DisplacementRotation displacement = boundaryCondition as DisplacementRotation;
+                    if (displacement == null && !(boundaryCondition is SubmodelBC)) continue;
+                    //
+                    FeNodeSet nodeSet;
+                    string nodeSetName = null;
+                    if (boundaryCondition.RegionType == RegionTypeEnum.NodeSetName) nodeSetName = boundaryCondition.RegionName;
+                    else if (boundaryCondition.RegionType == RegionTypeEnum.SurfaceName)
+                        nodeSetName = _mesh.Surfaces[boundaryCondition.RegionName].NodeSetName;
+                    if (nodeSetName == null || !_mesh.NodeSets.TryGetValue(nodeSetName, out nodeSet)) continue;
+                    //
+                    CoordinateSystem coordinateSystem = null;
+                    if (displacement != null)
+                        _mesh.CoordinateSystems.TryGetValue(displacement.CoordinateSystemName, out coordinateSystem);
+                    items.Add((boundaryCondition.Name + " (" + step.Name + ")", coordinateSystem?.Name, step.Active,
+                               displacement == null || displacement.DependsOnDirections(), new HashSet<int>(nodeSet.Labels)));
+                }
+            }
+            //
+            List<string> conflicts = new List<string>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                for (int j = i + 1; j < items.Count; j++)
+                {
+                    if (items[i].CoordinateSystemName == items[j].CoordinateSystemName) continue;
+                    if (!(items[i].IsActive && items[i].HasDirections) && !(items[j].IsActive && items[j].HasDirections)) continue;
+                    // The global directions are lost only by a boundary condition that has directions
+                    if (items[i].CoordinateSystemName == null && !items[i].HasDirections) continue;
+                    if (items[j].CoordinateSystemName == null && !items[j].HasDirections) continue;
+                    int numOfNodes = items[i].NodeIds.Count(items[j].NodeIds.Contains);
+                    if (numOfNodes > 0) conflicts.Add(items[i].Name + " and " + items[j].Name + ": " + numOfNodes + " nodes");
+                }
+            }
+            return conflicts.ToArray();
+        }
         public int[] GetSectionAssignments(out Dictionary<int, int> elementIdSectionId)
         {
             return GetSectionAssignments(out elementIdSectionId, out _);
@@ -2077,7 +1994,12 @@ namespace CaeModel
                         double area = 0;
                         nodalValues = null;
                         // The distribution needs the section thicknesses of the shell edge faces
-                        try { GetDistributedNodalValuesFromSurface(surface.Name, out nodalValues, out area); }
+                        try
+                        {
+                            if (_properties.ModelSpace == ModelSpaceEnum.Axisymmetric)
+                                GetRevolvedDistributedNodalValuesFromSurface(surface.Name, out nodalValues, out area);
+                            else GetDistributedNodalValuesFromSurface(surface.Name, out nodalValues, out area);
+                        }
                         catch { area = 0; }
                         //
                         if (nodalValues != null && area > 0)
@@ -2103,7 +2025,8 @@ namespace CaeModel
         private void AddPointMass(double pointMass, double[] coor, ref double mass, double[] firstMoment)
         {
             mass += pointMass;
-            firstMoment[0] += pointMass * coor[0];
+            // The mass of an axisymmetric model lies on a ring around the axis of revolution
+            if (_properties.ModelSpace != ModelSpaceEnum.Axisymmetric) firstMoment[0] += pointMass * coor[0];
             firstMoment[1] += pointMass * coor[1];
             firstMoment[2] += pointMass * coor[2];
         }
@@ -2777,42 +2700,14 @@ namespace CaeModel
         }
         public List<string> ImportMaterialsFromInpFile(string fileName, Action<string> WriteDataToOutput)
         {
-            FeModel model = new FeModel("Imported Materials", _unitSystem, false);
-            model.Properties.ModelSpace = _properties.ModelSpace;
-            // Add existing model materials to account for indexing of material user keywords
-            string existingMaterialName;
-            foreach (var entry in _materials)
-            {
-                existingMaterialName = "_internal_for_indices_" + entry.Key;
-                model.Materials.Add(existingMaterialName, entry.Value.DeepClone());
-            }
-            List<string> existingMaterialNames = model.Materials.Keys.ToList();
-            //
             InpFileReader.Read(fileName,
                                ElementsToImport.Solid | ElementsToImport.Shell,
-                               model,
+                               this,
                                WriteDataToOutput,
-                               out CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword>  indexedUserKeywords);
+                               out CaeGlobals.OrderedDictionary<int[], Calculix.CalculixUserKeyword> indexedUserKeywords,
+                               true);
             //
             CalculixUserKeywords = indexedUserKeywords;
-            // Remove existing model materials
-            foreach (var materialName in existingMaterialNames) model.Materials.Remove(materialName);
-            //
-            string name;
-            foreach (var entry in model.Materials)
-            {
-                name = entry.Key;
-                if (_materials.ContainsKey(name))
-                {
-                    name += "_Imported";
-                    if (_materials.ContainsKey(name))
-                    {
-                        name = _materials.GetNextNumberedKey(name);
-                    }
-                }
-                entry.Value.Name = name;
-                _materials.Add(name, entry.Value);
-            }
             //
             return InpFileReader.Errors;
         }
@@ -8624,6 +8519,11 @@ namespace CaeModel
             //
             FeSurface surface = _mesh.Surfaces[load.SurfaceName];
             if (surface.ElementFaces == null) return 0;
+            if (_properties.ModelSpace == ModelSpaceEnum.Axisymmetric)
+            {
+                GetRevolvedDistributedNodalValuesFromSurface(surface.Name, out _, out area);
+                return area;
+            }
             //
             foreach (var entry in surface.ElementFaces)
             {
@@ -8660,7 +8560,10 @@ namespace CaeModel
             {
                 double area;
                 Dictionary<int, double> nodalForces;
-                GetDistributedNodalValuesFromSurface(load.SurfaceName, out nodalForces, out area);
+                if (_properties.ModelSpace == ModelSpaceEnum.Axisymmetric)
+                    GetRevolvedDistributedNodalValuesFromSurface(load.SurfaceName, out nodalForces, out area);
+                else
+                    GetDistributedNodalValuesFromSurface(load.SurfaceName, out nodalForces, out area);
                 //
                 double f1ByArea = load.F1.Value / area;
                 double f2ByArea = load.F2.Value / area;
@@ -8713,6 +8616,7 @@ namespace CaeModel
             double[] force;
             double[] nodalForce;
             double[] faceNormal;
+            bool axisymmetric = _properties.ModelSpace == ModelSpaceEnum.Axisymmetric;
             double[][] magnitudeByComponent;
             double[][] nodalForceMagnitudes;
             FeElement element;
@@ -8780,8 +8684,10 @@ namespace CaeModel
                     nodalForceMagnitudes = new double[distribution.NumOfComponents][];
                     for (int i = 0; i < nodalForceMagnitudes.Length; i++)
                     {
-                        nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, magnitudeByComponent[i]);
+                        if (axisymmetric) nodalForceMagnitudes[i] = GetRevolvedEdgeNodalAreas(nodeIds, magnitudeByComponent[i]);
+                        else nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, magnitudeByComponent[i]);
                     }
+                    if (axisymmetric) A = 1;
                     // Force vectors
                     for (int i = 0; i < nodeIds.Length; i++)
                     {
@@ -9319,7 +9225,8 @@ namespace CaeModel
                 }
             }
         }
-        private double[] GetRevolvedEdgeNodalAreas(int[] nodeIds)
+        // With nodal values the shares are multiplied by the value, interpolated along the edge
+        private double[] GetRevolvedEdgeNodalAreas(int[] nodeIds, double[] nodalValues = null)
         {
             if (nodeIds.Length != 2 && nodeIds.Length != 3)
                 throw new CaeException("A surface of an axisymmetric model must consist of element edges.");
@@ -9334,6 +9241,7 @@ namespace CaeModel
             double r;
             double dx;
             double dy;
+            double value;
             double[] n;
             double[] dn;
             double[] nodalAreas = new double[nodeIds.Length];
@@ -9354,14 +9262,16 @@ namespace CaeModel
                 r = 0;
                 dx = 0;
                 dy = 0;
+                value = nodalValues == null ? 1 : 0;
                 for (int i = 0; i < nodeIds.Length; i++)
                 {
+                    if (nodalValues != null) value += n[i] * nodalValues[i];
                     r += n[i] * coor[i][0];
                     dx += dn[i] * coor[i][0];
                     dy += dn[i] * coor[i][1];
                 }
                 for (int i = 0; i < nodeIds.Length; i++)
-                    nodalAreas[i] += gaussWeights[g] * n[i] * 2 * Math.PI * r * Math.Sqrt(dx * dx + dy * dy);
+                    nodalAreas[i] += gaussWeights[g] * n[i] * value * 2 * Math.PI * r * Math.Sqrt(dx * dx + dy * dy);
             }
             return nodalAreas;
         }
@@ -9392,6 +9302,7 @@ namespace CaeModel
             double[] force;
             double[] nodalForce;
             double[] faceNormal;
+            bool axisymmetric = _properties.ModelSpace == ModelSpaceEnum.Axisymmetric;
             double[][] forcePerAreaByValueId;
             double[][] nodalForceMagnitudes;
             FeElement element;
@@ -9439,8 +9350,10 @@ namespace CaeModel
                     nodalForceMagnitudes = new double[load.Interpolator.NumOfValues][];
                     for (int i = 0; i < nodalForceMagnitudes.Length; i++)
                     {
-                        nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, forcePerAreaByValueId[i]);
+                        if (axisymmetric) nodalForceMagnitudes[i] = GetRevolvedEdgeNodalAreas(nodeIds, forcePerAreaByValueId[i]);
+                        else nodalForceMagnitudes[i] = element.GetEquivalentForcesFromFaceName(entry.Key, forcePerAreaByValueId[i]);
                     }
+                    if (axisymmetric) A = 1;
                     // Force vectors
                     for (int i = 0; i < nodeIds.Length; i++)
                     {
@@ -9782,7 +9695,8 @@ namespace CaeModel
             if (surface.ElementFaces == null) return null;
             //
             double[][] faceCenters;
-            ConcurrentBag<DLoad> loads = new ConcurrentBag<DLoad>();
+            DLoad[] faceLoads;
+            List<DLoad> loads = new List<DLoad>();
             //
             foreach (var entry in surface.ElementFaces) // this are faces S1, S2, ...
             {
@@ -9797,6 +9711,7 @@ namespace CaeModel
                 );
                 // Pressure
                 double[] pressure = load.GetPressuresForPoints(this, faceCenters);
+                faceLoads = new DLoad[pressure.Length];
                 // Parallel
                 Parallel.For(0, _mesh.ElementSets[entry.Value].Labels.Length, i =>
                 //for (int i = 0; i < _mesh.ElementSets[entry.Value].Labels.Length; i++)
@@ -9808,10 +9723,11 @@ namespace CaeModel
                         DLoad dLoad = new DLoad("ElementID_" + elementId.ToString(), elementId, entry.Key, pressure[i], load.TwoD,
                                                 load.Complex, load.PhaseDeg.Value, true);
                         dLoad.AmplitudeName = load.AmplitudeName;
-                        loads.Add(dLoad);
+                        faceLoads[i] = dLoad;
                     }
                 }
                 );
+                loads.AddRange(faceLoads.Where(faceLoad => faceLoad != null));
             }
             //
             return loads.ToArray();
@@ -9837,30 +9753,20 @@ namespace CaeModel
             Dictionary<int, double[]> nodeIdVelocity;
             initialAngularVelocity.GetTranslationalVelocities(nodeIdCoor, out nodeIdVelocity);
             //
+            // A rigid body turns with the rotation node of its reference point, wherever the reference point is
+            double[] angularVelocity = initialAngularVelocity.GetAngularVelocityVector();
+            foreach (var entry in referencePoints)
+            {
+                if (entry.Value.HasRotationNode && nodeIdVelocity.ContainsKey(entry.Value.ReferenceNodeId))
+                    nodeIdVelocity[entry.Value.RotationNodeId.Value] = angularVelocity;
+            }
+            //
             int count = 0;
-            int nodeId;
             InitialTranslationalVelocity[] translationalVelocities = new InitialTranslationalVelocity[nodeIdVelocity.Count];
             foreach (var entry in nodeIdVelocity)
             {
-                nodeId = entry.Key;
-                // Is the node is on the axis
-                if (nodeId < 0)
-                {
-                    // If the node is a translational node of the reference point, get a rotational node instead
-                    foreach (var rpEntry in referencePoints)
-                    {
-                        if (rpEntry.Value.ReferenceNodeId == -nodeId)
-                        {
-                            nodeId = rpEntry.Value.HasRotationNode
-                                   ? rpEntry.Value.RotationNodeId.Value
-                                   : rpEntry.Value.ReferenceNodeId;
-                            break;
-                        }
-                    }
-                }
-                //
                 translationalVelocities[count++] =
-                    new InitialTranslationalVelocity("_iniTransVel_" + nodeId.ToString(), nodeId,
+                    new InitialTranslationalVelocity("_iniTransVel_" + entry.Key.ToString(), entry.Key,
                                                      entry.Value[0], entry.Value[1], entry.Value[2],
                                                      initialAngularVelocity.TwoD, true);
             }

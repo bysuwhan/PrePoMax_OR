@@ -750,6 +750,7 @@ T 2093 class CaeMesh.MeshSetupItem
 F 2093.0 System.Int32[] _creationIds
 F 2093.1 #1025 _creationData
 F 2093.2 #1035 _propertyEquations
+F 2093.3 #2173[] _missingReferences
 T 2094 class CaeMesh.RemeshingParameters
 F 2094.0 #1014 _regionType
 F 2094.1 System.String _regionName
@@ -1151,6 +1152,7 @@ F 2148.10 #2148 BeforeRefinement
 F 2148.11 System.Int32 RefinementCount
 F 2148.12 System.Collections.Generic.Dictionary`2<System.Int32,System.Double[]> Stations
 F 2148.13 System.Boolean _needsArcStrips
+F 2148.14 System.Boolean IsFrameRegion
 T 2149 class CaeMesh.RingFace
 F 2149.0 System.Int32 _faceId
 F 2149.1 System.Int32[] _outerVertexNodeIds
@@ -1269,6 +1271,11 @@ T 2172 enum CaeMesh.VolumeElementsEnum
 E 2172.0 member PartSettings
 E 2172.1 member Pyramids
 E 2172.2 member Tetrahedra
+T 2173 class CaeMesh.MissingReference
+F 2173.0 System.String _partName
+F 2173.1 System.Int32 _geometryId
+F 2173.2 #1003 _faces
+F 2173.3 #1003 _edges
 T 3000 enum CaeModel.AmplitudeTimeSpanEnum
 E 3000.0 member StepTime
 E 3000.1 member TotalTime
@@ -2816,6 +2823,7 @@ F 5037.1 System.Collections.Generic.List`1<System.Double> _values
 F 5037.2 System.Collections.Generic.List`1<System.Int32> _count
 F 5037.3 System.Boolean _local
 F 5037.4 System.String _unit
+F 5037.5 System.Int32[] _solverSampleIds
 T 5038 class CaeResults.HistoryResultField
 F 5038.0 #1011<System.String,#5035> _components
 T 5039 enum CaeResults.HistoryResultFilterTypeEnum
@@ -4076,7 +4084,6 @@ F 10317.3 System.Int32 _direction2NodeId
 T 10318 class PrePoMax.Forms.SectionViewParameters
 F 10318.0 DynamicTypeDescriptor.DynamicCustomTypeDescriptor _dctd
 F 10318.1 PrePoMax.ItemSetData _pointItemSetData
-F 10318.2 PrePoMax.ItemSetData _normalItemSetData
 F 10318.3 System.Double[] _point
 F 10318.4 System.Double[] _normal
 F 10318.5 System.Boolean _lightenColors
@@ -4638,6 +4645,7 @@ F 10493.3 System.Boolean _autoIncrement
 F 10493.4 System.Boolean _transparentBackground
 F 10493.5 System.Int32 _magnification
 F 10493.6 System.Boolean _copyToClipboard
+F 10493.7 System.Boolean _lightPicture
 T 10494 class PrePoMax.Forms.ViewCaptureViewportProperties
 F 10494.0 #10493 _properties
 F 10494.1 DynamicTypeDescriptor.DynamicCustomTypeDescriptor _dctd
@@ -4834,10 +4842,13 @@ F 10529.17 #10555 _dateFormat
 F 10529.18 System.String _customDateFormat
 F 10529.19 #10556 _timeFormat
 F 10529.20 System.String _language
+F 10529.21 #10561 _theme
+F 10529.22 System.Boolean _darkMode
 T 10530 enum PrePoMax.BackgroundType
 E 10530.0 member White
 E 10530.1 member Solid
 E 10530.2 member Gradient
+E 10530.3 member Radial
 T 10531 class PrePoMax.GraphicsSettings
 F 10531.0 #10530 _backgroundType
 F 10531.1 System.Drawing.Color _topColor
@@ -4850,7 +4861,7 @@ F 10531.16 System.Int32 _ambientOcclusionKernelSize
 F 10531.19 System.Boolean _antiAliasing
 T 10532 enum PrePoMax.AnnotationBackgroundType
 E 10532.0 member None
-E 10532.1 member White
+E 10532.1 member Filled
 T 10534 class PrePoMax.MeshingSettings
 F 10534.0 #2092 _meshingParameters
 F 10534.1 System.Int32 _parallelMeshingThreads
@@ -4996,6 +5007,7 @@ F 10557.8 #10532 _legendBackgroundType
 F 10557.9 System.Boolean _legendDrawBorder
 F 10557.10 #10532 _colorBarBackgroundType
 F 10557.11 System.Boolean _colorBarDrawBorder
+F 10557.12 System.Boolean _textShadow
 T 10558 class PrePoMax.Settings.ViewWidgetSettings
 F 10558.0 #10557 _widgetSettings
 F 10558.1 DynamicTypeDescriptor.DynamicCustomTypeDescriptor _dctd
@@ -5004,6 +5016,11 @@ F 10559.0 #2159 _faceMeshing
 T 10560 class PrePoMax.Commands.CExportFrd
 F 10560.0 System.String _fileName
 F 10560.1 System.String _resultName
+T 10561 enum PrePoMax.ThemeEnum
+E 10561.0 member Light
+E 10561.1 member Dark
+E 10561.2 member System
+R F 10318.2 PrePoMax.ItemSetData _normalItemSetData
 R F 10398.0 System.Double _conductance
 R F 10398.1 System.Double _pressure
 R F 10399.0 System.Double _pressure

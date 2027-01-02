@@ -52,6 +52,23 @@ namespace CaeResults
     {
         // Variables                                                                                                                
         [NonSerialized] internal Func<string, FieldComponent> ReadLinkedComponent;
+        // Below this squared norm the individual products can be subnormal even for normal inputs.
+        // Recompute only affected samples in double precision, including a finite input whose square overflowed.
+        private const float SmallSquaredNorm = 1E-36f;
+        private static readonly string[][] _tensorComponentNameFamilies = new string[][]
+        {
+            new string[] { FOComponentNames.S11, FOComponentNames.S22, FOComponentNames.S33,
+                           FOComponentNames.S12, FOComponentNames.S23, FOComponentNames.S13 },
+            new string[] { FOComponentNames.E11, FOComponentNames.E22, FOComponentNames.E33,
+                           FOComponentNames.E12, FOComponentNames.E23, FOComponentNames.E13 },
+            new string[] { FOComponentNames.ME11, FOComponentNames.ME22, FOComponentNames.ME33,
+                           FOComponentNames.ME12, FOComponentNames.ME23, FOComponentNames.ME13 }
+        };
+        private static readonly string[] _displacements = new string[]
+        {
+            FOComponentNames.U1, FOComponentNames.U2, FOComponentNames.U3
+        };
+        private static readonly string[] _forces = new string[] { FOComponentNames.F1, FOComponentNames.F2, FOComponentNames.F3 };
         [NonSerialized] private float[][] _invariantInputs;
         [PmxKey(0)] private DataTypeEnum _dataType;                                     // add to binary writer/reader
         [PmxKey(1)] private CaeGlobals.OrderedDictionary<string,  FieldComponent> _components;     // add to binary writer/reader
@@ -65,9 +82,20 @@ namespace CaeResults
             get { return _dataType == DataTypeEnum.None ? FOFieldNames.GetDataType(_name) : _dataType; }
             set { _dataType = value; }
         }
+        [field: NonSerialized] internal bool UpdateForComplexView { get; set; }
+        [field: NonSerialized] internal bool FromPolarMode { get; set; }
+        internal bool IsGeneratedImaginary { get { return FromPolarMode && Name == FOFieldNames.DispI; } }
         internal bool HasComponents { get { return _components.Count != 0; } }
         public bool Complex { get { return _complex; } set { _complex = value; } }
-        public DataStateEnum DataState { get { return _dataState; } set { _dataState = value; } }
+        public DataStateEnum DataState
+        {
+            get { return _dataState; }
+            set
+            {
+                _dataState = value;
+                UpdateForComplexView = false;
+            }
+        }
 
 
         // Constructor                                                                                                              
@@ -96,16 +124,42 @@ namespace CaeResults
             //
             _dataType = field._dataType;
             _complex = field._complex;
+            FromPolarMode = field.FromPolarMode;
             _dataState = field._dataState;
         }
 
 
         // Static methods                                                                                                           
+        internal static bool TryGetTensorComponentNames(Field field, out string[] componentNames)
+        {
+            componentNames = null;
+            if (field == null) return false;
+            //
+            foreach (string[] candidate in _tensorComponentNameFamilies)
+            {
+                bool containsAll = true;
+                for (int i = 0; i < candidate.Length; i++)
+                {
+                    if (!field.ContainsComponent(candidate[i]))
+                    {
+                        containsAll = false;
+                        break;
+                    }
+                }
+                if (containsAll)
+                {
+                    componentNames = candidate;
+                    return true;
+                }
+            }
+            return false;
+        }
         internal void WriteOriginalComponents(System.IO.BinaryWriter writer, string name, bool recompute)
         {
             // The component list is private to the writer. Its value arrays are read only during the write.
             Field stored = new Field(this, false);
             stored.Name = name;
+            if (FromPolarMode) stored.Complex = false;
             if (recompute) stored.DataState = DataStateEnum.UpdateResultFieldOutput;
             foreach (var entry in _components) stored.AddComponent(ReadLinkedComponent == null ? entry.Value : ResolveComponent(entry.Value));
             stored.RemoveInvariants();
@@ -292,6 +346,21 @@ namespace CaeResults
                 }
             }
         }
+        // A solver may list its labeled columns in a different order for each part of a complex field.
+        // Tensor invariants and local rotations use positional arrays. Reorder the keys without moving the data.
+        internal void OrderStoredComponents()
+        {
+            string[] names;
+            if (_dataType == DataTypeEnum.Vector && _components.Count == 3)
+            {
+                names = _components.ContainsKey(FOComponentNames.U1) ? _displacements : _forces;
+                foreach (string name in names)
+                    if (!_components.ContainsKey(name)) return;
+            }
+            else if (_dataType != DataTypeEnum.Tensor || _components.Count != 6 || !TryGetTensorComponentNames(this, out names))
+                return;
+            if (!_components.Keys.SequenceEqual(names)) _components.SortKeysAs(names);
+        }
         // Register derived component names in display order without allocating their value arrays.
         internal void PrepareInvariants()
         {
@@ -299,6 +368,7 @@ namespace CaeResults
             bool vector = _dataType == DataTypeEnum.Vector;
             if (!vector && _dataType != DataTypeEnum.Tensor) return;
             RemoveInvariants();
+            OrderStoredComponents();
             int count = vector ? 3 : 6;
             if (_components.Count != count || !ContainsAllNecessaryComponents())
             {
@@ -320,7 +390,7 @@ namespace CaeResults
             if (vector) _components.Insert(0, FOComponentNames.All, new FieldComponent(FOComponentNames.All, null, true));
             else
             {
-                bool strain = FOFieldNames.IsStrain(_name);
+                bool strain = IsStrainTensor();
                 string name = strain ? FOComponentNames.Equivalent : FOComponentNames.Mises;
                 _components.Insert(0, name, new FieldComponent(name, null, true));
                 if (!strain) _components.Insert(1, FOComponentNames.Tresca, new FieldComponent(FOComponentNames.Tresca, null, true));
@@ -358,18 +428,7 @@ namespace CaeResults
                     ComputeEquivalent(inputs, equivalent, component.Name == FOComponentNames.Equivalent);
                     PublishInvariant(component, equivalent);
                 }
-                else
-                {
-                    FieldComponent max = _components[FOComponentNames.PrincipalMax];
-                    FieldComponent min = _components[FOComponentNames.PrincipalMin];
-                    if (max.Values == null) ComputeAndAddPrincipalInvariants(inputs);
-                    if (component.Name == FOComponentNames.Tresca)
-                    {
-                        float[] tresca = new float[inputs[0].Length];
-                        ComputeTresca(max.Values, min.Values, tresca);
-                        PublishInvariant(component, tresca);
-                    }
-                }
+                else ComputeAndAddPrincipalInvariants(inputs);
             }
             return component;
         }
@@ -407,9 +466,15 @@ namespace CaeResults
                 _components.Insert(0, FOComponentNames.All, new FieldComponent(FOComponentNames.All, magnitude, true));
             }
         }
+        private bool IsStrainTensor()
+        {
+            // A transformed field has a user name but retains the original tensor component names.
+            return FOFieldNames.IsStrain(_name) || _components.ContainsKey(FOComponentNames.E11) ||
+                   _components.ContainsKey(FOComponentNames.ME11);
+        }
         private void ComputeTensorFieldInvariant()
         {
-            if (FOFieldNames.IsStrain(_name)) ComputeStrainTensorFieldInvariant();
+            if (IsStrainTensor()) ComputeStrainTensorFieldInvariant();
             else ComputeStressTensorFieldInvariant();
         }
         private void ComputeStrainTensorFieldInvariant()
@@ -446,8 +511,6 @@ namespace CaeResults
         }
         private void ComputeStressTensorFieldInvariant()
         {
-            bool isStrain = FOFieldNames.IsStrain(_name);
-            //
             int count = 0;
             count += _components.ContainsKey(FOComponentNames.Mises) ? 1 : 0;
             count += _components.ContainsKey(FOComponentNames.Tresca) ? 1 : 0;
@@ -478,13 +541,6 @@ namespace CaeResults
                 _components.Insert(0, FOComponentNames.Mises, new FieldComponent(FOComponentNames.Mises, vonMises, true));
                 // Principal
                 ComputeAndAddPrincipalInvariants(values);
-                // Tresca
-                float[] tresca = new float[values[0].Length];
-                float[] eMax = GetComponentValues(FOComponentNames.PrincipalMax);
-                float[] eMin = GetComponentValues(FOComponentNames.PrincipalMin);
-                ComputeTresca(eMax, eMin, tresca);
-                //
-                _components.Insert(1, FOComponentNames.Tresca, new FieldComponent(FOComponentNames.Tresca, tresca, true));
             }
         }
         
@@ -501,10 +557,22 @@ namespace CaeResults
                     Vector<float> a = new Vector<float>(x, i);
                     Vector<float> b = new Vector<float>(y, i);
                     Vector<float> c = new Vector<float>(z, i);
-                    Vector.SquareRoot(a * a + b * b + c * c).CopyTo(result, i);
+                    Vector<float> squared = a * a + b * b + c * c;
+                    if (Vector.LessThanAny(squared, new Vector<float>(SmallSquaredNorm)) ||
+                        Vector.GreaterThanAny(squared, new Vector<float>(float.MaxValue)))
+                    {
+                        for (int k = i; k < i + Vector<float>.Count; k++) result[k] = Magnitude(x[k], y[k], z[k]);
+                    }
+                    else Vector.SquareRoot(squared).CopyTo(result, i);
                 }
             }
-            for (; i < result.Length; i++) result[i] = MathF.Sqrt(x[i] * x[i] + y[i] * y[i] + z[i] * z[i]);
+            for (; i < result.Length; i++) result[i] = Magnitude(x[i], y[i], z[i]);
+        }
+        private static float Magnitude(float x, float y, float z)
+        {
+            float squared = x * x + y * y + z * z;
+            if (squared >= SmallSquaredNorm && float.IsFinite(squared)) return MathF.Sqrt(squared);
+            return (float)Math.Sqrt((double)x * x + (double)y * y + (double)z * z);
         }
         private static void ComputeEquivalent(float[][] values, float[] result, bool strain)
         {
@@ -523,56 +591,68 @@ namespace CaeResults
                     Vector<float> b = y - z;
                     Vector<float> c = z - x;
                     Vector<float> shear = xy * xy + yz * yz + zx * zx;
-                    Vector<float> v = Vector.SquareRoot(0.5f * (a * a + b * b + c * c + 6f * shear));
-                    if (strain) v *= 2f / 3f;
-                    v.CopyTo(result, i);
+                    Vector<float> squared = 0.5f * (a * a + b * b + c * c + 6f * shear);
+                    if (Vector.LessThanAny(squared, new Vector<float>(SmallSquaredNorm)) ||
+                        Vector.GreaterThanAny(squared, new Vector<float>(float.MaxValue)))
+                    {
+                        for (int k = i; k < i + Vector<float>.Count; k++) result[k] = Equivalent(values, k, strain);
+                    }
+                    else
+                    {
+                        Vector<float> v = Vector.SquareRoot(squared);
+                        if (strain) v *= 2f / 3f;
+                        v.CopyTo(result, i);
+                    }
                 }
             }
-            for (; i < result.Length; i++)
-            {
-                float a = values[0][i] - values[1][i];
-                float b = values[1][i] - values[2][i];
-                float c = values[2][i] - values[0][i];
-                float shear = values[3][i] * values[3][i] + values[4][i] * values[4][i] + values[5][i] * values[5][i];
-                float v = MathF.Sqrt(0.5f * (a * a + b * b + c * c + 6f * shear));
-                result[i] = strain ? 2f / 3f * v : v;
-            }
+            for (; i < result.Length; i++) result[i] = Equivalent(values, i, strain);
         }
-        private static void ComputeTresca(float[] max, float[] min, float[] result)
+        private static float Equivalent(float[][] values, int i, bool strain)
         {
-            int i = 0;
-            if (Vector.IsHardwareAccelerated)
+            float a = values[0][i] - values[1][i];
+            float b = values[1][i] - values[2][i];
+            float c = values[2][i] - values[0][i];
+            float xy = values[3][i];
+            float yz = values[4][i];
+            float zx = values[5][i];
+            float squared = 0.5f * (a * a + b * b + c * c + 6f * (xy * xy + yz * yz + zx * zx));
+            if (squared >= SmallSquaredNorm && float.IsFinite(squared))
             {
-                for (; i <= result.Length - Vector<float>.Count; i += Vector<float>.Count)
-                    (new Vector<float>(max, i) - new Vector<float>(min, i)).CopyTo(result, i);
+                float v = MathF.Sqrt(squared);
+                return strain ? 2f / 3f * v : v;
             }
-            for (; i < result.Length; i++) result[i] = max[i] - min[i];
+            double d1 = (double)values[0][i] - values[1][i];
+            double d2 = (double)values[1][i] - values[2][i];
+            double d3 = (double)values[2][i] - values[0][i];
+            double shear = (double)xy * xy + (double)yz * yz + (double)zx * zx;
+            double equivalent = Math.Sqrt(0.5 * (d1 * d1 + d2 * d2 + d3 * d3) + 3 * shear);
+            return (float)(strain ? 2.0 / 3 * equivalent : equivalent);
         }
         private void ComputeAndAddPrincipalInvariants(float[][] values)
         {
-            // https://en.wikipedia.org/wiki/Cubic_function#General_solution_to_the_cubic_equation_with_arbitrary_coefficients
-            // https://en.wikiversity.org/wiki/Principal_stresses
-            //
             float[] s0 = new float[values[0].Length];
             float[] s1 = new float[values[0].Length];
             float[] s2 = new float[values[0].Length];
             float[] s3 = new float[values[0].Length];
+            float[] tresca = IsStrainTensor() ? null : new float[s1.Length];
             //
             // Deferred requests typically cover a single increment, with no parallelism across fields.
             int blockSize = _invariantInputs == null ? 16384 : 2048;
-            if (s1.Length < 4 * blockSize) ComputePrincipalValues(values, s0, s1, s2, s3, 0, s1.Length);
+            if (s1.Length < 4 * blockSize) ComputePrincipalValues(values, s0, s1, s2, s3, tresca, 0, s1.Length);
             else
             {
                 Parallel.For(0, (s1.Length - 1) / blockSize + 1, block =>
                 {
                     int start = block * blockSize;
                     int end = start + Math.Min(blockSize, s1.Length - start);
-                    ComputePrincipalValues(values, s0, s1, s2, s3, start, end);
+                    ComputePrincipalValues(values, s0, s1, s2, s3, tresca, start, end);
                 });
             }
             //
             if (_invariantInputs == null)
             {
+                if (tresca != null)
+                    _components.Insert(1, FOComponentNames.Tresca, new FieldComponent(FOComponentNames.Tresca, tresca, true));
                 AddComponent(FOComponentNames.SgnMaxAbsPri, s0, true);
                 AddComponent(FOComponentNames.PrincipalMax, s1, true);
                 AddComponent(FOComponentNames.PrincipalMid, s2, true);
@@ -580,6 +660,7 @@ namespace CaeResults
             }
             else
             {
+                if (tresca != null) PublishInvariant(_components[FOComponentNames.Tresca], tresca);
                 PublishInvariant(_components[FOComponentNames.SgnMaxAbsPri], s0);
                 PublishInvariant(_components[FOComponentNames.PrincipalMax], s1);
                 PublishInvariant(_components[FOComponentNames.PrincipalMid], s2);
@@ -587,34 +668,25 @@ namespace CaeResults
             }
         }
         private static void ComputePrincipalValues(float[][] values, float[] s0, float[] s1, float[] s2, float[] s3,
-                                                   int start, int end)
+                                                   float[] tresca, int start, int end)
         {
-            float s11;
-            float s22;
-            float s33;
-            float s12;
-            float s23;
-            float s31;
-            //
-            float sp1, sp2, sp3;
-            sp1 = sp2 = sp3 = 0;
-            //
             for (int i = start; i < end; i++)
             {
-                s11 = values[0][i];
-                s22 = values[1][i];
-                s33 = values[2][i];
-                s12 = values[3][i];
-                s23 = values[4][i];
-                s31 = values[5][i];
-                //
-                Tools.GetPrincipalValuesFromMatrix(s11, s22, s33, s12, s23, s31, ref sp1, ref sp2, ref sp3);
-                Tools.Sort3_descending(ref sp1, ref sp2, ref sp3);
-                //
-                s0[i] = Math.Abs(sp1) > Math.Abs(sp3) ? sp1 : sp3;
-                s1[i] = sp1;
-                s2[i] = sp2;
-                s3[i] = sp3;
+                // A node outside a material field has no tensor. It must not appear as a stress-free node.
+                if (float.IsNaN(values[0][i]) && float.IsNaN(values[1][i]) && float.IsNaN(values[2][i]) &&
+                    float.IsNaN(values[3][i]) && float.IsNaN(values[4][i]) && float.IsNaN(values[5][i]))
+                {
+                    s0[i] = s1[i] = s2[i] = s3[i] = float.NaN;
+                    if (tresca != null) tresca[i] = float.NaN;
+                    continue;
+                }
+                Tools.GetPrincipalValuesFromMatrix(values[0][i], values[1][i], values[2][i], values[3][i], values[4][i],
+                                                   values[5][i], out double sp1, out double sp2, out double sp3, out double range);
+                s1[i] = (float)sp1;
+                s2[i] = (float)sp2;
+                s3[i] = (float)sp3;
+                s0[i] = Math.Abs(s1[i]) > Math.Abs(s3[i]) ? s1[i] : s3[i];
+                if (tresca != null) tresca[i] = double.IsNaN(range) ? 0 : (float)range;
                 //
                 if (float.IsNaN(s0[i])) s0[i] = 0;
                 if (float.IsNaN(s1[i])) s1[i] = 0;
@@ -705,42 +777,65 @@ namespace CaeResults
             MaterializeInvariants();
             foreach (var entry in _components) entry.Value.UpdateMaxMin();
         }
-        internal static void ComputeComplexExtrema(Field magnitude, Field phase, Field max, Field maxAngle,
+        // A temporary harmonic field reuses the same arrays for each node or angle. Refresh only those
+        // invariant arrays that the caller has requested. The temporary field's extrema are never queried.
+        internal Action CreateHarmonicInvariantUpdate(float[][] inputs)
+        {
+            float[] Buffer(string name)
+            {
+                return _components.TryGetValue(name, out FieldComponent component) ? component.Values : null;
+            }
+            if (_dataType == DataTypeEnum.Vector && inputs.Length == 3)
+            {
+                float[] all = Buffer(FOComponentNames.All);
+                if (all != null) return () => ComputeMagnitude(inputs, all);
+            }
+            else if (_dataType == DataTypeEnum.Tensor && inputs.Length == 6)
+            {
+                bool strain = IsStrainTensor();
+                float[] equivalent = Buffer(strain ? FOComponentNames.Equivalent : FOComponentNames.Mises);
+                float[] tresca = Buffer(FOComponentNames.Tresca);
+                float[] signed = Buffer(FOComponentNames.SgnMaxAbsPri);
+                float[] p1 = Buffer(FOComponentNames.PrincipalMax);
+                float[] p2 = Buffer(FOComponentNames.PrincipalMid);
+                float[] p3 = Buffer(FOComponentNames.PrincipalMin);
+                return () =>
+                {
+                    if (equivalent != null) ComputeEquivalent(inputs, equivalent, strain);
+                    if (signed != null) ComputePrincipalValues(inputs, signed, p1, p2, p3, tresca, 0, signed.Length);
+                };
+            }
+            return null;
+        }
+        internal static void ComputeComplexExtrema(Field real, Field imaginary, Field max, Field maxAngle,
                                                    Field min, Field minAngle)
         {
-            if (max._components.Count == 0 || magnitude._components.Count == 0) return;
-            string[] names = magnitude.GetComponentNames();
-            float[][] amplitudes = new float[names.Length][];
-            float[][] phases = new float[names.Length][];
+            if (max._components.Count == 0 || real._components.Count == 0) return;
+            string[] names = real.GetComponentNames().Where(name => !real.IsComponentInvariant(name)).ToArray();
+            float[][] realArrays = new float[names.Length][];
+            float[][] imaginaryArrays = new float[names.Length][];
             for (int c = 0; c < names.Length; c++)
             {
-                amplitudes[c] = magnitude.GetComponentValues(names[c]);
-                phases[c] = phase.GetComponentValues(names[c]);
+                realArrays[c] = real.GetComponentValues(names[c]);
+                imaginaryArrays[c] = imaginary.GetComponentValues(names[c]);
             }
             // Each block owns disjoint output ranges. Reuse its input and invariant buffers for all 361 angles.
             const int blockSize = 512;
-            int length = amplitudes[0].Length;
+            int length = realArrays[0].Length;
             if (length == 0) return;
             Parallel.For(0, (length - 1) / blockSize + 1, block =>
             {
                 int start = block * blockSize;
                 int count = Math.Min(blockSize, length - start);
                 float[][] inputs = new float[names.Length][];
-                Field work = new Field(magnitude, false);
+                Field work = new Field(real, false);
                 for (int c = 0; c < names.Length; c++)
                 {
                     inputs[c] = new float[count];
                     work.AddComponent(names[c], inputs[c]);
                 }
                 work.ComputeInvariants();
-                float[] all = work.GetComponentValues(FOComponentNames.All);
-                float[] equivalent = work.GetComponentValues(FOComponentNames.Equivalent);
-                float[] mises = work.GetComponentValues(FOComponentNames.Mises);
-                float[] tresca = work.GetComponentValues(FOComponentNames.Tresca);
-                float[] signed = work.GetComponentValues(FOComponentNames.SgnMaxAbsPri);
-                float[] p1 = work.GetComponentValues(FOComponentNames.PrincipalMax);
-                float[] p2 = work.GetComponentValues(FOComponentNames.PrincipalMid);
-                float[] p3 = work.GetComponentValues(FOComponentNames.PrincipalMin);
+                Action updateInvariants = work.CreateHarmonicInvariantUpdate(inputs);
                 //
                 int outputCount = max._components.Count;
                 var outputs = new (float[] Current, float[] Max, float[] MaxAngle, float[] Min, float[] MinAngle)[outputCount];
@@ -753,21 +848,16 @@ namespace CaeResults
                 }
                 for (int angle = 0; angle <= 360; angle++)
                 {
+                    HarmonicProjection projection = HarmonicProjection.FromDegrees(angle);
                     for (int c = 0; c < inputs.Length; c++)
                     {
                         float[] input = inputs[c];
-                        float[] amplitude = amplitudes[c];
-                        float[] phaseValues = phases[c];
+                        float[] realValues = realArrays[c];
+                        float[] imaginaryValues = imaginaryArrays[c];
                         for (int i = 0; i < count; i++)
-                            input[i] = Tools.GetComplexRealAtAngleFromMagAndPha(amplitude[start + i], phaseValues[start + i], angle);
+                            input[i] = projection.Evaluate(realValues[start + i], imaginaryValues[start + i]);
                     }
-                    if (work._dataType == DataTypeEnum.Vector && inputs.Length == 3) ComputeMagnitude(inputs, all);
-                    else if (work._dataType == DataTypeEnum.Tensor && inputs.Length == 6)
-                    {
-                        ComputeEquivalent(inputs, equivalent ?? mises, equivalent != null);
-                        ComputePrincipalValues(inputs, signed, p1, p2, p3, 0, count);
-                        if (tresca != null) ComputeTresca(p1, p3, tresca);
-                    }
+                    updateInvariants?.Invoke();
                     // Strict comparisons in ascending angle order retain the smallest angle on ties.
                     foreach (var output in outputs)
                     {
@@ -786,6 +876,15 @@ namespace CaeResults
                                 output.MinAngle[node] = angle;
                             }
                         }
+                    }
+                }
+                // No sample contributed to a node outside the result region.
+                foreach (var output in outputs)
+                {
+                    for (int node = start; node < start + count; node++)
+                    {
+                        if (output.Max[node] < output.Min[node])
+                            output.Max[node] = output.Min[node] = output.MaxAngle[node] = output.MinAngle[node] = float.NaN;
                     }
                 }
             });

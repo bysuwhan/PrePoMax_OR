@@ -546,7 +546,7 @@ namespace UserControls
             // 
             // tsmiShowOnly
             // 
-            this.tsmiShowOnly.Image = global::UserControls.Properties.Resources.Show;
+            this.tsmiShowOnly.Image = global::UserControls.Properties.Resources.ShowOnly;
             this.tsmiShowOnly.Name = "tsmiShowOnly";
             this.tsmiShowOnly.Size = new System.Drawing.Size(208, 22);
             this.tsmiShowOnly.Text = "Show Only";
@@ -650,7 +650,7 @@ namespace UserControls
             // 
             this.tsmiActivate.Image = global::UserControls.Properties.Resources.Active;
             this.tsmiActivate.Name = "tsmiActivate";
-            this.tsmiActivate.ShortcutKeyDisplayString = "Space";
+            this.tsmiActivate.ShortcutKeyDisplayString = "Ctrl+D";
             this.tsmiActivate.Size = new System.Drawing.Size(208, 22);
             this.tsmiActivate.Text = "Activate";
             this.tsmiActivate.Click += new System.EventHandler(this.ActivateDeactivate_Click);
@@ -659,7 +659,7 @@ namespace UserControls
             // 
             this.tsmiDeactivate.Image = global::UserControls.Properties.Resources.Unactive;
             this.tsmiDeactivate.Name = "tsmiDeactivate";
-            this.tsmiDeactivate.ShortcutKeyDisplayString = "Space";
+            this.tsmiDeactivate.ShortcutKeyDisplayString = "Ctrl+D";
             this.tsmiDeactivate.Size = new System.Drawing.Size(208, 22);
             this.tsmiDeactivate.Text = "Deactivate";
             this.tsmiDeactivate.Click += new System.EventHandler(this.ActivateDeactivate_Click);
@@ -790,8 +790,8 @@ namespace UserControls
             // 
             // tpGeometry
             // 
-            this.tpGeometry.Controls.Add(this.stbGeometrySearch);
             this.tpGeometry.Controls.Add(this.cltvGeometry);
+            this.tpGeometry.Controls.Add(this.stbGeometrySearch);
             this.tpGeometry.Location = new System.Drawing.Point(4, 24);
             this.tpGeometry.Name = "tpGeometry";
             this.tpGeometry.Size = new System.Drawing.Size(231, 470);
@@ -814,9 +814,7 @@ namespace UserControls
             // 
             // cltvGeometry
             // 
-            this.cltvGeometry.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.cltvGeometry.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cltvGeometry.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.cltvGeometry.ChangeHighlightOnFocusLost = false;
             this.cltvGeometry.DisableMouse = false;
@@ -897,11 +895,12 @@ namespace UserControls
             this.cltvGeometry.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDoubleClick);
             this.cltvGeometry.MouseDown += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDown);
             this.cltvGeometry.MouseUp += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseUp);
+            this.cltvGeometry.NodeClickedWhenDisabled += new System.Windows.Forms.TreeNodeMouseClickEventHandler(this.cltv_NodeClickedWhenDisabled);
             // 
             // tpModel
             // 
-            this.tpModel.Controls.Add(this.stbModel);
             this.tpModel.Controls.Add(this.cltvModel);
+            this.tpModel.Controls.Add(this.stbModel);
             this.tpModel.Location = new System.Drawing.Point(4, 24);
             this.tpModel.Name = "tpModel";
             this.tpModel.Size = new System.Drawing.Size(231, 470);
@@ -911,8 +910,7 @@ namespace UserControls
             // 
             // stbModel
             // 
-            this.stbModel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.stbModel.Dock = System.Windows.Forms.DockStyle.Top;
             this.stbModel.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.stbModel.Location = new System.Drawing.Point(0, 0);
             this.stbModel.MaximumSize = new System.Drawing.Size(0, 22);
@@ -925,9 +923,7 @@ namespace UserControls
             // 
             // cltvModel
             // 
-            this.cltvModel.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.cltvModel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cltvModel.BackColor = System.Drawing.SystemColors.Window;
             this.cltvModel.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.cltvModel.ChangeHighlightOnFocusLost = false;
@@ -1066,11 +1062,12 @@ namespace UserControls
             this.cltvModel.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDoubleClick);
             this.cltvModel.MouseDown += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDown);
             this.cltvModel.MouseUp += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseUp);
+            this.cltvModel.NodeClickedWhenDisabled += new System.Windows.Forms.TreeNodeMouseClickEventHandler(this.cltv_NodeClickedWhenDisabled);
             // 
             // tpResults
             // 
-            this.tpResults.Controls.Add(this.stbResults);
             this.tpResults.Controls.Add(this.cltvResults);
+            this.tpResults.Controls.Add(this.stbResults);
             this.tpResults.Location = new System.Drawing.Point(4, 24);
             this.tpResults.Name = "tpResults";
             this.tpResults.Size = new System.Drawing.Size(231, 470);
@@ -1080,8 +1077,7 @@ namespace UserControls
             // 
             // stbResults
             // 
-            this.stbResults.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.stbResults.Dock = System.Windows.Forms.DockStyle.Top;
             this.stbResults.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.stbResults.Location = new System.Drawing.Point(0, 0);
             this.stbResults.MaximumSize = new System.Drawing.Size(0, 22);
@@ -1094,9 +1090,7 @@ namespace UserControls
             // 
             // cltvResults
             // 
-            this.cltvResults.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            this.cltvResults.Dock = System.Windows.Forms.DockStyle.Fill;
             this.cltvResults.BackColor = System.Drawing.SystemColors.Window;
             this.cltvResults.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.cltvResults.ChangeHighlightOnFocusLost = false;
@@ -1191,6 +1185,7 @@ namespace UserControls
             this.cltvResults.MouseDoubleClick += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDoubleClick);
             this.cltvResults.MouseDown += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseDown);
             this.cltvResults.MouseUp += new System.Windows.Forms.MouseEventHandler(this.cltv_MouseUp);
+            this.cltvResults.NodeClickedWhenDisabled += new System.Windows.Forms.TreeNodeMouseClickEventHandler(this.cltv_NodeClickedWhenDisabled);
             // 
             // timerMouseMove
             // 

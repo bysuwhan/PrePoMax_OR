@@ -121,6 +121,12 @@ namespace UserControls
         }
         private Color GetCurrentBackColor()
         {
+            if (DarkTheme.Enabled)
+            {
+                if (Enabled && _mouseDown) return DarkTheme.Selection;
+                if (Enabled && _mouseOver && !_ignoreHoverUntilMouseLeave) return DarkTheme.Hover;
+                return DarkTheme.Surface;
+            }
             if (!Enabled) return SystemColors.Control;
             if (_mouseDown) return _colorTable.MenuItemPressedGradientBegin;
             if (_mouseOver && !_ignoreHoverUntilMouseLeave) return _colorTable.MenuItemSelected;
@@ -128,6 +134,7 @@ namespace UserControls
         }
         private Color GetCurrentBorderColor()
         {
+            if (DarkTheme.Enabled) return Enabled && _mouseOver ? DarkTheme.Accent : DarkTheme.Surface;
             if (!Enabled) return SystemColors.ControlDark;
             if (_mouseDown || (_mouseOver && !_ignoreHoverUntilMouseLeave)) return _colorTable.MenuItemBorder;
             return SystemColors.Control;

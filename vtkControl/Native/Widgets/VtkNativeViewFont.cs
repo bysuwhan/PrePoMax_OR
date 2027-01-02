@@ -41,6 +41,7 @@ namespace vtkControl.Native
         private static readonly Dictionary<string, bool> DrawableFiles =
             new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private static string _familyName = FallbackFamilyName;
+        private static bool _shadow;
 
 
         // Properties
@@ -92,6 +93,16 @@ namespace vtkControl.Native
             if (string.Equals(familyName, _familyName, StringComparison.OrdinalIgnoreCase)) return _familyName;
             Install(familyName);
             return _familyName;
+        }
+        // A thin shadow in the contrasting color under the text the views draw from now on, which keeps it readable over
+        // a model of its own color; the text drawn before keeps its look until it is styled again. True when it changed
+        public static bool SetShadow(bool shadow)
+        {
+            VtkNativeLibrary.EnsureLoaded();
+            if (shadow == _shadow) return false;
+            VtkNativeLibrary.Check(VtkNativeMethods.vtkn_set_font_shadow(shadow ? 1 : 0));
+            _shadow = shadow;
+            return true;
         }
         internal static void Install()
         {

@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,7 +17,7 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3206)]
-    public class SolidSection : Section
+    public partial class SolidSection : Section
     {
         // Variables                                                                                                                
 
@@ -31,18 +30,6 @@ namespace CaeModel
                             bool twoD)
             : base(name, materialName, regionName, regionType, thickness, twoD)
         {
-        }
-        public SolidSection(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    default:
-                        break;
-                }
-            }
         }
     }
 }

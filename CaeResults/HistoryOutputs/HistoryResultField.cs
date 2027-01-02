@@ -14,17 +14,16 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.IO.Compression;
 using System.IO;
 
 namespace CaeResults
 {
     [PmxType(5038)]
-    public class HistoryResultField : NamedClass
+    public partial class HistoryResultField : NamedClass
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryResultComponent> _components;        //ISerializable
+        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryResultComponent> _components;
 
 
         // Properties                                                                                                               
@@ -42,25 +41,6 @@ namespace CaeResults
             _checkName = false;
             _name = name;
             _components = new CaeGlobals.OrderedDictionary<string, HistoryResultComponent>("Components");
-        }
-        public HistoryResultField(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_components":
-                        // Compatibility v1.3.5
-                        if (entry.Value is Dictionary<string, HistoryResultComponent> oldComponents)
-                        {
-                            oldComponents.OnDeserialization(null);
-                            _components = new CaeGlobals.OrderedDictionary<string, HistoryResultComponent>("Components", oldComponents);
-                        }
-                        else _components = (CaeGlobals.OrderedDictionary<string, HistoryResultComponent>)entry.Value;
-                        break;
-                }
-            }
         }
 
 

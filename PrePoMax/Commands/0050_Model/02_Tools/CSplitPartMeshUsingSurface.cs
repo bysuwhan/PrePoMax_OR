@@ -22,7 +22,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10081)]
-    class CSplitPartMeshUsingSurface : PreprocessCommand
+    class CSplitPartMeshUsingSurface : PreprocessCommand, ICommandWithSelections
     {
         // Variables                                                                                                                
         [PmxKey(0)] private SplitPartMeshData _splitPartMeshData;
@@ -42,6 +42,10 @@ namespace PrePoMax.Commands
             return receiver.SplitPartMeshUsingSurface(_splitPartMeshData);
         }
 
+        public Selection[] GetSelections()
+        {
+            return new Selection[] { _splitPartMeshData.MasterCreationData, _splitPartMeshData.SlaveCreationData };
+        }
         public override void ToPython(PythonJournalWriter writer)
         {
             string basePart = PythonRegionEmitter.Emit(writer, _splitPartMeshData.BasePartRegionName,

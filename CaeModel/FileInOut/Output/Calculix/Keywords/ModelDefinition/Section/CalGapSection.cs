@@ -45,12 +45,14 @@ namespace FileInOut.Output.Calculix
         public override string GetDataString()
         {
             double springStiffness;
-            if (double.IsNaN(_gapSectionData.SpringStiffness)) springStiffness = GapSectionData.InitialSpringStiffness;
+            if (double.IsNaN(_gapSectionData.SpringStiffness)) springStiffness =
+                StringForcePerLengthDefaultConverter.ConvertToCurrentUnits(GapSectionData.InitialSpringStiffness);
             else springStiffness = _gapSectionData.SpringStiffness;
             //
             double tensileForce;
             if (double.IsNaN(_gapSectionData.TensileForceAtNegativeInfinity))
-                tensileForce = GapSectionData.InitialTensileForceAtNegativeInfinity;
+                tensileForce =
+                    StringForceDefaultConverter.ConvertToCurrentUnits(GapSectionData.InitialTensileForceAtNegativeInfinity);
             else tensileForce = _gapSectionData.TensileForceAtNegativeInfinity;
             //
             string properties = "";

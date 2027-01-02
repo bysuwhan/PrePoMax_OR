@@ -16,7 +16,7 @@ namespace PrePoMax
     public enum AnnotationBackgroundType
     {
         None,
-        White
+        Filled
     }
 
     [PmxType(10557)]
@@ -35,6 +35,7 @@ namespace PrePoMax
         [PmxKey(9)] private bool _legendDrawBorder;
         [PmxKey(10)] private AnnotationBackgroundType _colorBarBackgroundType;
         [PmxKey(11)] private bool _colorBarDrawBorder;
+        [PmxKey(12)] private bool _textShadow;
 
 
         // Properties
@@ -60,6 +61,7 @@ namespace PrePoMax
             get { return _textFontSize; }
             set { _textFontSize = vtkControl.Native.VtkNativeViewFont.ClampSize(value); }
         }
+        public bool TextShadow { get { return _textShadow; } set { _textShadow = value; } }
         // Status block
         public bool StatusBlockVisibility
         {
@@ -74,7 +76,7 @@ namespace PrePoMax
                 if (value != _statusBlockBackgroundType)
                 {
                     _statusBlockBackgroundType = value;
-                    if (_statusBlockBackgroundType == AnnotationBackgroundType.White) _statusBlockDrawBorder = true;
+                    if (_statusBlockBackgroundType == AnnotationBackgroundType.Filled) _statusBlockDrawBorder = true;
                 }
             }
         }
@@ -88,7 +90,7 @@ namespace PrePoMax
                 if (value != _legendBackgroundType)
                 {
                     _legendBackgroundType = value;
-                    if (_legendBackgroundType == AnnotationBackgroundType.White) _legendDrawBorder = true;
+                    if (_legendBackgroundType == AnnotationBackgroundType.Filled) _legendDrawBorder = true;
                 }
             }
         }
@@ -102,7 +104,7 @@ namespace PrePoMax
                 if (value != _colorBarBackgroundType)
                 {
                     _colorBarBackgroundType = value;
-                    if (_colorBarBackgroundType == AnnotationBackgroundType.White) _colorBarDrawBorder = true;
+                    if (_colorBarBackgroundType == AnnotationBackgroundType.Filled) _colorBarDrawBorder = true;
                 }
             }
         }
@@ -127,6 +129,7 @@ namespace PrePoMax
             _widgetHighlightEnabled = true;
             _textFontFamily = vtkControl.Native.VtkNativeViewFont.PreferredFamilyName;
             _textFontSize = vtkControl.Native.VtkNativeViewFont.DefaultSize;
+            ResetTextShadow(false);
             //
             _statusBlockVisibility = true;
             _statusBlockBackgroundType = AnnotationBackgroundType.None;
@@ -136,6 +139,11 @@ namespace PrePoMax
             //
             _colorBarBackgroundType = AnnotationBackgroundType.None;
             _colorBarDrawBorder = true;
+        }
+        // The light text of a dark view is the one that a part of the usual light colors hides
+        internal void ResetTextShadow(bool darkMode)
+        {
+            _textShadow = darkMode;
         }
         public void ResetLegend()
         {

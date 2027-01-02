@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using System.ComponentModel;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeModel
@@ -31,10 +30,10 @@ namespace CaeModel
     }
 
     [PmxType(3234)]
-    public class ContactFieldOutput : FieldOutput
+    public partial class ContactFieldOutput : FieldOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ContactFieldVariable _variables;        //ISerializable
+        [PmxKey(0)] private ContactFieldVariable _variables;
 
 
         // Properties                                                                                                               
@@ -46,19 +45,6 @@ namespace CaeModel
             : base(name) 
         {
             _variables |= variables;
-        }
-        public ContactFieldOutput(SerializationInfo info, StreamingContext context)
-           : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_variables":
-                    case "ContactFieldOutput+_variables":     // Compatibility v2.1.0
-                        _variables = (ContactFieldVariable)entry.Value; break;
-                }
-            }
         }
 
 

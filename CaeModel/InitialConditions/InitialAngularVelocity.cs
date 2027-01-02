@@ -24,17 +24,17 @@ using System.Xml.Linq;
 namespace CaeModel
 {
     [PmxType(3170)]
-    public class InitialAngularVelocity : InitialCondition, IPreviewable
+    public partial class InitialAngularVelocity : InitialCondition, IPreviewable
     {
 
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer _x;                   //ISerializable
-        [PmxKey(1)] private EquationContainer _y;                   //ISerializable
-        [PmxKey(2)] private EquationContainer _z;                   //ISerializable
-        [PmxKey(3)] private EquationContainer _n1;                  //ISerializable
-        [PmxKey(4)] private EquationContainer _n2;                  //ISerializable
-        [PmxKey(5)] private EquationContainer _n3;                  //ISerializable
-        [PmxKey(6)] private EquationContainer _rotationalSpeed;     //ISerializable
+        [PmxKey(0)] private EquationContainer _x;
+        [PmxKey(1)] private EquationContainer _y;
+        [PmxKey(2)] private EquationContainer _z;
+        [PmxKey(3)] private EquationContainer _n1;
+        [PmxKey(4)] private EquationContainer _n2;
+        [PmxKey(5)] private EquationContainer _n3;
+        [PmxKey(6)] private EquationContainer _rotationalSpeed;
 
 
         // Properties                                                                                                               
@@ -66,32 +66,6 @@ namespace CaeModel
             N3 = new EquationContainer(typeof(StringLengthConverter), normal[2]);
             //
             RotationalSpeed = new EquationContainer(typeof(StringRotationalSpeedConverter), rotationalSpeed);
-        }
-        public InitialAngularVelocity(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_x":
-                        SetX((EquationContainer)entry.Value, false); break;
-                    case "_y":
-                        SetY((EquationContainer)entry.Value, false); break;
-                    case "_z":
-                        SetZ((EquationContainer)entry.Value, false); break;
-                    case "_n1":
-                        SetN1((EquationContainer)entry.Value, false); break;
-                    case "_n2":
-                        SetN2((EquationContainer)entry.Value, false); break;
-                    case "_n3":
-                        SetN3((EquationContainer)entry.Value, false); break;
-                    case "_rotationalSpeed":
-                        SetRotationalSpeed((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  
@@ -232,6 +206,12 @@ namespace CaeModel
             //
             return results;
         }
+        public double[] GetAngularVelocityVector()
+        {
+            Vec3D normal = new Vec3D(_n1.Value, _n2.Value, _n3.Value);
+            normal.Normalize();
+            return (normal * _rotationalSpeed.Value).Coor;
+        }
         public void GetTranslationalVelocities(Dictionary<int, double[]> nodeIdCoor, out Dictionary<int, double[]> nodeIdVelocity)
         {
             double t;
@@ -254,16 +234,10 @@ namespace CaeModel
                 t = Vec3D.DotProduct(pointToNode, normal);
                 axisPoint = point + normal * t;
                 r = node - axisPoint;
-                if (r.Len2 > 1E-3)
-                {
-                    v = Vec3D.CrossProduct(normal, r) * omega;
-                    nodeIdVelocity[entry.Key] = v.Coor;
-                }
-                else
-                {
-                    v = normal * omega;
-                    nodeIdVelocity[-entry.Key] = v.Coor;    // negative node id
-                }
+                // A node on the axis is off it only by the rounding of its coordinates
+                if (r.Len > 1E-12 * Math.Max(node.Len, point.Len)) v = Vec3D.CrossProduct(normal, r) * omega;
+                else v = new Vec3D(0, 0, 0);
+                nodeIdVelocity[entry.Key] = v.Coor;
             }
         }
     }

@@ -164,7 +164,7 @@ namespace vtkControl.Native
         public static extern VtkNativeStatus vtkn_view_get_bounds(IntPtr view, double[] bounds6, out int hasBounds);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern VtkNativeStatus vtkn_view_render_to_png(IntPtr view, byte[] fileName, int transparentBackground,
-                                                                     int magnification);
+                                                                     int magnification, int drawScene);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern VtkNativeStatus vtkn_view_clear(IntPtr view, int what);
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]

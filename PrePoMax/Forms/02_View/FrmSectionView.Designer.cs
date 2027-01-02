@@ -45,12 +45,6 @@ namespace PrePoMax.Forms
             this.propertyGrid = new UserControls.TabEnabledPropertyGrid();
             this.cmsNormal = new System.Windows.Forms.ContextMenuStrip(this.components);
             this.resetToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.toolStripMenuItem1 = new System.Windows.Forms.ToolStripSeparator();
-            this.xNormalToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.yNormalToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.zDirectionToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.toolStripMenuItem2 = new System.Windows.Forms.ToolStripSeparator();
-            this.reverseDirectionToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.btnCancel = new System.Windows.Forms.Button();
             this.timerUpdate = new System.Windows.Forms.Timer(this.components);
             this.btnOK = new System.Windows.Forms.Button();
@@ -126,65 +120,23 @@ namespace PrePoMax.Forms
             this.propertyGrid.Size = new System.Drawing.Size(298, 377);
             this.propertyGrid.TabIndex = 16;
             this.propertyGrid.ToolbarVisible = false;
+            this.propertyGrid.RowMouseDown += new System.EventHandler(this.propertyGrid_RowMouseDown);
             this.propertyGrid.PropertyValueChanged += new System.Windows.Forms.PropertyValueChangedEventHandler(this.propertyGrid_PropertyValueChanged);
+            this.propertyGrid.SelectedGridItemChanged += new System.Windows.Forms.SelectedGridItemChangedEventHandler(this.propertyGrid_SelectedGridItemChanged);
             // 
             // cmsNormal
             // 
             this.cmsNormal.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.resetToolStripMenuItem,
-            this.toolStripMenuItem1,
-            this.xNormalToolStripMenuItem,
-            this.yNormalToolStripMenuItem,
-            this.zDirectionToolStripMenuItem,
-            this.toolStripMenuItem2,
-            this.reverseDirectionToolStripMenuItem});
+            this.resetToolStripMenuItem});
             this.cmsNormal.Name = "cmsNormal";
-            this.cmsNormal.Size = new System.Drawing.Size(206, 126);
+            this.cmsNormal.Size = new System.Drawing.Size(103, 26);
             // 
             // resetToolStripMenuItem
             // 
             this.resetToolStripMenuItem.Name = "resetToolStripMenuItem";
-            this.resetToolStripMenuItem.Size = new System.Drawing.Size(205, 22);
+            this.resetToolStripMenuItem.Size = new System.Drawing.Size(102, 22);
             this.resetToolStripMenuItem.Text = "Reset";
             this.resetToolStripMenuItem.Click += new System.EventHandler(this.resetToolStripMenuItem_Click);
-            // 
-            // toolStripMenuItem1
-            // 
-            this.toolStripMenuItem1.Name = "toolStripMenuItem1";
-            this.toolStripMenuItem1.Size = new System.Drawing.Size(202, 6);
-            // 
-            // xNormalToolStripMenuItem
-            // 
-            this.xNormalToolStripMenuItem.Name = "xNormalToolStripMenuItem";
-            this.xNormalToolStripMenuItem.Size = new System.Drawing.Size(205, 22);
-            this.xNormalToolStripMenuItem.Text = "Normal direction: X";
-            this.xNormalToolStripMenuItem.Click += new System.EventHandler(this.xDirectionToolStripMenuItem_Click);
-            // 
-            // yNormalToolStripMenuItem
-            // 
-            this.yNormalToolStripMenuItem.Name = "yNormalToolStripMenuItem";
-            this.yNormalToolStripMenuItem.Size = new System.Drawing.Size(205, 22);
-            this.yNormalToolStripMenuItem.Text = "Normal direction: Y";
-            this.yNormalToolStripMenuItem.Click += new System.EventHandler(this.yDirectionToolStripMenuItem_Click);
-            // 
-            // zDirectionToolStripMenuItem
-            // 
-            this.zDirectionToolStripMenuItem.Name = "zDirectionToolStripMenuItem";
-            this.zDirectionToolStripMenuItem.Size = new System.Drawing.Size(205, 22);
-            this.zDirectionToolStripMenuItem.Text = "Normal direction: Z";
-            this.zDirectionToolStripMenuItem.Click += new System.EventHandler(this.zDirectionToolStripMenuItem_Click);
-            // 
-            // toolStripMenuItem2
-            // 
-            this.toolStripMenuItem2.Name = "toolStripMenuItem2";
-            this.toolStripMenuItem2.Size = new System.Drawing.Size(202, 6);
-            // 
-            // reverseDirectionToolStripMenuItem
-            // 
-            this.reverseDirectionToolStripMenuItem.Name = "reverseDirectionToolStripMenuItem";
-            this.reverseDirectionToolStripMenuItem.Size = new System.Drawing.Size(205, 22);
-            this.reverseDirectionToolStripMenuItem.Text = "Reverse normal direction";
-            this.reverseDirectionToolStripMenuItem.Click += new System.EventHandler(this.reverseDirectionToolStripMenuItem_Click);
             // 
             // btnCancel
             // 
@@ -229,6 +181,7 @@ namespace PrePoMax.Forms
             // 
             // FrmSectionView
             // 
+            this.AcceptButton = this.btnOK;
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.btnCancel;
@@ -262,13 +215,7 @@ namespace PrePoMax.Forms
         private System.Windows.Forms.Button btnOK;
         protected UserControls.TabEnabledPropertyGrid propertyGrid;
         private System.Windows.Forms.ContextMenuStrip cmsNormal;
-        private System.Windows.Forms.ToolStripMenuItem xNormalToolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem yNormalToolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem zDirectionToolStripMenuItem;
-        private System.Windows.Forms.ToolStripSeparator toolStripMenuItem1;
-        private System.Windows.Forms.ToolStripMenuItem reverseDirectionToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem resetToolStripMenuItem;
-        private System.Windows.Forms.ToolStripSeparator toolStripMenuItem2;
         private System.Windows.Forms.GroupBox groupBox1;
         private System.Windows.Forms.Button btnDisable;
         private System.Windows.Forms.Panel panel1;

@@ -17,10 +17,14 @@ namespace UserControls
     internal class PythonTextBoxSyntaxHighlighter : IDisposable
     {
         // Variables                                                                                                                
-        private readonly TextStyle _keywordStyle = new TextStyle(Brushes.Blue, null, FontStyle.Regular);
-        private readonly TextStyle _stringStyle = new TextStyle(Brushes.Brown, null, FontStyle.Regular);
-        private readonly TextStyle _commentStyle = new TextStyle(Brushes.Green, null, FontStyle.Italic);
-        private readonly TextStyle _numberStyle = new TextStyle(Brushes.DarkCyan, null, FontStyle.Regular);
+        private readonly TextStyle _keywordStyle =
+            DarkTheme.CreateTextStyle(Brushes.Blue, Brushes.LightSkyBlue, FontStyle.Regular);
+        private readonly TextStyle _stringStyle =
+            DarkTheme.CreateTextStyle(Brushes.Brown, Brushes.LightSalmon, FontStyle.Regular);
+        private readonly TextStyle _commentStyle =
+            DarkTheme.CreateTextStyle(Brushes.Green, DarkTheme.CommentBrush, FontStyle.Italic);
+        private readonly TextStyle _numberStyle =
+            DarkTheme.CreateTextStyle(Brushes.DarkCyan, Brushes.Turquoise, FontStyle.Regular);
 
 
         // Methods                                                                                                                  

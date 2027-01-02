@@ -36,6 +36,9 @@ namespace vtkControl
         public void SetTextStyle(VtkNativeTextStyle textStyle)
         {
             _textStyle = textStyle;
+            SetBorderColor(textStyle.ColorR, textStyle.ColorG, textStyle.ColorB);
+            if (textStyle.ColorR > 0.5) SetBackgroundColor(0.15, 0.15, 0.15);
+            else SetBackgroundColor(1, 1, 1);
             _nativeMirror?.SetTextStyle(textStyle);
         }
         public virtual void SetText(string text)

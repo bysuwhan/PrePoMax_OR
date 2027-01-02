@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.Intrinsics;
+using System.Threading.Tasks;
 
 namespace CaeMesh
 {
@@ -185,11 +186,13 @@ namespace CaeMesh
             int numOfNodes = points.Length;
             bool[] changed = new bool[numOfNodes];
             for (int node = numOfBoundaryNodes; node < numOfNodes; node++) changed[node] = true;
-            QuadPlaneStencil stencil = new QuadPlaneStencil(points, orientation);
-            for (int sweep = 0; sweep < maxNumOfSweeps; sweep++)
+            Vector512<double> searchX = Vector512.Create(SearchX[0], SearchX[1]);
+            Vector512<double> searchY = Vector512.Create(SearchY[0], SearchY[1]);
+            //
+            bool SmoothRange(int first, int end, QuadPlaneStencil stencil)
             {
                 bool moved = false;
-                for (int node = numOfBoundaryNodes; node < numOfNodes; node++)
+                for (int node = first; node < end; node++)
                 {
                     if (!changed[node]) continue;
                     changed[node] = false;
@@ -204,22 +207,42 @@ namespace CaeMesh
                     }
                     double step = DescentStepFactor * length / neighbours[node].Length;
                     stencil.Load(node, quads, cornerQuads, cornerIndices, cornerStart[node], cornerStart[node + 1]);
-                    Vector256<double> energies = stencil.MeasureEnergy(Vector256.Create(point[0]), Vector256.Create(point[1]));
-                    double current = -energies[0];
+                    Vector512<double> x = Vector512.Create(point[0]);
+                    Vector512<double> y = Vector512.Create(point[1]);
+                    double current = -stencil.MeasureEnergy(point[0], point[1]);
+                    // Along each direction the corner energy is a squared norm over a positive affine area, hence
+                    // convex until the corner folds. If a step raises the energy in every direction, no larger
+                    // step can help. Leave near ties and folded starts to the full search.
+                    double minStep = step / (1 << (NumOfDescentStepTrials - 1));
+                    Vector512<double> limit = Vector512.Create(-current + DescentMinImprovement * Math.Max(1, -current));
+                    Vector512<double> smallest = stencil.MeasureEnergy(x + searchX * minStep, y + searchY * minStep);
+                    if (Vector512.GreaterThanAll(smallest, limit)) continue;
+                    // Probe the middle of the search to skip the larger steps near convergence.
+                    int trial = 0;
+                    const int probeTrial = NumOfDescentStepTrials / 2;
+                    double probe = step / (1 << probeTrial);
+                    Vector512<double> middle = stencil.MeasureEnergy(x + searchX * probe, y + searchY * probe);
+                    if (Vector512.GreaterThanAll(middle, limit))
+                    {
+                        trial = probeTrial + 1;
+                        step = probe * 0.5;
+                    }
                     bool nodeMoved = false;
-                    for (int trial = 0; trial < NumOfDescentStepTrials; trial++)
+                    for (; trial < NumOfDescentStepTrials; trial++)
                     {
                         double x0 = point[0];
                         double y0 = point[1];
                         double bestQuality = double.IsNegativeInfinity(current) ? double.MinValue :
                                              current + DescentMinImprovement * Math.Max(1, Math.Abs(current));
                         int best = -1;
+                        Vector512<double> energies;
+                        if (!nodeMoved && trial == probeTrial) energies = middle;
+                        else if (!nodeMoved && trial == NumOfDescentStepTrials - 1) energies = smallest;
+                        else energies = stencil.MeasureEnergy(Vector512.Create(x0) + searchX * step,
+                                                              Vector512.Create(y0) + searchY * step);
                         for (int d = 0; d < SearchDirections.Length; d++)
                         {
-                            if (d % 4 == 0)
-                                energies = stencil.MeasureEnergy(Vector256.Create(x0) + SearchX[d / 4] * step,
-                                                                 Vector256.Create(y0) + SearchY[d / 4] * step);
-                            double q = -energies[d % 4];
+                            double q = -energies[d];
                             if (q > bestQuality)
                             {
                                 bestQuality = q;
@@ -244,11 +267,74 @@ namespace CaeMesh
                     moved = true;
                     for (int i = cornerStart[node]; i < cornerStart[node + 1]; i++)
                     {
-                        foreach (var quadNode in quads[cornerQuads[i]]) changed[quadNode] = true;
+                        if (i > cornerStart[node] && cornerQuads[i] == cornerQuads[i - 1]) continue;
+                        foreach (int quadNode in quads[cornerQuads[i]])
+                        {
+                            if (quadNode >= numOfBoundaryNodes) changed[quadNode] = true;
+                        }
                     }
                 }
-                if (!moved) break;
+                return moved;
             }
+            //
+            int count = numOfNodes - numOfBoundaryNodes;
+            int width = GetDescentBlockWidth(quads, numOfBoundaryNodes, count, maxNumOfSweeps);
+            if (width == 0)
+            {
+                QuadPlaneStencil stencil = new QuadPlaneStencil(points, orientation);
+                for (int sweep = 0; sweep < maxNumOfSweeps; sweep++)
+                {
+                    if (!SmoothRange(numOfBoundaryNodes, numOfNodes, stencil)) break;
+                }
+                return;
+            }
+            // Block b of sweep s runs in wave b + 2*s. Both its predecessors, block b-1 of this sweep
+            // and block b+1 of the previous sweep, run one wave earlier. Nodes sharing a quad therefore
+            // see exactly the serial order, while alternate blocks can run at the same time.
+            int blocks = (count + width - 1) / width;
+            QuadPlaneStencil[] stencils = new QuadPlaneStencil[blocks];
+            for (int i = 0; i < blocks; i++) stencils[i] = new QuadPlaneStencil(points, orientation);
+            bool[] moved = new bool[blocks];
+            ParallelOptions options = new ParallelOptions { MaxDegreeOfParallelism = 8 };
+            int lastOffset = 2 * (maxNumOfSweeps - 1);
+            for (int wave = 0; wave < blocks + lastOffset; wave++)
+            {
+                int first = Math.Max(wave % 2, wave - lastOffset);
+                int end = Math.Min(blocks, wave + 1);
+                Parallel.For(0, (end - first + 1) / 2, options, i =>
+                {
+                    int block = first + 2 * i;
+                    int start = numOfBoundaryNodes + block * width;
+                    moved[block] = SmoothRange(start, Math.Min(numOfNodes, start + width), stencils[block]);
+                });
+                // Once every block has run, two quiet waves cover both parities.
+                if (wave >= blocks && !moved.Contains(true)) break;
+            }
+        }
+        private static int GetDescentBlockWidth(int[][] quads, int numOfBoundaryNodes, int count, int maxNumOfSweeps)
+        {
+            // Short sweeps and grids with long connections are cheaper to visit in order.
+            const int minWidth = 512;
+            const int minBlocks = 8;
+            if (count < minWidth * minBlocks || maxNumOfSweeps < 8 || Environment.ProcessorCount < 2) return 0;
+            // Each visit can read the other nodes of its quads and mark them changed. Twice the
+            // largest index span keeps these writes disjoint even in the block between two workers.
+            int width = minWidth;
+            foreach (int[] quad in quads)
+            {
+                int low = int.MaxValue;
+                int high = -1;
+                foreach (int node in quad)
+                {
+                    if (node < numOfBoundaryNodes) continue;
+                    low = Math.Min(low, node);
+                    high = Math.Max(high, node);
+                }
+                if (high < 0) continue;
+                if (high - low > count / (2 * minBlocks)) return 0;
+                width = Math.Max(width, 2 * (high - low));
+            }
+            return width;
         }
         /// <summary>
         /// Moves the nodes after the boundary ones, in turn and sweep after sweep, towards the mean of their neighbours,
@@ -339,9 +425,9 @@ namespace CaeMesh
             int[][] neighbours;
             GetRegionCorners(elements, freeNodes, out nodeIndex, out cornerStart, out cornerElements, out cornerIndices,
                              out neighbours);
-            int index;
             Vector256<double> minCorners, energies;
             QuadPlaneStencil stencil = new QuadPlaneStencil(points, orientation);
+            bool[] changed = new bool[numOfFree];
             // Untangling, and the worst corners raised
             double floor = GetMinScaledJacobian(points, elements, orientation);
             if (floor <= 0 || floor < target)
@@ -354,9 +440,12 @@ namespace CaeMesh
                     double maxRaise = 0;
                     for (int i = 0; i < numOfFree; i++)
                     {
+                        // Only a move in an incident element can change the next search at this node.
+                        if (sweep > 0 && !changed[i]) continue;
+                        changed[i] = false;
                         double[] point = points[freeNodes[i]];
                         stencil.Load(freeNodes[i], elements, cornerElements, cornerIndices, cornerStart[i], cornerStart[i + 1]);
-                        stencil.Measure(Vector256.Create(point[0]), Vector256.Create(point[1]), out minCorners, out energies);
+                        minCorners = stencil.MeasureCorners(Vector256.Create(point[0]), Vector256.Create(point[1]));
                         double current = minCorners[0];
                         if ((current > 0 && current >= target) || neighbours[i].Length == 0) continue;
                         folded = true;
@@ -371,8 +460,8 @@ namespace CaeMesh
                             for (int d = 0; d < SearchDirections.Length; d++)
                             {
                                 if (d % 4 == 0)
-                                    stencil.Measure(Vector256.Create(x0) + SearchX[d / 4] * step,
-                                                    Vector256.Create(y0) + SearchY[d / 4] * step, out minCorners, out energies);
+                                    minCorners = stencil.MeasureCorners(Vector256.Create(x0) + SearchX[d / 4] * step,
+                                                                        Vector256.Create(y0) + SearchY[d / 4] * step);
                                 double q = minCorners[d % 4];
                                 if (q > best)
                                 {
@@ -394,6 +483,8 @@ namespace CaeMesh
                                 step *= 0.5;
                             }
                         }
+                        if (current > start)
+                            MarkChangedNodes(i, elements, cornerStart, cornerElements, nodeIndex, changed);
                         maxRaise = Math.Max(maxRaise, current - start);
                     }
                     if (!folded || !moved || maxRaise < RegionMinRaise) break;
@@ -401,7 +492,6 @@ namespace CaeMesh
                 floor = GetMinScaledJacobian(points, elements, orientation);
             }
             // The condition energy descent, guarded by the worst corner
-            bool[] changed = new bool[numOfFree];
             for (int i = 0; i < numOfFree; i++) changed[i] = true;
             for (int sweep = 0; sweep < maxNumOfSweeps; sweep++)
             {
@@ -483,17 +573,23 @@ namespace CaeMesh
                     double dy = point[1] - startY;
                     if (!(Math.Sqrt(dx * dx + dy * dy) > RegionMoveTolerance * meanLength)) continue;
                     moved = true;
-                    for (int k = cornerStart[i]; k < cornerStart[i + 1]; k++)
-                    {
-                        foreach (var elementNode in elements[cornerElements[k]])
-                        {
-                            if (nodeIndex.TryGetValue(elementNode, out index)) changed[index] = true;
-                        }
-                    }
+                    MarkChangedNodes(i, elements, cornerStart, cornerElements, nodeIndex, changed);
                 }
                 if (!moved) break;
             }
             return GetMinScaledJacobian(points, elements, orientation);
+        }
+        private static void MarkChangedNodes(int i, int[][] elements, int[] cornerStart, int[] cornerElements,
+                                             Dictionary<int, int> nodeIndex, bool[] changed)
+        {
+            for (int k = cornerStart[i]; k < cornerStart[i + 1]; k++)
+            {
+                if (k > cornerStart[i] && cornerElements[k] == cornerElements[k - 1]) continue;
+                foreach (var node in elements[cornerElements[k]])
+                {
+                    if (nodeIndex.TryGetValue(node, out int index)) changed[index] = true;
+                }
+            }
         }
         /// <summary>
         /// The corners every free node of a region changes, as element index and corner index, and its neighbours along
@@ -504,7 +600,7 @@ namespace CaeMesh
                                              out int[][] neighbours)
         {
             int numOfFree = freeNodes.Length;
-            nodeIndex = new Dictionary<int, int>();
+            nodeIndex = new Dictionary<int, int>(numOfFree);
             for (int i = 0; i < numOfFree; i++) nodeIndex[freeNodes[i]] = i;
             // The corners every free node changes, and its neighbours along the element edges
             cornerStart = new int[numOfFree + 1];
@@ -531,13 +627,12 @@ namespace CaeMesh
                 {
                     if (!nodeIndex.TryGetValue(element[p], out index)) continue;
                     // A quad corner is changed by its node and the two next to it, a triangle corner by all three
-                    int[] corners = new int[] { p, (p + n - 1) % n, (p + 1) % n };
-                    foreach (var c in corners)
-                    {
-                        cornerElements[fill[index]] = e;
-                        cornerIndices[fill[index]] = c;
-                        fill[index]++;
-                    }
+                    int first = fill[index];
+                    cornerElements[first] = cornerElements[first + 1] = cornerElements[first + 2] = e;
+                    cornerIndices[first] = p;
+                    cornerIndices[first + 1] = (p + n - 1) % n;
+                    cornerIndices[first + 2] = (p + 1) % n;
+                    fill[index] += 3;
                     AddUnique(neighbourLists[index], element[(p + 1) % n]);
                     AddUnique(neighbourLists[index], element[(p + n - 1) % n]);
                 }
@@ -936,45 +1031,24 @@ namespace CaeMesh
             return length / neighbours.Length;
         }
         /// <summary>
-        /// The scaled Jacobian of corner c of a quad or a triangle and its condition energy, infinite where the corner
-        /// turns against the orientation or has no area.
-        /// </summary>
-        private static double GetCornerQuality(double[][] points, int[] element, int c, double orientation,
-                                               out double energy)
-        {
-            int n = element.Length;
-            double[] p = points[element[c]];
-            double[] next = points[element[(c + 1) % n]];
-            double[] previous = points[element[(c + n - 1) % n]];
-            double ax = next[0] - p[0];
-            double ay = next[1] - p[1];
-            double bx = previous[0] - p[0];
-            double by = previous[1] - p[1];
-            double cross = orientation * (ax * by - ay * bx);
-            double aa = ax * ax + ay * ay;
-            double bb = bx * bx + by * by;
-            double lengths = Math.Sqrt(aa * bb);
-            if (!(cross > 0) || !(lengths > 0))
-            {
-                energy = double.PositiveInfinity;
-                return lengths > 0 ? cross / lengths * (n == 3 ? TriangleScale : 1) : -1;
-            }
-            if (n == 3)
-            {
-                energy = (aa + bb - (ax * bx + ay * by)) / (SqrtThree * cross);
-                return TriangleScale * cross / lengths;
-            }
-            energy = (aa + bb) / (2 * cross);
-            return cross / lengths;
-        }
-        /// <summary>
         /// The scaled Jacobian of corner c of a quad or a triangle, a triangle scaled so that its corner of 60 degrees
         /// counts as 1.
         /// </summary>
         public static double GetElementScaledJacobian(double[][] points, int[] element, int c, double orientation)
         {
-            double energy;
-            return GetCornerQuality(points, element, c, orientation, out energy);
+            int n = element.Length;
+            double[] p = points[element[c]];
+            double[] next = points[element[c + 1 == n ? 0 : c + 1]];
+            double[] previous = points[element[c == 0 ? n - 1 : c - 1]];
+            double ax = next[0] - p[0];
+            double ay = next[1] - p[1];
+            double bx = previous[0] - p[0];
+            double by = previous[1] - p[1];
+            double cross = orientation * (ax * by - ay * bx);
+            double lengths = Math.Sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+            if (!(lengths > 0)) return -1;
+            if (n != 3) return cross / lengths;
+            return cross > 0 ? TriangleScale * cross / lengths : cross / lengths * TriangleScale;
         }
         /// <summary>
         /// The worst scaled Jacobian of the corners of the quads and triangles, 1 for none.

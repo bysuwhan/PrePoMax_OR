@@ -14,17 +14,17 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3174)]
-    public class CompositeStrength : MaterialProperty
+    public partial class CompositeStrength : MaterialProperty
     {
         // Variables                                                                                                                
         public const double DefaultTsaiWuCoefficient = -0.5;
-        [PmxKey(0)] private EquationContainer _tensileStrength1;            //ISerializable
-        [PmxKey(1)] private EquationContainer _compressiveStrength1;        //ISerializable
-        [PmxKey(2)] private EquationContainer _tensileStrength2;            //ISerializable
-        [PmxKey(3)] private EquationContainer _compressiveStrength2;        //ISerializable
-        [PmxKey(4)] private EquationContainer _shearStrength12;             //ISerializable
-        [PmxKey(5)] private EquationContainer _shearStrength23;             //ISerializable
-        [PmxKey(6)] private EquationContainer _tsaiWuCoefficient;           //ISerializable
+        [PmxKey(0)] private EquationContainer _tensileStrength1;
+        [PmxKey(1)] private EquationContainer _compressiveStrength1;
+        [PmxKey(2)] private EquationContainer _tensileStrength2;
+        [PmxKey(3)] private EquationContainer _compressiveStrength2;
+        [PmxKey(4)] private EquationContainer _shearStrength12;
+        [PmxKey(5)] private EquationContainer _shearStrength23;
+        [PmxKey(6)] private EquationContainer _tsaiWuCoefficient;
 
 
         // Properties                                                                                                               
@@ -70,32 +70,6 @@ namespace CaeModel
             SetShearStrength12(new EquationContainer(typeof(StringPressureConverter), shearStrength12), false);
             SetShearStrength23(new EquationContainer(typeof(StringPressureConverter), shearStrength23), false);
             SetTsaiWuCoefficient(new EquationContainer(typeof(StringDoubleConverter), tsaiWuCoefficient), false);
-        }
-        public CompositeStrength(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_tensileStrength1":
-                        SetTensileStrength1((EquationContainer)entry.Value, false); break;
-                    case "_compressiveStrength1":
-                        SetCompressiveStrength1((EquationContainer)entry.Value, false); break;
-                    case "_tensileStrength2":
-                        SetTensileStrength2((EquationContainer)entry.Value, false); break;
-                    case "_compressiveStrength2":
-                        SetCompressiveStrength2((EquationContainer)entry.Value, false); break;
-                    case "_shearStrength12":
-                        SetShearStrength12((EquationContainer)entry.Value, false); break;
-                    case "_shearStrength23":
-                        SetShearStrength23((EquationContainer)entry.Value, false); break;
-                    case "_tsaiWuCoefficient":
-                        SetTsaiWuCoefficient((EquationContainer)entry.Value, false); break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

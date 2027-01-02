@@ -25,6 +25,7 @@ namespace FileInOut.Output.Calculix
         [PmxKey(0)] private ImportedSTLoad _load;
         [PmxKey(1)] private CLoad[] _cLoads;
         [PmxKey(2)] private ComplexLoadTypeEnum _complexLoadType;
+        [NonSerialized] private FeMesh _mesh;
 
 
         // Properties                                                                                                               
@@ -33,6 +34,7 @@ namespace FileInOut.Output.Calculix
         // Constructor                                                                                                              
         public CalImportedSTLoad(FeModel model, ImportedSTLoad load, ComplexLoadTypeEnum complexLoadType)
         {
+            _mesh = model.Mesh;
             _load = load;
             _load.ImportLoad();
             _cLoads = model.GetNodalCLoadsFromImportedSurfaceTraction(_load);
@@ -62,18 +64,15 @@ namespace FileInOut.Output.Calculix
             //
             if (_cLoads != null)
             {
-                List<int> directions = new List<int>();
                 foreach (var cLoad in _cLoads)
                 {
-                    directions.Clear();
-                    if (cLoad.F1.Value != 0) directions.Add(1);
-                    if (cLoad.F2.Value != 0) directions.Add(2);
-                    if (cLoad.F3.Value != 0) directions.Add(3);
+                    double[] force = new double[] { cLoad.F1.Value, cLoad.F2.Value, cLoad.F3.Value };
+                    force = GetVectorInNodeDirections(cLoad.NodeId, force, _mesh);
                     //
-                    foreach (var dir in directions)
+                    for (int dir = 1; dir <= force.Length; dir++)
                     {
-                        sb.AppendFormat("{0}, {1}, {2}", cLoad.NodeId, dir,
-                                        (ratio * cLoad.GetComponent(dir - 1)).ToCalculiX16String());
+                        if (force[dir - 1] == 0) continue;
+                        sb.AppendFormat("{0}, {1}, {2}", cLoad.NodeId, dir, (ratio * force[dir - 1]).ToCalculiX16String());
                         sb.AppendLine();
                     }
                 }

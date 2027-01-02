@@ -170,6 +170,8 @@ namespace PrePoMax.Forms
         }
         private void tsmiResetAll_Click(object sender, EventArgs e)
         {
+            MissingReference[] missingReferences = MeshSetupItem.MissingReferences;
+            //
             if (MeshSetupItem is MeshingParameters mp)
             {
                 mp.CopyFrom(GetDefaultMeshingParameters(MeshSetupItem.CreationIds));
@@ -191,6 +193,7 @@ namespace PrePoMax.Forms
                     SetSelectItem();
                 }
             }
+            MeshSetupItem.MissingReferences = missingReferences;
             //
             _propertyItemChanged = true;
             //
@@ -308,7 +311,7 @@ namespace PrePoMax.Forms
                     _controller.AddMeshSetupItemCommand(MeshSetupItem);
                 }
                 // Replace
-                else if (_propertyItemChanged)
+                else if (_propertyItemChanged || MeshSetupItem.HasMissingReferences)
                 {
                     _controller.ReplaceMeshSetupItemCommand(_meshSetupItemToEditName, MeshSetupItem);
                 }
@@ -511,6 +514,7 @@ namespace PrePoMax.Forms
                         // Set previous selection to continue it
                         _controller.Selection = MeshSetupItem.CreationData.DeepCopy(true, false);
                     }
+                    else _controller.HighlightMissingReferences(MeshSetupItem);
                 }
             }
             catch { }
@@ -583,6 +587,7 @@ namespace PrePoMax.Forms
                     MeshSetupItem.CreationData = _controller.Selection.DeepCopy(true, false);
                     //
                     if (ids.Length != 0) HighlightMeshSetupItem(); // this will redraw the selection with correct backfaceCulling
+                    else _controller.HighlightMissingReferences(MeshSetupItem);
                     // The defaults the view shows follow the selection - update
                     if (_viewMeshSetupItem is ViewMeshingParameters vmp) vmp.UpdateVisibility();
                     else if (_viewMeshSetupItem is ViewShellMmg vsmmg) vsmmg.UpdateVisibility();

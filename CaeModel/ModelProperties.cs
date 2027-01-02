@@ -142,23 +142,23 @@ namespace CaeModel
     }
     //
     [PmxType(3190)]
-    public class ModelProperties : IContainsEquations, IContainsPropertyEquations
+    public partial class ModelProperties : IContainsEquations, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ModelSpaceEnum _modelSpace;                 //ISerializable
-        [PmxKey(1)] private ModelType _modelType;                       //ISerializable
+        [PmxKey(0)] private ModelSpaceEnum _modelSpace;
+        [PmxKey(1)] private ModelType _modelType;
         // Submodel
-        [PmxKey(2)] private string _globalResultsFileName;              //ISerializable
+        [PmxKey(2)] private string _globalResultsFileName;
         // Slip wear model
-        [PmxKey(3)] private SlipWearResultsEnum _slipWearResults;       //ISerializable
-        [PmxKey(4)] private EquationContainer _numberOfCycles;          //ISerializable
-        [PmxKey(5)] private EquationContainer _cyclesIncrement;         //ISerializable
-        [PmxKey(6)] private EquationContainer _numOfSmoothingSteps;     //ISerializable
-        [PmxKey(7)] private bool _bdmRemeshing;                         //ISerializable
+        [PmxKey(3)] private SlipWearResultsEnum _slipWearResults;
+        [PmxKey(4)] private EquationContainer _numberOfCycles;
+        [PmxKey(5)] private EquationContainer _cyclesIncrement;
+        [PmxKey(6)] private EquationContainer _numOfSmoothingSteps;
+        [PmxKey(7)] private bool _bdmRemeshing;
         //
-        [PmxKey(8)] private double _absoluteZero;                       //ISerializable
-        [PmxKey(9)] private double _stefanBoltzmann;                    //ISerializable
-        [PmxKey(10)] private double _newtonGravity;                      //ISerializable
+        [PmxKey(8)] private double _absoluteZero;
+        [PmxKey(9)] private double _stefanBoltzmann;
+        [PmxKey(10)] private double _newtonGravity;
         [PmxKey(11)] private PropertyEquations _propertyEquations;
 
 
@@ -209,59 +209,6 @@ namespace CaeModel
             _absoluteZero = double.PositiveInfinity;
             _stefanBoltzmann = double.PositiveInfinity;
             _newtonGravity = double.PositiveInfinity;
-        }
-        public ModelProperties(SerializationInfo info, StreamingContext context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "ModelSpace":              // Compatibility for version v1.4.0
-                    case "_modelSpace":
-                        _modelSpace = (ModelSpaceEnum)entry.Value; break;
-                    case "ModelType":               // Compatibility for version v1.4.0
-                    case "_modelType":
-                        _modelType = (ModelType)entry.Value; break;
-                    case "GlobalResultsFileName":   // Compatibility for version v1.4.0
-                    case "_globalResultsFileName":
-                        _globalResultsFileName = (string)entry.Value; break;
-                    case "SlipWearResults":         // Compatibility for version v1.4.0
-                    case "_slipWearResults":
-                        _slipWearResults = (SlipWearResultsEnum)entry.Value; break;
-                    case "_numberOfCycles":
-                        if (entry.Value is int valueNC)
-                            NumberOfCycles = new EquationContainer(typeof(StringIntegerConverter), valueNC);
-                        else
-                            SetNumOfCycles((EquationContainer)entry.Value, false);
-                        break;
-                    case "_cyclesIncrement":
-                        if (entry.Value is int valueCI)
-                            CyclesIncrement = new EquationContainer(typeof(StringIntegerConverter), valueCI);
-                        else
-                            SetCyclesIncrement((EquationContainer)entry.Value, false);
-                        break;
-                    case "_numOfSmoothingSteps":
-                        // Compatibility for version v2.3.9
-                        if (entry.Value is int valueNSS)
-                            NumOfSmoothingSteps = new EquationContainer(typeof(StringIntegerConverter), valueNSS);
-                        else
-                            SetNumOfSmoothingSteps((EquationContainer)entry.Value, false);
-                        break;
-                    case "_bdmRemeshing":
-                        _bdmRemeshing = (bool)entry.Value; break;
-                    case "AbsoluteZero":            // Compatibility for version v1.4.0
-                    case "_absoluteZero":
-                        _absoluteZero = (double)entry.Value; break;
-                    case "StefanBoltzmann":         // Compatibility for version v1.4.0
-                    case "_stefanBoltzmann":
-                        _stefanBoltzmann = (double)entry.Value; break;
-                    case "NewtonGravity":           // Compatibility for version v1.4.0
-                    case "_newtonGravity":
-                        _newtonGravity = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

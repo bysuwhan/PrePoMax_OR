@@ -44,7 +44,10 @@
   <!-- crossgen2 is used only by Build\ReadyToRun.targets, which compiles the assemblies of a Release build ahead of time;
        a restore of Debug does not need it -->
   <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(PrePoMaxReadyToRun)' != 'false'">
-    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.win-x64" Version="[$(BundledNETCoreAppPackageVersion)]" />
+    <!-- GmshCaller starts once per part. A newer SDK's native images may be ignored by the target runtime. -->
+    <_PrePoMaxCrossgen2 Include="@(KnownCrossgen2Pack->WithMetadataValue('TargetFramework', '$(TargetFramework.Split('-')[0])'))" />
+    <PackageDownload Include="Microsoft.NETCore.App.Crossgen2.win-x64"
+                     Version="[@(_PrePoMaxCrossgen2->'%(Crossgen2PackVersion)')]" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\APIs\APIs.csproj" />
@@ -750,8 +753,13 @@ copy "$(SolutionDir)Licenses\octree\LICENSE" "$(TargetDir)lib\CaeGlobals-Octree-
 copy "$(SolutionDir)Licenses\fastcoloredtextbox\NOTICE.md" "$(TargetDir)lib\FastColoredTextBox-NOTICE.md"
 copy "$(SolutionDir)Licenses\fastcoloredtextbox\license.txt" "$(TargetDir)lib\FastColoredTextBox-license.txt"
 copy "$(SolutionDir)Licenses\fastcoloredtextbox\COPYING.LESSER" "$(TargetDir)lib\FastColoredTextBox-COPYING.LESSER"
-copy "$(SolutionDir)Licenses\zedgraph\NOTICE.md" "$(TargetDir)lib\ZedGraph-NOTICE.md"
-copy "$(SolutionDir)Licenses\zedgraph\License-LGPL.txt" "$(TargetDir)lib\ZedGraph-License-LGPL.txt"
+copy "$(SolutionDir)Licenses\scottplot\LICENSE.txt" "$(TargetDir)lib\ScottPlot-LICENSE.txt"
+copy "$(SolutionDir)Licenses\scottplot\NOTICES.txt" "$(TargetDir)lib\ScottPlot-NOTICES.txt"
+copy "$(SolutionDir)Licenses\skiasharp\LICENSE.txt" "$(TargetDir)lib\SkiaSharp-LICENSE.txt"
+copy "$(SolutionDir)Licenses\skiasharp\THIRD-PARTY-NOTICES.txt" "$(TargetDir)lib\SkiaSharp-THIRD-PARTY-NOTICES.txt"
+copy "$(SolutionDir)Licenses\opentk\License.txt" "$(TargetDir)lib\OpenTK-License.txt"
+IF EXIST "$(TargetDir)lib\ZedGraph-NOTICE.md" del "$(TargetDir)lib\ZedGraph-NOTICE.md"
+IF EXIST "$(TargetDir)lib\ZedGraph-License-LGPL.txt" del "$(TargetDir)lib\ZedGraph-License-LGPL.txt"
 copy "$(SolutionDir)Licenses\commandlineparser\License.md" "$(TargetDir)lib\CommandLine-License.md"
 copy "$(SolutionDir)Licenses\pythonnet\LICENSE" "$(TargetDir)lib\Python.Runtime-LICENSE"
 copy "$(SolutionDir)Licenses\ncalc\NOTICE.md" "$(TargetDir)lib\NCalc-NOTICE.md"

@@ -26,6 +26,7 @@ namespace FileInOut.Output.Calculix
         [PmxKey(1)] private Dictionary<string, CalReferencePoint> _referencePoints;
         [PmxKey(2)] protected ComplexLoadTypeEnum _complexLoadType;
         [PmxKey(3)] protected int _maxNumberNodeDOFs;
+        [NonSerialized] private FeMesh _mesh;
 
 
         // Properties                                                                                                               
@@ -33,9 +34,10 @@ namespace FileInOut.Output.Calculix
 
 
         // Constructor                                                                                                              
-        public CalMomentLoad(MomentLoad load, Dictionary<string, CalReferencePoint> referencePoints,
+        public CalMomentLoad(FeMesh mesh, MomentLoad load, Dictionary<string, CalReferencePoint> referencePoints,
                              ComplexLoadTypeEnum complexLoadType)
         {
+            _mesh = mesh;
             _load = load;
             _referencePoints = referencePoints;
             _complexLoadType = complexLoadType;
@@ -59,6 +61,8 @@ namespace FileInOut.Output.Calculix
         }
         public override string GetDataString()
         {
+            if (IsAnyNodeTransformed()) return GetDataStringInNodeDirections();
+            //
             StringBuilder sb = new StringBuilder();
             //
             CalReferencePoint referencePoint = null;
@@ -92,6 +96,35 @@ namespace FileInOut.Output.Calculix
                 sb.AppendLine();
             }
             //
+            return sb.ToString();
+        }
+        private int[] GetNodeIds()
+        {
+            if (_load.RegionType == RegionTypeEnum.NodeId) return new int[] { _load.NodeId };
+            else if (_load.RegionType == RegionTypeEnum.NodeSetName) return _mesh.NodeSets[_load.RegionName].Labels;
+            else return new int[0];
+        }
+        private bool IsAnyNodeTransformed()
+        {
+            return NodeCoordinateSystems != null && NodeCoordinateSystems.Count > 0 &&
+                   GetNodeIds().Any(NodeCoordinateSystems.ContainsKey);
+        }
+        private string GetDataStringInNodeDirections()
+        {
+            double ratio = GetComplexRatio(_complexLoadType, _load.PhaseDeg.Value);
+            double[] globalMoment = new double[] { _load.M1.Value, _load.M2.Value, _load.M3.Value };
+            //
+            StringBuilder sb = new StringBuilder();
+            foreach (int nodeId in GetNodeIds())
+            {
+                double[] moment = GetVectorInNodeDirections(nodeId, globalMoment, _mesh);
+                for (int dir = 0; dir < moment.Length; dir++)
+                {
+                    if (moment[dir] == 0) continue;
+                    sb.AppendFormat("{0}, {1}, {2}", nodeId, dir + 4, (ratio * moment[dir]).ToCalculiX16String());
+                    sb.AppendLine();
+                }
+            }
             return sb.ToString();
         }
     }

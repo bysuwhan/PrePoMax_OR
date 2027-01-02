@@ -28,10 +28,14 @@ namespace UserControls
     public partial class TabEnabledPropertyGrid : PropertyGrid
     {
         // Variables                                                                                                                
+        private const long PreviousKeyStateDown = 0x40000000;
+        //
         [DllImport("user32.dll")]
         private static extern short GetKeyState(int virtualKey);
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hWnd, string theme, string classes);
         private const int EM_SETMARGINS = 0x00D3;
         private const int EM_GETMARGINS = 0x00D4;
         private const int EC_LEFTMARGIN = 0x0001;
@@ -49,6 +53,7 @@ namespace UserControls
         private bool _refreshingRows;
         private bool _selectionChangedWhileRefreshingRows;
         private PropertyGridMissingValuePainter _missingValuePainter;
+        private Control _toolTip;
 
 
         // Variables                                                                                                                
@@ -58,6 +63,10 @@ namespace UserControls
             get { return _focusOnSelectedObjectChanged; }
             set { _focusOnSelectedObjectChanged = value; }
         }
+
+
+        // Events                                                                                                       
+        public event EventHandler RowMouseDown;
 
 
         // Constructors                                                                                                             
@@ -79,10 +88,12 @@ namespace UserControls
             BuildAutocompleteMenu(new string[0]);
             //
             _missingValuePainter = new PropertyGridMissingValuePainter(this);
+            _missingValuePainter.GridViewMouseDown += GridView_MouseDown;
             //
             Control gridView = GetGridView();
             gridView.ControlAdded += GridView_ControlAdded;
-            foreach (Control control in gridView.Controls) AlignEditBoxTextOnChange(control as TextBox);
+            gridView.MouseEnter += GridView_MouseEnter;
+            foreach (Control control in gridView.Controls) PrepareEditBox(control as TextBox);
             _ = new ValueClickWindow(this);
             EnableHelpSelection();
         }
@@ -108,7 +119,28 @@ namespace UserControls
         // Event handlers                                                                                                           
         private void GridView_ControlAdded(object sender, ControlEventArgs e)
         {
-            AlignEditBoxTextOnChange(e.Control as TextBox);
+            PrepareEditBox(e.Control as TextBox);
+        }
+        private void GridView_MouseEnter(object sender, EventArgs e)
+        {
+            ApplyToolTipTheme();
+        }
+        private void GridView_MouseDown(object sender, EventArgs e)
+        {
+            RowMouseDown?.Invoke(this, EventArgs.Empty);
+        }
+        private void EditBox_MouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) RowMouseDown?.Invoke(this, EventArgs.Empty);
+        }
+        private void EditBox_MouseEnter(object sender, EventArgs e)
+        {
+            ApplyToolTipTheme();
+            ClearToolTip();
+        }
+        private void ToolTip_HandleCreated(object sender, EventArgs e)
+        {
+            SetToolTipTheme();
         }
         private void EditBox_Changed(object sender, EventArgs e)
         {
@@ -323,6 +355,8 @@ namespace UserControls
             if (keyData == (Keys.Tab | Keys.Shift) && !_readOnly && !autocompleteMenu.Visible &&
                 SelectPreviousGridItem()) return true;
             //
+            if (keyData == Keys.Enter && !autocompleteMenu.Visible && ConfirmFormByEnter(msg)) return true;
+            //
             return base.ProcessCmdKey(ref msg, keyData);
         }
         // The grid finds the selected row again by its label, which repeats in the categories of the
@@ -408,6 +442,27 @@ namespace UserControls
         
         
         // Methods                                                                                                                  
+        // Enter accepts the typed value first and only the next Enter confirms the form
+        private bool ConfirmFormByEnter(Message msg)
+        {
+            Form form = FindForm();
+            if (form == null || form.AcceptButton == null) return false;
+            // A held key must not accept the value and confirm the form at once
+            if (((long)msg.LParam & PreviousKeyStateDown) != 0) return true;
+            //
+            TextBox editTextBox = FindPropertyGridTextBox();
+            if (editTextBox != null && editTextBox.Focused && editTextBox.Text != GetGridItemText(SelectedGridItem)) return false;
+            //
+            form.AcceptButton.PerformClick();
+            return true;
+        }
+        private static string GetGridItemText(GridItem gridItem)
+        {
+            MethodInfo getText = gridItem?.GetType().GetMethod("GetPropertyTextValue", BindingFlags.Instance |
+                                                               BindingFlags.Public | BindingFlags.NonPublic, null,
+                                                               Type.EmptyTypes, null);
+            return getText?.Invoke(gridItem, null) as string;
+        }
         public void SetLabelColumnWidth(double labelRatio)
         {
             // get the grid view
@@ -484,10 +539,12 @@ namespace UserControls
                                                                    BindingFlags.NonPublic);
             tabSelection?.Invoke(gridView, null);
         }
-        private void AlignEditBoxTextOnChange(TextBox editBox)
+        private void PrepareEditBox(TextBox editBox)
         {
             if (editBox == null) return;
             //
+            editBox.MouseEnter += EditBox_MouseEnter;
+            editBox.MouseDown += EditBox_MouseDown;
             editBox.HandleCreated += EditBox_Changed;
             editBox.FontChanged += EditBox_Changed;
             editBox.VisibleChanged += EditBox_Changed;
@@ -504,6 +561,35 @@ namespace UserControls
             int currentMargin = (int)SendMessage(editBox.Handle, EM_GETMARGINS, IntPtr.Zero, IntPtr.Zero) & 0xFFFF;
             if (currentMargin != margin)
                 SendMessage(editBox.Handle, EM_SETMARGINS, (IntPtr)EC_LEFTMARGIN, (IntPtr)margin);
+        }
+        // The edit box of the selected row shares the tooltip with the rows and sets its text only when its own value is
+        // too long, so without clearing it shows the value of the row the mouse came from. The row of the tooltip is
+        // forgotten too, or the tooltip would not come back when the mouse returns to that row
+        private void ClearToolTip()
+        {
+            if (_toolTip == null) return;
+            //
+            Control gridView = GetGridView();
+            _toolTip.GetType().GetProperty("ToolTip")?.SetValue(_toolTip, string.Empty);
+            gridView.GetType().GetField("_tipInfo", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(gridView, -1);
+        }
+        // The grid makes its tooltip on the first use and does not give it the dark theme
+        private void ApplyToolTipTheme()
+        {
+            Control gridView = GetGridView();
+            Control toolTip = gridView.GetType().GetProperty("ToolTip", BindingFlags.Instance | BindingFlags.NonPublic)
+                                                ?.GetValue(gridView) as Control;
+            if (toolTip != _toolTip)
+            {
+                _toolTip = toolTip;
+                if (_toolTip != null) _toolTip.HandleCreated += ToolTip_HandleCreated;
+            }
+            SetToolTipTheme();
+        }
+        private void SetToolTipTheme()
+        {
+            if (_toolTip != null && _toolTip.IsHandleCreated)
+                SetWindowTheme(_toolTip.Handle, DarkTheme.Enabled ? "DarkMode_Explorer" : null, null);
         }
         private Control GetGridView()
         {
@@ -537,6 +623,25 @@ namespace UserControls
                 }
             }
             return null;
+        }
+        private static GridItem FindGridItemOfProperty(GridItem parent, string propertyName)
+        {
+            foreach (GridItem child in parent.GridItems)
+            {
+                if (child.PropertyDescriptor != null && child.PropertyDescriptor.Name == propertyName) return child;
+                //
+                GridItem item = FindGridItemOfProperty(child, propertyName);
+                if (item != null) return item;
+            }
+            return null;
+        }
+        public void SelectProperty(string propertyName)
+        {
+            GridItem root = GetRootGridItem();
+            if (root == null) return;
+            //
+            GridItem item = FindGridItemOfProperty(root, propertyName);
+            if (item != null && item != SelectedGridItem) SelectedGridItem = item;
         }
         public void SelectFirstVisibleProperty()
         {

@@ -5,23 +5,32 @@
        often. The images are made in obj\ from the IL each assembly is built or restored with and copied over the IL in
        lib after every build. An image is made again when its IL is newer or is another file than the one it was made
        of, which a stamp beside it names, since a package restored in another version can be older than the image.
-       crossgen2 is the pack of the runtime the SDK carries, downloaded by a PackageDownload of a Release build, and
+       crossgen2 is the pack of the target runtime, downloaded by a PackageDownload of a Release build, and
        compiles against that runtime; without either the IL is left as it is. Debug stays IL, so that the edit-build
        loop does not wait for it.
-       Left out: msvcm90, a mixed-mode C++/CLI assembly crossgen2 cannot compile, and System.Management, whose assembly in
+       Left out: msvcm90, a mixed-mode C++/CLI assembly crossgen2 cannot compile, SkiaSharp.Views.WindowsForms and OpenTK,
+       which are .NET Framework assemblies, and System.Management, whose assembly in
        lib is the stub for other systems - the runtime loads the one of lib\runtimes\win. -->
   <PropertyGroup>
     <PrePoMaxReadyToRun Condition="'$(PrePoMaxReadyToRun)' == '' and '$(Configuration)' == 'Release'">true</PrePoMaxReadyToRun>
-    <PrePoMaxReadyToRunTool Condition="'$(PrePoMaxReadyToRunTool)' == ''">$(NuGetPackageRoot)microsoft.netcore.app.crossgen2.win-x64\$(BundledNETCoreAppPackageVersion)\tools\crossgen2.exe</PrePoMaxReadyToRunTool>
-    <PrePoMaxReadyToRunCoreFolder>$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))shared\Microsoft.NETCore.App\$(BundledNETCoreAppPackageVersion)</PrePoMaxReadyToRunCoreFolder>
-    <PrePoMaxReadyToRunDesktopFolder>$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))shared\Microsoft.WindowsDesktop.App\$(BundledNETCoreAppPackageVersion)</PrePoMaxReadyToRunDesktopFolder>
-    <_PrePoMaxReadyToRunAvailable Condition="Exists('$(PrePoMaxReadyToRunTool)') and Exists('$(PrePoMaxReadyToRunCoreFolder)') and Exists('$(PrePoMaxReadyToRunDesktopFolder)')">true</_PrePoMaxReadyToRunAvailable>
-    <PrePoMaxReadyToRunNames>$(AssemblyName);APIs;CaeGlobals;CaeJob;CaeMesh;CaeModel;CaeResults;GmshCommon;PrePoMax.LegacyImport;ThreeMF;UserControls;vtkControl;UnitsNet;FastColoredTextBox;ZedGraph;CommandLine;NCalc;NCalc.Core;NCalc.Domain;NCalc.Parser;Microsoft.Extensions.Logging.Abstractions;Microsoft.Extensions.DependencyInjection.Abstractions;Python.Runtime;MessagePack;MessagePack.Annotations;ZstdSharp;QuantumConcepts.Formats.StereoLithography;Microsoft.NET.StringTools</PrePoMaxReadyToRunNames>
+    <PrePoMaxReadyToRunNames>$(AssemblyName);APIs;CaeGlobals;CaeJob;CaeMesh;CaeModel;CaeResults;GmshCommon;PrePoMax.LegacyImport;ThreeMF;UserControls;vtkControl;UnitsNet;FastColoredTextBox;ScottPlot;ScottPlot.WinForms;SkiaSharp;SkiaSharp.HarfBuzz;SkiaSharp.Views.Desktop.Common;HarfBuzzSharp;CommandLine;NCalc;NCalc.Core;NCalc.Domain;NCalc.Parser;Microsoft.Extensions.Logging.Abstractions;Microsoft.Extensions.DependencyInjection.Abstractions;Python.Runtime;MessagePack;MessagePack.Annotations;ZstdSharp;QuantumConcepts.Formats.StereoLithography;Microsoft.NET.StringTools</PrePoMaxReadyToRunNames>
   </PropertyGroup>
 
   <!-- Selected before the incremental clean, so that the images and their stamps are files of the build that Clean deletes -->
   <Target Name="SelectReadyToRunAssemblies" BeforeTargets="_CleanGetCurrentAndPriorFileWrites" Condition="'$(PrePoMaxReadyToRun)' == 'true'">
     <PropertyGroup>
+      <PrePoMaxReadyToRunVersion>@(_PrePoMaxCrossgen2->'%(Crossgen2PackVersion)')</PrePoMaxReadyToRunVersion>
+      <_R2RToolRoot>$(NuGetPackageRoot)microsoft.netcore.app.crossgen2.win-x64\$(PrePoMaxReadyToRunVersion)\tools</_R2RToolRoot>
+      <PrePoMaxReadyToRunTool Condition="'$(PrePoMaxReadyToRunTool)' == ''">$(_R2RToolRoot)\crossgen2.exe</PrePoMaxReadyToRunTool>
+      <!-- A self-contained build already has its exact runtime in lib. Only a framework-dependent build needs
+           references from the shared installation. -->
+      <_R2RSharedRoot>$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))shared</_R2RSharedRoot>
+      <_R2RCore>$(_R2RSharedRoot)\Microsoft.NETCore.App\$(PrePoMaxReadyToRunVersion)</_R2RCore>
+      <_R2RDesktop>$(_R2RSharedRoot)\Microsoft.WindowsDesktop.App\$(PrePoMaxReadyToRunVersion)</_R2RDesktop>
+      <_R2RRefs Condition="'$(SelfContained)' != 'true'">-r "$(_R2RCore)\*.dll" -r "$(_R2RDesktop)\*.dll"</_R2RRefs>
+      <_PrePoMaxReadyToRunAvailable Condition="Exists('$(PrePoMaxReadyToRunTool)') and
+          ('$(SelfContained)' == 'true' or (Exists('$(_R2RCore)') and Exists('$(_R2RDesktop)')))">true</_PrePoMaxReadyToRunAvailable>
+      <_R2RCompiler>$(PrePoMaxReadyToRunTool)|$(SelfContained)</_R2RCompiler>
       <PrePoMaxReadyToRunFolder>$(ProjectDir)$(IntermediateOutputPath)r2r\</PrePoMaxReadyToRunFolder>
     </PropertyGroup>
     <ItemGroup>
@@ -41,17 +50,16 @@
     </ItemGroup>
     <Message Importance="normal" Text="ReadyToRun: @(PrePoMaxReadyToRunAssembly->'%(Filename)', ' ')" />
     <Warning Condition="'$(_PrePoMaxReadyToRunAvailable)' != 'true'"
-             Text="The assemblies are left as IL: crossgen2 or the runtime $(BundledNETCoreAppPackageVersion) it compiles against was not found." />
+             Text="Leaving IL in place. Could not find crossgen2 or the runtime for $(PrePoMaxReadyToRunVersion)." />
   </Target>
 
-  <!-- The stamp names the IL an image is made of and its time; it is written again, and so makes the image old, when the IL
-       changes or another file is used, so that each image is compared with its own stamp only -->
+  <!-- Invalidate the image when the input assembly, its timestamp, the compiler or the runtime source changes. -->
   <Target Name="WriteReadyToRunStamps" AfterTargets="MoveAssembliesToLibAndCheckSchema"
           DependsOnTargets="SelectReadyToRunAssemblies"
           Condition="'$(PrePoMaxReadyToRun)' == 'true' and '$(_PrePoMaxReadyToRunAvailable)' == 'true'">
     <MakeDir Directories="$(PrePoMaxReadyToRunFolder)" />
     <WriteLinesToFile File="%(PrePoMaxReadyToRunAssembly.Stamp)"
-                      Lines="%(PrePoMaxReadyToRunAssembly.Identity)|%(PrePoMaxReadyToRunAssembly.ModifiedTime)"
+                      Lines="%(PrePoMaxReadyToRunAssembly.Identity)|%(PrePoMaxReadyToRunAssembly.ModifiedTime)|$(_R2RCompiler)"
                       Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
@@ -62,7 +70,7 @@
           Condition="'$(PrePoMaxReadyToRun)' == 'true' and '$(_PrePoMaxReadyToRunAvailable)' == 'true'"
           Inputs="%(PrePoMaxReadyToRunAssembly.Stamp)" Outputs="%(PrePoMaxReadyToRunAssembly.Image)">
     <Delete Files="%(PrePoMaxReadyToRunAssembly.Image).tmp" />
-    <Exec Command="&quot;$(PrePoMaxReadyToRunTool)&quot; &quot;%(PrePoMaxReadyToRunAssembly.Identity)&quot; -o &quot;%(PrePoMaxReadyToRunAssembly.Image).tmp&quot; --targetos windows --targetarch x64 -O -r &quot;$(PrePoMaxReadyToRunCoreFolder)\*.dll&quot; -r &quot;$(PrePoMaxReadyToRunDesktopFolder)\*.dll&quot; -r &quot;$(TargetDir)lib\*.dll&quot;"
+    <Exec Command="&quot;$(PrePoMaxReadyToRunTool)&quot; &quot;%(PrePoMaxReadyToRunAssembly.Identity)&quot; -o &quot;%(PrePoMaxReadyToRunAssembly.Image).tmp&quot; --targetos windows --targetarch x64 -O $(_R2RRefs) -r &quot;$(TargetDir)lib\*.dll&quot;"
           StandardOutputImportance="low" />
     <Move SourceFiles="%(PrePoMaxReadyToRunAssembly.Image).tmp" DestinationFiles="%(PrePoMaxReadyToRunAssembly.Image)" />
   </Target>

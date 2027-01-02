@@ -52,6 +52,7 @@ namespace vtkn
 
         void SetShaftLength(double shaftLength);
         // A null color restores the per axis colors
+        void SetDarkBackground(bool dark) { DarkBackground = dark; }
         void SetOverrideColor(const double* color);
         bool SetNegativeAxesVisible(bool visible);
 
@@ -75,6 +76,7 @@ namespace vtkn
         double NegativeEndRadius = 0;
         double LabelGap = 0;
         bool NegativeAxesVisible = false;
+        bool DarkBackground = false;
         bool HasOverrideColor = false;
         double OverrideColor[3] = { 0, 0, 0 };
         double Center[2] = { 0, 0 };

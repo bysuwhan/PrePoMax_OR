@@ -62,6 +62,7 @@ namespace CaeMesh.Sweep
         /// have to be added with the interior ones; their target node is an existing node of the imprint.
         /// </summary>
         public int[] PinnedNodes { get { return _pinnedNodes ?? new int[0]; } }
+        internal double[][] PinnedTargetCoors { get { return _pinnedTargetCoors; } }
         public int[][] SourceElements { get { return _sourceElements; } }
         public int[] SourceElementTypes { get { return _sourceElementTypes; } }
         public int[] SourceElementSurfaceIds { get { return _sourceElementSurfaceIds; } }
@@ -140,6 +141,18 @@ namespace CaeMesh.Sweep
             data.PinImprintLines(block);
             //
             return data;
+        }
+        /// <summary>
+        /// The other fit uses the same source topology and prescribed lines. Give it its own positions, tags
+        /// and boundary flags. Blending pinned lines replaces the interior list without modifying the original.
+        /// </summary>
+        internal SweepMeshData CreateMorphTrial()
+        {
+            SweepMeshData trial = (SweepMeshData)MemberwiseClone();
+            trial._coords = (double[])_coords.Clone();
+            trial._nodeTags = (IntPtr[])_nodeTags.Clone();
+            trial._isBoundaryNode = (bool[])_isBoundaryNode.Clone();
+            return trial;
         }
         /// <summary>
         /// Pins the sweep lines between the edges splitting the source inside and the edges of the target above

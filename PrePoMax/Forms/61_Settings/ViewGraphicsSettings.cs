@@ -25,6 +25,7 @@ namespace PrePoMax.Settings
         // Variables                                                                                                                
         [PmxKey(0)] private GraphicsSettings _graphicsSettings;
         [PmxKey(1)] private DynamicCustomTypeDescriptor _dctd = null;
+        [NonSerialized] private bool _darkMode;
 
         // Background                                                                               
         [CategoryAttribute("Background")]
@@ -35,7 +36,7 @@ namespace PrePoMax.Settings
             get { return _graphicsSettings.BackgroundType; }
             set
             {
-                _graphicsSettings.BackgroundType = value;
+                _graphicsSettings.SetBackgroundType(value, _darkMode);
                 //
                 if (value == BackgroundType.White)
                 {
@@ -62,10 +63,19 @@ namespace PrePoMax.Settings
                     CustomPropertyDescriptor cpd;
                     cpd = _dctd.GetProperty(nameof(Color));
                     cpd.SetIsBrowsable(false);
+                    bool radial = value == BackgroundType.Radial;
                     cpd = _dctd.GetProperty(nameof(TopColor));
                     cpd.SetIsBrowsable(true);
+                    string displayName = radial ? "Edge color" : "Top color";
+                    cpd.SetDisplayName(new OrderedDisplayNameAttribute(2, 10, displayName).DisplayName);
+                    cpd.SetDescription(radial ? "Select the background color in the corners of the view." :
+                                                "Select the top background color.");
                     cpd = _dctd.GetProperty(nameof(BottomColor));
                     cpd.SetIsBrowsable(true);
+                    displayName = radial ? "Center color" : "Bottom color";
+                    cpd.SetDisplayName(new OrderedDisplayNameAttribute(3, 10, displayName).DisplayName);
+                    cpd.SetDescription(radial ? "Select the background color in the center of the view." :
+                                                "Select the bottom background color.");
                 }
             }
         }
@@ -90,7 +100,7 @@ namespace PrePoMax.Settings
         //
         [CategoryAttribute("Background")]
         [OrderedDisplayName(3, 10, "Bottom color")]
-        [DescriptionAttribute("Select the top bottom color.")]
+        [DescriptionAttribute("Select the bottom background color.")]
         public Color BottomColor
         {
             get { return _graphicsSettings.BottomColor; }
@@ -178,6 +188,17 @@ namespace PrePoMax.Settings
             return _graphicsSettings;
         }
 
+        // The dark mode of the settings being edited, which differs from the mode of the application until they are applied
+        internal void SetDarkMode(bool darkMode)
+        {
+            _darkMode = darkMode;
+        }
+        internal void SetThemeBackground(bool darkMode)
+        {
+            _darkMode = darkMode;
+            _graphicsSettings.ResetBackground(darkMode);
+            BackgroundType = _graphicsSettings.BackgroundType;
+        }
         public void Reset()
         {
             _graphicsSettings.Reset();

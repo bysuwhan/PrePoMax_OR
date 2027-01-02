@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,11 +17,11 @@ using CaeGlobals;
 namespace CaeMesh
 {
     [PmxType(2069)]
-    public class SplitByExtendedFace : GeometryFeature
+    public partial class SplitByExtendedFace : GeometryFeature
     {
         // Variables
-        [PmxKey(0)] private GeomFaceType[] _faceTypes;                  //ISerializable
-        [PmxKey(1)] private double _offset;                             //ISerializable
+        [PmxKey(0)] private GeomFaceType[] _faceTypes;
+        [PmxKey(1)] private double _offset;
 
 
         // Properties
@@ -45,22 +44,6 @@ namespace CaeMesh
         {
             _faceTypes = null;
             _offset = 0;
-        }
-        public SplitByExtendedFace(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_faceTypes":
-                        _faceTypes = (GeomFaceType[])entry.Value; break;
-                    case "_offset":
-                        _offset = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

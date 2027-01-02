@@ -19,19 +19,19 @@ using System.Runtime.Serialization;
 namespace CaeModel
 {
     [PmxType(3255)]
-    public class CentrifLoad : Load
+    public partial class CentrifLoad : Load
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                         //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;                 //ISerializable
-        [PmxKey(2)] private EquationContainer _x;                       //ISerializable
-        [PmxKey(3)] private EquationContainer _y;                       //ISerializable
-        [PmxKey(4)] private EquationContainer _z;                       //ISerializable
-        [PmxKey(5)] private EquationContainer _n1;                      //ISerializable
-        [PmxKey(6)] private EquationContainer _n2;                      //ISerializable
-        [PmxKey(7)] private EquationContainer _n3;                      //ISerializable
-        [PmxKey(8)] private EquationContainer _rotationalSpeed;         //ISerializable
-        [PmxKey(9)] private bool _axisymmetric;                         //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private EquationContainer _x;
+        [PmxKey(3)] private EquationContainer _y;
+        [PmxKey(4)] private EquationContainer _z;
+        [PmxKey(5)] private EquationContainer _n1;
+        [PmxKey(6)] private EquationContainer _n2;
+        [PmxKey(7)] private EquationContainer _n3;
+        [PmxKey(8)] private EquationContainer _rotationalSpeed;
+        [PmxKey(9)] private bool _axisymmetric;
 
 
         // Properties                                                                                                               
@@ -91,75 +91,6 @@ namespace CaeModel
             N3 = new EquationContainer(typeof(StringLengthConverter), normal[2]);
             //
             RotationalSpeed = new EquationContainer(typeof(StringRotationalSpeedConverter), rotationalSpeed);
-        }
-        public CentrifLoad(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_x":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valX)
-                            X = new EquationContainer(typeof(StringLengthConverter), valX);
-                        else
-                            SetX((EquationContainer)entry.Value, false);
-                        break;
-                    case "_y":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valY)
-                            Y = new EquationContainer(typeof(StringLengthConverter), valY);
-                        else
-                            SetY((EquationContainer)entry.Value, false);
-                        break;
-                    case "_z":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valZ)
-                            Z = new EquationContainer(typeof(StringLengthConverter), valZ);
-                        else
-                            SetZ((EquationContainer)entry.Value, false);
-                        break;
-                    case "_n1":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valN1)
-                            N1 = new EquationContainer(typeof(StringLengthConverter), valN1);
-                        else
-                            SetN1((EquationContainer)entry.Value, false);
-                        break;
-                    case "_n2":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valN2)
-                            N2 = new EquationContainer(typeof(StringLengthConverter), valN2);
-                        else
-                            SetN2((EquationContainer)entry.Value, false);
-                        break;
-                    case "_n3":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valN3)
-                            N3 = new EquationContainer(typeof(StringLengthConverter), valN3);
-                        else
-                            SetN3((EquationContainer)entry.Value, false);
-                        break;
-                    case "_rotationalSpeed":
-                    case "<RotationalSpeed2>k__BackingField":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valRot)
-                            RotationalSpeed = new EquationContainer(typeof(StringRotationalSpeedConverter),
-                                                                    Math.Sqrt(Math.Abs(valRot)));
-                        else
-                            SetRotationalSpeed((EquationContainer)entry.Value, false);
-                        break;
-                    case "_axisymmetric":
-                        _axisymmetric = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

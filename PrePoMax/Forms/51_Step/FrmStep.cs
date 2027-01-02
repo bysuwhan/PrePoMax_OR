@@ -427,6 +427,7 @@ namespace PrePoMax.Forms
                 //
                 newStep.Name = GetStepName();
             }
+            if (!newStep.IsNlgeomSupported()) newStep.Nlgeom = false;
             return newStep;
         }
         private Step GetPreviousOrLastStep()

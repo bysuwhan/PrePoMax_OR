@@ -34,6 +34,7 @@ namespace UserControls
 
 
         // Properties                                                                                                               
+        public PropertyGrid PropertyGrid { get { return propertyGrid; } }
         public Action SelectionClear { get { return _controller_SelectionClear; } set { _controller_SelectionClear = value; } }
 
 
@@ -76,6 +77,15 @@ namespace UserControls
             float widthFactor = GetWidthFactor(CurrentAutoScaleDimensions.Width, DeviceDpi);
             AutoScaleDimensions = new SizeF(CurrentAutoScaleDimensions.Width / widthFactor, 15F);
             PerformAutoScale();
+            // The controls are scaled for the client area that is set here, so they do not follow its change
+            Size clientSize = ClientSize;
+            SuspendLayout();
+            SetClientSizeOfCreation(new SizeF(7F, 15F));
+            if (ClientSize != clientSize)
+            {
+                foreach (Control control in Controls) FormDpiScaler.ResetAnchorDistances(control);
+            }
+            ResumeLayout(false);
             // Controls that size themselves to their text were scaled once more; a layout sets their size again
             foreach (Control control in Controls) control.PerformLayout();
             // The description pane of the grid keeps the text width it had before the scaling until its next layout

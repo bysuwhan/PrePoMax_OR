@@ -13,7 +13,6 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
-using System.Runtime.Serialization;
 using CaeGlobals;
 using DynamicTypeDescriptor;
 
@@ -43,22 +42,22 @@ namespace CaeModel
     }
 
     [PmxType(3280)]
-    public abstract class Step : NamedClass, IContainsEquations, IContainsPropertyEquations
+    public abstract partial class Step : NamedClass, IContainsEquations, IContainsPropertyEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryOutput> _historyOutputs;             //ISerializable
-        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, FieldOutput> _fieldOutputs;                 //ISerializable
-        [PmxKey(2)] protected CaeGlobals.OrderedDictionary<string, BoundaryCondition> _boundaryConditions;     //ISerializable
-        [PmxKey(3)] protected CaeGlobals.OrderedDictionary<string, Load> _loads;                               //ISerializable
-        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, DefinedField> _definedFields;               //ISerializable
-        [PmxKey(5)] protected bool _runAnalysis;                                                    //ISerializable
-        [PmxKey(6)] protected bool _perturbation;                                                   //ISerializable
-        [PmxKey(7)] protected bool _nlgeom;                                                         //ISerializable
-        [PmxKey(8)] protected int _maxIncrements;                                                   //ISerializable
-        [PmxKey(9)] protected IncrementationTypeEnum _incrementationType;                           //ISerializable
-        [PmxKey(10)] protected SolverTypeEnum _solverType;                                           //ISerializable
-        [PmxKey(11)] protected int _outputFrequency;                                                 //ISerializable
-        [PmxKey(12)] protected StepControls _stepControls;                                           //ISerializable
+        [PmxKey(0)] protected CaeGlobals.OrderedDictionary<string, HistoryOutput> _historyOutputs;
+        [PmxKey(1)] protected CaeGlobals.OrderedDictionary<string, FieldOutput> _fieldOutputs;
+        [PmxKey(2)] protected CaeGlobals.OrderedDictionary<string, BoundaryCondition> _boundaryConditions;
+        [PmxKey(3)] protected CaeGlobals.OrderedDictionary<string, Load> _loads;
+        [PmxKey(4)] protected CaeGlobals.OrderedDictionary<string, DefinedField> _definedFields;
+        [PmxKey(5)] protected bool _runAnalysis;
+        [PmxKey(6)] protected bool _perturbation;
+        [PmxKey(7)] protected bool _nlgeom;
+        [PmxKey(8)] protected int _maxIncrements;
+        [PmxKey(9)] protected IncrementationTypeEnum _incrementationType;
+        [PmxKey(10)] protected SolverTypeEnum _solverType;
+        [PmxKey(11)] protected int _outputFrequency;
+        [PmxKey(12)] protected StepControls _stepControls;
         [PmxKey(13)] protected PropertyEquations _propertyEquations;
 
 
@@ -118,56 +117,6 @@ namespace CaeModel
             _outputFrequency = int.MinValue;
             _stepControls = new StepControls();
         }
-        public Step(SerializationInfo info, StreamingContext context)
-            :base(info, context)
-        {
-            _incrementationType = IncrementationTypeEnum.Automatic;         // Compatibility for version v.0.9.0
-            // Compatibility for version v.1.3.5
-            _runAnalysis = true;
-            _outputFrequency = int.MinValue;
-            
-            //
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_historyOutputs":
-                        _historyOutputs = (CaeGlobals.OrderedDictionary<string, HistoryOutput>)entry.Value; break;
-                    case "_fieldOutputs":
-                        _fieldOutputs = (CaeGlobals.OrderedDictionary<string, FieldOutput>)entry.Value; break;
-                    case "_boundayConditions":  // Compatibility for version v.1.3.5
-                    case "_boundaryConditions":
-                        _boundaryConditions = (CaeGlobals.OrderedDictionary<string, BoundaryCondition>)entry.Value; break;
-                    case "_loads":
-                        _loads = (CaeGlobals.OrderedDictionary<string, Load>)entry.Value; break;
-                    case "_definedFields":
-                        _definedFields = (CaeGlobals.OrderedDictionary<string, DefinedField>)entry.Value; break;
-                    case "_runAnalysis":
-                        _runAnalysis = (bool)entry.Value; break;
-                    case "_perturbation":
-                        _perturbation = (bool)entry.Value; break;
-                    case "_nlgeom":
-                        _nlgeom = (bool)entry.Value; break;
-                    case "_maxIncrements":
-                        _maxIncrements = (int)entry.Value; break;
-                    case "_incrementationType":
-                        _incrementationType = (IncrementationTypeEnum)entry.Value; break;
-                    case "_solverType":
-                        _solverType = (SolverTypeEnum)entry.Value; break;
-                    case "_outputFrequency":
-                        _outputFrequency = (int)entry.Value; break;
-                    case "_stepControls":
-                        _stepControls = (StepControls)entry.Value; break;
-                        //default:
-                        //    throw new NotSupportedException();
-                }
-            }
-            // Compatibility for version v.1.0.0
-            if (_definedFields == null)
-                _definedFields = new CaeGlobals.OrderedDictionary<string, DefinedField>("Defined Fields", StringComparer.OrdinalIgnoreCase);
-            // Compatibility for version v.2.0.9
-            if (_stepControls == null) _stepControls = new StepControls();
-        }
 
 
         // Methods                                                                                                                  
@@ -180,6 +129,10 @@ namespace CaeModel
             _fieldOutputs.Add(fieldOutput.Name, fieldOutput);
         }
         public abstract bool IsPerturbationSupported();
+        public virtual bool IsNlgeomSupported()
+        {
+            return false;
+        }
         public abstract bool IsBoundaryConditionSupported(BoundaryCondition boundaryCondition);
         public bool AddBoundaryCondition(BoundaryCondition boundaryCondition)
         {

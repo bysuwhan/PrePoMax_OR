@@ -27,7 +27,6 @@ namespace PrePoMax.Forms
         // Variables                                                                                                                      
         [PmxKey(0)] private DynamicCustomTypeDescriptor _dctd = null;
         [PmxKey(1)] private ItemSetData _pointItemSetData;
-        [PmxKey(2)] private ItemSetData _normalItemSetData;
         [PmxKey(3)] private double[] _point;
         [PmxKey(4)] private double[] _normal;
         [PmxKey(5)] private bool _lightenColors = true;
@@ -35,6 +34,7 @@ namespace PrePoMax.Forms
         [PmxKey(7)] private Color _sectionColor = Color.LightGreen;
         [PmxKey(8)] private bool _elementWise = false;
         [PmxKey(9)] private bool _hatch = false;
+        [NonSerialized] private bool _selectTwoPoints;
 
 
         // Properties                                                                                                               
@@ -77,16 +77,21 @@ namespace PrePoMax.Forms
         //
         [Category("Normal direction")]
         [OrderedDisplayName(0, 10, "Select the normal vector")]
-        [DescriptionAttribute("Select the plane normal as a vector between two points.")]
+        [DescriptionAttribute("Select two points in the 3D view that define the plane normal, or choose the direction of " +
+                              "a coordinate axis from the list. Choose Reverse to flip the current normal.")]
         [EditorAttribute(typeof(SinglePointDataEditor), typeof(UITypeEditor))]
         [Id(1, 2)]
-        public ItemSetData NormalItemSet
+        public string NormalDirection
         {
-            get { return _normalItemSetData; }
+            get
+            {
+                return (_selectTwoPoints ? null : DirectionNames.GetAxisName(_normal)) ?? DirectionNames.TwoPoints;
+            }
             set
             {
-                if (value != _normalItemSetData)
-                    _normalItemSetData = value;
+                double[] normal;
+                if (DirectionNames.TryGetDirection(value, _normal, out normal)) Normal = normal;
+                else if (value == DirectionNames.TwoPoints) _selectTwoPoints = true;
             }
         }
         //
@@ -95,21 +100,21 @@ namespace PrePoMax.Forms
         [Description("X component of the normal direction.")]
         [TypeConverter(typeof(StringLengthConverter))]
         [Id(2, 2)]
-        public double Nx { get { return _normal[0]; } set { _normal[0] = value; } }
+        public double Nx { get { return _normal[0]; } set { SetNormalComponent(0, value); } }
         //
         [Category("Normal direction")]
         [OrderedDisplayName(2, 10, "Y")]
         [Description("Y component of the normal direction.")]
         [TypeConverter(typeof(StringLengthConverter))]
         [Id(3, 2)]
-        public double Ny { get { return _normal[1]; } set { _normal[1] = value; } }
+        public double Ny { get { return _normal[1]; } set { SetNormalComponent(1, value); } }
         //
         [Category("Normal direction")]
         [OrderedDisplayName(3, 10, "Z")]
         [Description("Z component of the normal direction.")]
         [TypeConverter(typeof(StringLengthConverter))]
         [Id(4, 2)]
-        public double Nz { get { return _normal[2]; } set { _normal[2] = value; } }
+        public double Nz { get { return _normal[2]; } set { SetNormalComponent(2, value); } }
         //
         //
         [Category("Appearance")]
@@ -174,7 +179,15 @@ namespace PrePoMax.Forms
         [Browsable(false)]
         public double[] Point { get { return _point; } set { _point = value; } }
         [Browsable(false)]
-        public double[] Normal { get { return _normal; } set { _normal = value; } }
+        public double[] Normal
+        {
+            get { return _normal; }
+            set
+            {
+                _normal = value;
+                _selectTwoPoints = false;
+            }
+        }
 
 
         // Constructors                                                                                                             
@@ -189,8 +202,8 @@ namespace PrePoMax.Forms
             _pointItemSetData = new ItemSetData(); // needed to display ItemSetData.ToString()
             _pointItemSetData.ToStringType = ItemSetDataToStringType.SelectSinglePoint;
             //
-            _normalItemSetData = new ItemSetData(); // needed to display ItemSetData.ToString()
-            _normalItemSetData.ToStringType = ItemSetDataToStringType.SelectTwoPoints;
+            DirectionNames.SetStandardValues(_dctd.GetProperty(nameof(NormalDirection)),
+                                             new string[] { DirectionNames.TwoPoints }, 3, true);
             //
             _dctd.RenameBooleanPropertyToYesNo(nameof(LightenColors));
             _dctd.RenameBooleanPropertyToYesNo(nameof(UseSingleColor));
@@ -205,7 +218,12 @@ namespace PrePoMax.Forms
         public void Clear()
         {
             _point = new double[] { 0, 0, 0 };
-            _normal = new double[] { 1, 0, 0 };
+            Normal = new double[] { 1, 0, 0 };
+        }
+        private void SetNormalComponent(int axisId, double value)
+        {
+            _normal[axisId] = value;
+            _selectTwoPoints = false;
         }
         private void UpdateVisibility()
         {

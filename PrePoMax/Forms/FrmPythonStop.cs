@@ -49,10 +49,26 @@ namespace PrePoMax.Forms
         public FrmPythonStop(PythonStopWatchdog watchdog, Rectangle ownerBounds)
         {
             InitializeComponent();
+            UserControls.DarkTheme.Apply(this);
             UserControls.FormDpiScaler.Attach(this);
             //
             _watchdog = watchdog;
             _ownerBounds = ownerBounds;
+        }
+
+
+        // Overrides                                                                                                                
+        protected override void SetVisibleCore(bool value)
+        {
+            bool cloaked = CaeGlobals.PaintedShow.Begin(this, value);
+            try
+            {
+                base.SetVisibleCore(value);
+            }
+            finally
+            {
+                CaeGlobals.PaintedShow.End(this, cloaked);
+            }
         }
 
 

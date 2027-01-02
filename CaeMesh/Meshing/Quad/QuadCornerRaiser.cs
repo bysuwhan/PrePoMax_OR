@@ -226,7 +226,7 @@ namespace CaeMesh
             }
             return GetDistance(start, point) / size;
         }
-        private static bool TryGetTangents(double[] normal, out double[] first, out double[] second)
+        internal static bool TryGetTangents(double[] normal, out double[] first, out double[] second)
         {
             first = null;
             second = null;

@@ -9,19 +9,18 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 
 namespace CaeModel
 {
     [PmxType(3014)]
-    public class KinematicCoupling : Coupling // ISerializable must be here
+    public partial class KinematicCoupling : Coupling
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private bool _u1;                           //ISerializable
-        [PmxKey(1)] private bool _u2;                           //ISerializable
-        [PmxKey(2)] private bool _u3;                           //ISerializable
+        [PmxKey(0)] private bool _u1;
+        [PmxKey(1)] private bool _u2;
+        [PmxKey(2)] private bool _u3;
 
 
         // Properties                                                                                                               
@@ -38,25 +37,6 @@ namespace CaeModel
             U1 = true;
             U2 = true;
             U3 = true;
-        }
-        public KinematicCoupling(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_u1":
-                        _u1 = (bool)entry.Value; break;
-                    case "_u2":
-                        _u2 = (bool)entry.Value; break;
-                    case "_u3":
-                        _u3 = (bool)entry.Value; break;
-                    //
-                    default:
-                        break;
-                }
-            }
         }
 
 

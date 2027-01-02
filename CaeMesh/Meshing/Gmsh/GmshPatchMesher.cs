@@ -967,11 +967,17 @@ namespace CaeMesh
                                      out cornerIndices);
             if (face.HasSmoothOpenings && QuadSmoothing.CountFoldedElements(pointArray, quadArray, 1) > 0)
                 PatchFan.Relax(pointArray, neighbours, quadArray, numOfBoundaryNodes, face.HasThinWeb);
+            // Neither smoothing nor changing the opposite node can improve a corner whose two
+            // edges are fixed. Leave these planar grids to the normal row trials and free-mesh fallback.
+            bool folded = QuadSmoothing.CountFoldedElements(pointArray, quadArray, 1) > 0;
+            bool blocked = chart == null && !folded && !face.HasSmoothOpenings && !face.HasScallops &&
+                           !face.HasWindow && !face.HasRoundRim &&
+                           HasPoorFixedCorner(pointArray, quadArray, numOfBoundaryNodes);
             // A strip shorter than a single edge interval may remain folded in the chart.
             // Avoid an unbounded condition-energy step. Recover it on the surface with movable rim stations.
-            if (!face.HasScallops || QuadSmoothing.CountFoldedElements(pointArray, quadArray, 1) == 0)
+            if (!blocked && (!face.HasScallops || !folded))
             {
-                if (QuadSmoothing.CountFoldedElements(pointArray, quadArray, 1) > 0)
+                if (folded)
                     QuadSmoothing.Untangle(pointArray, neighbours, quadArray, cornerStart, cornerQuads, cornerIndices,
                                            numOfBoundaryNodes, 1);
                 QuadSmoothing.LowerConditionEnergy(pointArray, neighbours, quadArray, cornerStart, cornerQuads,
@@ -1009,6 +1015,19 @@ namespace CaeMesh
                 mesh.MinScaledJacobian = minScaledJacobianInSpace;
             }
             return mesh;
+        }
+        private static bool HasPoorFixedCorner(double[][] points, int[][] quads, int numOfBoundaryNodes)
+        {
+            foreach (int[] quad in quads)
+            {
+                for (int c = 0; c < 4; c++)
+                {
+                    if (quad[c] >= numOfBoundaryNodes || quad[(c + 1) % 4] >= numOfBoundaryNodes ||
+                        quad[(c + 3) % 4] >= numOfBoundaryNodes) continue;
+                    if (QuadSmoothing.GetScaledJacobian(points, quad, c, 1) < MinScaledJacobian) return true;
+                }
+            }
+            return false;
         }
         /// <summary>
         /// Lays the face as one transition strip between the four corners it names, by the plan of its counts and of the
@@ -1394,7 +1413,7 @@ namespace CaeMesh
         /// </summary>
         private static int CountRepeatedEdges(int[][] quads)
         {
-            HashSet<long> directedEdges = new HashSet<long>();
+            HashSet<long> directedEdges = new HashSet<long>(MeshEdgeComparer.Instance);
             int count = 0;
             foreach (var quad in quads)
             {

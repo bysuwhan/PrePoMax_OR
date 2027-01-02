@@ -22,7 +22,7 @@ using PrePoMax.Python.Journal;
 namespace PrePoMax.Commands
 {
     [PmxType(10061)]
-    class CFlipFaceOrientations : PreprocessCommand
+    class CFlipFaceOrientations : PreprocessCommand, ICommandWithSelections
     {
         // Variables                                                                                                                
         [PmxKey(0)] private GeometrySelection _geometrySelection;
@@ -41,6 +41,10 @@ namespace PrePoMax.Commands
         {
             receiver.FlipFaceOrientations(_geometrySelection.DeepClone());
             return true;
+        }
+        public Selection[] GetSelections()
+        {
+            return new Selection[] { _geometrySelection.CreationData };
         }
         public override void ToPython(PythonJournalWriter writer)
         {

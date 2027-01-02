@@ -32,7 +32,7 @@ namespace CaeGlobals
         {
             _objects = new List<object>();
             _completedWithCallbacks = new List<KeyValuePair<object, PmxClassPlan>>();
-            _streamingContext = new StreamingContext(StreamingContextStates.All);
+            _streamingContext = default(StreamingContext);
         }
 
 

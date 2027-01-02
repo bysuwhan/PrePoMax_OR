@@ -14,21 +14,20 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.Drawing;
 
 namespace CaeModel
 {
     [PmxType(3204)]
-    public abstract class SectionData : NamedClass, IMultiRegion
+    public abstract partial class SectionData : NamedClass, IMultiRegion
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _materialName;               //ISerializable
-        [PmxKey(1)] private string _regionName;                 //ISerializable
-        [PmxKey(2)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(3)] private int[] _creationIds;                 //ISerializable
-        [PmxKey(4)] private Selection _creationData;            //ISerializable
-        [PmxKey(5)] private double _thickness;                  //ISerializable
+        [PmxKey(0)] private string _materialName;
+        [PmxKey(1)] private string _regionName;
+        [PmxKey(2)] private RegionTypeEnum _regionType;
+        [PmxKey(3)] private int[] _creationIds;
+        [PmxKey(4)] private Selection _creationData;
+        [PmxKey(5)] private double _thickness;
 
 
         // Properties                                                                                                               
@@ -50,30 +49,6 @@ namespace CaeModel
             _creationIds = null;
             _creationData = null;
             _thickness = thickness;
-        }
-        public SectionData(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_materialName":
-                        _materialName = (string)entry.Value; break;
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_thickness":
-                        _thickness = (double)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

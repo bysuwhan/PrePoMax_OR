@@ -29,12 +29,17 @@ namespace CaeMesh
         private const int _minNumOfPoints = 8;
         private const double _stepTolerance = 1E-12;
         private const double _maxSurfaceDistance = 1E-4;
+        private const double AxialTolerance = 1E-5;
         private const double _seamTolerance = 1E-6;
         private static readonly double[] _cellShares = new double[] { 0.382, 0.17 };
         private readonly int _surfaceId;
         private readonly double[] _low;
         private readonly double[] _high;
         private readonly bool[] _closed;
+        private double[] _rimCenter;
+        private double[] _axis;
+        private double _height;
+        private double _margin;
         private double _cellSize;
         private double[] _gridXyz;
         private double[] _gridUv;
@@ -108,6 +113,46 @@ namespace CaeMesh
             string type = Gmsh.Model.GetType(2, surfaceId);
             return type == "Plane" || type == "Cylinder" || type == "Cone" || type == "Sphere" || type == "Torus" ||
                    type == "Discrete surface";
+        }
+        /// <summary>
+        /// On a cone or cylinder the height along the axis is linear in v. Find the centers of the end circles
+        /// from opposite points on each. Leave shorter arcs and nearly flat faces to gmsh.
+        /// </summary>
+        public void SetAxialBounds(double size)
+        {
+            if (!IsValid || _high[0] - _low[0] < Math.PI || !(size > 0)) return;
+            string type = Gmsh.Model.GetType(2, _surfaceId);
+            if (type != "Cone" && type != "Cylinder") return;
+            double u = _low[0];
+            double[] uv = new double[] { u, _low[1], u + Math.PI, _low[1], u, _high[1], u + Math.PI, _high[1] };
+            Gmsh.Model.GetValue(2, _surfaceId, uv, out double[] points);
+            if (points == null || points.Length != 12) return;
+            double[] axis = new double[3];
+            double[] center = new double[3];
+            double length2 = 0;
+            double scale = size;
+            for (int d = 0; d < 3; d++)
+            {
+                center[d] = 0.5 * (points[d] + points[d + 3]);
+                axis[d] = 0.5 * (points[d + 6] + points[d + 9]) - center[d];
+                length2 += axis[d] * axis[d];
+                scale = Math.Max(scale, Math.Abs(center[d]));
+            }
+            double height = Math.Sqrt(length2);
+            if (!(height > AxialTolerance * scale) || double.IsInfinity(height)) return;
+            for (int d = 0; d < 3; d++) axis[d] /= height;
+            _axis = axis;
+            _rimCenter = center;
+            _height = height;
+            // Give points near a rim to gmsh, including on faces smaller than the CAD tolerance.
+            _margin = Math.Max(1E-6, AxialTolerance * size);
+        }
+        public bool IsOutsideAxialBounds(double[] points, int offset)
+        {
+            if (_axis == null) return false;
+            double distance = 0;
+            for (int d = 0; d < 3; d++) distance += (points[offset + d] - _rimCenter[d]) * _axis[d];
+            return distance < -_margin || distance > _height + _margin;
         }
         /// <summary>
         /// Whether a point is so far from every point of the grid that it cannot lie on the surface. gmsh takes milliseconds

@@ -63,7 +63,11 @@ namespace CaeMesh
         private static SubmapFace GetWithoutLattice(SubmapFace region)
         {
             return new SubmapFace(region.FaceId, region.VertexNodeIds, region.EdgeIds, null, region.VertexAnglesDeg, null,
-                                  region.Holes) { Stations = region.Stations };
+                                  region.Holes)
+            {
+                Stations = region.Stations,
+                IsFrameRegion = region.IsFrameRegion
+            };
         }
         /// <summary>
         /// Takes the lattice from the given regions of the face as from those of this layout (Release).

@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 
 namespace CaeGlobals
@@ -202,7 +203,7 @@ namespace CaeGlobals
                 entry.Value.SetValue(target, ReadValue(value, entry.Value.FieldType, entry.Value.GetValue(target), depth + 1));
             }
             // A type checks the values it was given as it does after the binary formatter read it
-            StreamingContext context = new StreamingContext(StreamingContextStates.All);
+            StreamingContext context = default(StreamingContext);
             for (Type level = target.GetType(); level != null && level != typeof(object); level = level.BaseType)
             {
                 foreach (var method in level.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
@@ -308,7 +309,7 @@ namespace CaeGlobals
             ConstructorInfo constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                                                               null, Type.EmptyTypes, null);
             if (constructor != null) return constructor.Invoke(null);
-            return FormatterServices.GetUninitializedObject(type);
+            return RuntimeHelpers.GetUninitializedObject(type);
         }
     }
 }

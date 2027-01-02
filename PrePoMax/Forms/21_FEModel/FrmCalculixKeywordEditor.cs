@@ -525,7 +525,8 @@ namespace PrePoMax.Forms
             }
             Font nodeFont = emphasize ? _emphasizedKeywordFont : null;
             if (!ReferenceEquals(node.NodeFont, nodeFont)) node.NodeFont = nodeFont;
-            Color foreColor = emphasize ? SystemColors.Highlight : cltvKeywordsTree.ForeColor;
+            Color foreColor = emphasize ? SystemColors.Highlight :
+                              DarkTheme.Enabled ? DarkTheme.Text : cltvKeywordsTree.ForeColor;
             if (node.ForeColor != foreColor) cltvKeywordsTree.SetNodeForeColor(node, foreColor);
         }
         private void ExpandKeywordOverrideParentNodes(TreeNode node)

@@ -52,7 +52,7 @@ namespace APIs.Python
         bool[] GetMinMaxAnnotations();
         void ShowMinMaxAnnotations(bool showMin, bool showMax);
         //
-        string SaveImage(string fileName, bool transparentBackground, int magnification);
+        string SaveImage(string fileName, bool transparentBackground, int magnification, bool lightPicture);
         //
         bool IsExplodedViewActive();
         void ApplyExplodedView(string method, double scaleFactor, double magnification, string direction,

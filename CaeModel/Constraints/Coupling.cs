@@ -14,13 +14,12 @@ using System.Text;
 using System.Threading.Tasks;
 using CaeMesh;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 
 namespace CaeModel
 {
     [PmxType(3005)]
-    public class Coupling : Constraint, IMultiRegion // ISerializable must be here
+    public partial class Coupling : Constraint, IMultiRegion
     {
         // Variables                                                                                                                
 
@@ -37,18 +36,6 @@ namespace CaeModel
         public Coupling(string name, string referencePointName, string regionName, RegionTypeEnum regionType, bool twoD)
             : base(name, referencePointName, RegionTypeEnum.ReferencePointName, regionName, regionType, twoD)
         {
-        }
-        public Coupling(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    default:
-                        break;
-                }
-            }
         }
 
 

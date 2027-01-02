@@ -103,6 +103,15 @@ namespace vtkn
         GeometryGenerated = false;
     }
 
+    void CoorSysSymbolSet::SetDarkBackground(bool dark)
+    {
+        if (DarkBackground == dark) return;
+        DarkBackground = dark;
+        if (LabelTextProperty != nullptr) LabelTextProperty->SetColor(dark ? 0.77 : 0, dark ? 0.80 : 0, dark ? 0.84 : 0);
+        for (const auto& symbol : Symbols) symbol->Geometry.SetDarkBackground(dark);
+        GeometryGenerated = false;
+    }
+
     void CoorSysSymbolSet::SetOverrideColor(const double* color)
     {
         HasOverrideColor = color != nullptr;
@@ -123,7 +132,7 @@ namespace vtkn
         LabelSizes.clear();
         // CreateNewTextProperty of vtkControl at the label size
         LabelTextProperty = vtkSmartPointer<vtkTextProperty>::New();
-        LabelTextProperty->SetColor(0, 0, 0);
+        LabelTextProperty->SetColor(DarkBackground ? 0.77 : 0, DarkBackground ? 0.80 : 0, DarkBackground ? 0.84 : 0);
         Fonts::Apply(LabelTextProperty, false, false);
         LabelTextProperty->SetLineSpacing(1.5);
         LabelTextProperty->SetFontSize(LabelFontSize);
@@ -146,6 +155,7 @@ namespace vtkn
         symbol->Labels = labels;
         symbol->UnscaledShaftLength = shaftLength;
         symbol->Geometry.SetShaftLength(PixelScale * shaftLength);
+        symbol->Geometry.SetDarkBackground(DarkBackground);
         symbol->Geometry.SetOverrideColor(HasOverrideColor ? OverrideColor : nullptr);
         for (int i = 0; i < 3; i++)
         {

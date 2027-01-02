@@ -249,6 +249,135 @@ def test_the_picture_options():
     pmx.view.set_parameters(camera)
 
 
+# No API sets the background of the viewport, so the test reaches the view control itself, the way the dark
+# theme and the settings do
+def get_view_control():
+    from System.Reflection import BindingFlags
+    from System.Windows.Forms import Application
+    form = [form for form in Application.OpenForms if form.GetType().Name == "FrmMain"][0]
+    flags = BindingFlags.NonPublic | BindingFlags.Instance
+    return form, form.GetType().GetField("_vtk", flags).GetValue(form)
+
+
+def set_viewport_background(gradient, top, bottom):
+    from System import Action
+    form, view = get_view_control()
+    form.Invoke(Action(lambda: view.SetBackground(gradient, top, bottom, True)))
+
+
+# A light picture puts the background of the settings back afterwards, so a background the pictures are checked
+# against is written to the settings too
+def set_background(graphics, top, bottom):
+    from System import Enum
+    from vtkControl import vtkBackgroundGradient
+    graphics.BackgroundType = Enum.Parse(graphics.BackgroundType.GetType(), "Gradient")
+    graphics.TopColor = top
+    graphics.BottomColor = bottom
+    set_viewport_background(vtkBackgroundGradient.Vertical, top, bottom)
+
+
+def read_corner_brightness(path):
+    from System.Drawing import Bitmap
+    bitmap = Bitmap(path)
+    try:
+        color = bitmap.GetPixel(2, 2)
+        return (color.R + color.G + color.B) / 3.0
+    finally:
+        bitmap.Dispose()
+
+
+def test_the_light_picture():
+    from System.Drawing import Color
+    from System.Reflection import BindingFlags
+    camera = pmx.view.get_parameters()
+    pmx.view.set_orientation("Isometric")
+    pmx.view.zoom_to_fit()
+    form, view = get_view_control()
+    flags = BindingFlags.NonPublic | BindingFlags.Instance
+    controller = form.GetType().GetField("_controller", flags).GetValue(form)
+    graphics = controller.GetType().GetField("_settings", flags).GetValue(controller).Graphics
+    own = (graphics.BackgroundType, graphics.TopColor, graphics.BottomColor, graphics.BackgroundGradient)
+    refused = os.path.join(TEMPORARY_FOLDER, "PyTest_View_Light_Refused.png")
+    try:
+        # A picture of a dark viewport is light unless it is asked for as the viewport shows it
+        set_background(graphics, Color.FromArgb(39, 39, 39), Color.FromArgb(72, 72, 72))
+        light = pmx.view.save_image()
+        check(read_corner_brightness(light) > 200, "a picture of a dark viewport must be light by default: " +
+              str(read_corner_brightness(light)))
+        os.remove(light)
+        shown = pmx.view.save_image(None, False, 1, False)
+        check(read_corner_brightness(shown) < 100, "a picture that is not light must show the dark viewport: " +
+              str(read_corner_brightness(shown)))
+        os.remove(shown)
+        named = pmx.view.save_image(None, light_picture=True)
+        check(read_corner_brightness(named) > 200, "the argument must be taken by its name")
+        os.remove(named)
+        # The viewport the user is looking at must be dark again after a light picture
+        again = pmx.view.save_image(None, light_picture=False)
+        check(read_corner_brightness(again) < 100, "the dark viewport must be put back after a light picture: " +
+              str(read_corner_brightness(again)))
+        os.remove(again)
+        # A light picture combines with the other two options
+        both = pmx.view.save_image(None, True, 2, True)
+        plain = pmx.view.save_image(None, False, 1, False)
+        width, height, color_type = read_png_header(plain)
+        check(read_png_header(both) == (2 * width, 2 * height, 6),
+              "a light picture must combine with the other options: " + str(read_png_header(both)))
+        os.remove(both)
+        os.remove(plain)
+        check_raises(lambda: pmx.view.save_image(refused, False, 1, "maybe"), "a light picture must be a boolean")
+        check(not os.path.exists(refused), "a refused picture must write nothing: " + refused)
+        # A light viewport is pictured as it is either way
+        set_background(graphics, Color.Gainsboro, Color.WhiteSmoke)
+        for light_picture in [True, False]:
+            path = pmx.view.save_image(None, False, 1, light_picture)
+            check(read_corner_brightness(path) > 200, "a light viewport must give a light picture: " +
+                  str(read_corner_brightness(path)))
+            os.remove(path)
+    finally:
+        graphics.BackgroundType = own[0]
+        graphics.TopColor = own[1]
+        graphics.BottomColor = own[2]
+        set_viewport_background(own[3], own[1], own[2])
+    pmx.view.set_parameters(camera)
+
+
+# The largest difference between the pixels at the left and right borders and the background next to them
+def read_border_difference(path):
+    from System.Drawing import Bitmap
+    bitmap = Bitmap(path)
+    try:
+        width, height = bitmap.Width, bitmap.Height
+        largest = 0
+        for column, inner in [(0, 4), (width - 1, width - 5)]:
+            for row in range(height // 10, 9 * height // 10, 7):
+                border, beside = bitmap.GetPixel(column, row), bitmap.GetPixel(inner, row)
+                largest = max(largest, abs(border.R - beside.R), abs(border.G - beside.G), abs(border.B - beside.B))
+        return largest
+    finally:
+        bitmap.Dispose()
+
+
+def test_the_picture_border_with_ambient_occlusion():
+    from System import Action
+    camera = pmx.view.get_parameters()
+    form, view = get_view_control()
+    try:
+        form.Invoke(Action(lambda: view.SetAmbientOcclusion(True, 0.05, 64, True)))
+        pmx.view.set_orientation("Isometric")
+        pmx.view.zoom_to_fit()
+        # Every tile of a magnified picture cuts the model, which must not show at the opposite border of the tile
+        for magnification in [1, 2, 3]:
+            path = pmx.view.save_image(None, False, magnification)
+            difference = read_border_difference(path)
+            check(difference <= 2, "the borders of a picture magnified by %d must look like the background: %d" %
+                  (magnification, difference))
+            os.remove(path)
+    finally:
+        form.Invoke(Action(lambda: view.SetAmbientOcclusion(False, 0.05, 64, True)))
+        pmx.view.set_parameters(camera)
+
+
 def test_the_deformation():
     for name in ["Undeformed", "TrueScale", "Automatic", "Automatic2", "UserDefined"]:
         pmx.view.deformation_type = name
@@ -495,6 +624,8 @@ def main():
         test_the_annotations()
         test_the_picture()
         test_the_picture_options()
+        test_the_light_picture()
+        test_the_picture_border_with_ambient_occlusion()
         test_a_result_opened_by_the_api()
     finally:
         shutil.rmtree(TEMPORARY_FOLDER, ignore_errors=True)

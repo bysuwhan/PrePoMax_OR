@@ -10,7 +10,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Threading.Tasks;
 using CaeGlobals;
@@ -18,12 +17,12 @@ using CaeGlobals;
 namespace CaeModel
 {
     [PmxType(3198)]
-    public class LinearSpringSectionData : SectionData
+    public partial class LinearSpringSectionData : SectionData
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _direction;                 //ISerializable
-        [PmxKey(1)] private int _secondDirection;           //ISerializable
-        [PmxKey(2)] private double _stiffness;              //ISerializable
+        [PmxKey(0)] private int _direction;
+        [PmxKey(1)] private int _secondDirection;
+        [PmxKey(2)] private double _stiffness;
 
 
         // Properties                                                                                                               
@@ -44,27 +43,6 @@ namespace CaeModel
             _direction = direction;
             _secondDirection = secondDirection;
             _stiffness= stiffness;
-        }
-        public LinearSpringSectionData(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_direction":
-                        _direction = (int)entry.Value;
-                        break;
-                    case "_secondDirection":
-                        _secondDirection = (int)entry.Value;
-                        break;
-                    case "_stiffness":
-                        _stiffness = (double)entry.Value;
-                        break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

@@ -27,6 +27,7 @@ namespace PrePoMax
         SelectThreePoints,
     }
 
+    [TypeConverter(typeof(SinglePointDataConverter))]
     public class ItemSetData
     {
         // Variables                                                                                                                

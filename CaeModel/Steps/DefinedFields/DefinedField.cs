@@ -15,21 +15,20 @@ using System.Threading.Tasks;
 using CaeMesh;
 using System.ComponentModel;
 using CaeGlobals;
-using System.Runtime.Serialization;
 using System.Drawing;
 
 namespace CaeModel
 {
     [PmxType(3228)]
-    public class DefinedField : NamedClass, IMultiRegion, IContainsEquations
+    public partial class DefinedField : NamedClass, IMultiRegion, IContainsEquations
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private string _regionName;                 //ISerializable
-        [PmxKey(1)] private RegionTypeEnum _regionType;         //ISerializable
-        [PmxKey(2)] private int[] _creationIds;                 //ISerializable
-        [PmxKey(3)] private Selection _creationData;            //ISerializable
-        [PmxKey(4)] protected string _amplitudeName;            //ISerializable
-        [PmxKey(5)] private Color _color;                       //ISerializable
+        [PmxKey(0)] private string _regionName;
+        [PmxKey(1)] private RegionTypeEnum _regionType;
+        [PmxKey(2)] private int[] _creationIds;
+        [PmxKey(3)] private Selection _creationData;
+        [PmxKey(4)] protected string _amplitudeName;
+        [PmxKey(5)] private Color _color;
 
 
         // Properties                                                                                                               
@@ -74,30 +73,6 @@ namespace CaeModel
             _creationData = null;
             _amplitudeName = null;
             _color = DefaultColor;
-        }
-        public DefinedField(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName":
-                        _regionName = (string)entry.Value; break;
-                    case "_regionType":
-                        _regionType = (RegionTypeEnum)entry.Value; break;
-                    case "_creationIds":
-                        _creationIds = (int[])entry.Value; break;
-                    case "_creationData":
-                        _creationData = (Selection)entry.Value; break;
-                    case "_amplitudeName":
-                        _amplitudeName = (string)entry.Value; break;
-                    case "_color":
-                        _color = (Color)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
         // Methods                                                                                                                  

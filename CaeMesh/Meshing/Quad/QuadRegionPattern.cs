@@ -254,22 +254,29 @@ namespace CaeMesh
                 numOfReflexes[i + 1] = numOfReflexes[i] + (turns[i] > 2 ? 1 : 0);
                 size += GetDistance(loop[i], loop[(i + 1) % n]) / n;
             }
+            if (both && numOfReflexes[n] > 2)
+                return Array.Empty<((int, int, int, int, int), bool)>();
             Span<int> lengths = stackalloc int[5];
             var lines = new List<(int Count, double Offset, (int, int, int, int, int) Line, bool First)>();
             for (int i = 0; i < n; i++)
             {
-                if (turns[i] < 2) continue;
+                if (turns[i] < 2 || both && numOfReflexes[n] == 2 && turns[i] == 2) continue;
                 for (int j = i + 2; j < n; j++)
                 {
                     if (turns[j] < 2 || n - j + i < 2) continue;
-                    double distance = GetDistance(loop[i], loop[j]);
-                    int k = Math.Max(1, (int)(distance / size));
-                    if ((j - i + k) % 2 == 1) k++;
-                    double offset = Math.Abs(Math.Log(distance / (k * size))) + (both ? 0.1 * Math.Abs(2 * (j - i) - n) / n : 0);
                     int inside = numOfReflexes[j] - numOfReflexes[i + 1];
                     int outside = numOfReflexes[n] - numOfReflexes[j + 1] + numOfReflexes[i];
                     int cornersInside = numOfCorners[j] - numOfCorners[i + 1];
                     int cornersOutside = corners.Length - cornersInside;
+                    // A pattern has three to five corners and no reflex between the ends of the cut.
+                    // Each end can supply at most one corner per part. Test this before measuring the line.
+                    bool canFirst = inside == 0 && cornersInside >= 1 && cornersInside <= 5;
+                    bool canSecond = outside == 0 && cornersOutside >= 1 && cornersOutside <= 5;
+                    if (both ? !canFirst || !canSecond : !canFirst && !canSecond) continue;
+                    double distance = GetDistance(loop[i], loop[j]);
+                    int k = Math.Max(1, (int)(distance / size));
+                    if ((j - i + k) % 2 == 1) k++;
+                    double offset = Math.Abs(Math.Log(distance / (k * size))) + (both ? 0.1 * Math.Abs(2 * (j - i) - n) / n : 0);
                     for (int x = 1; x < turns[i]; x++)
                     {
                         for (int y = 1; y < turns[j]; y++)
@@ -280,11 +287,11 @@ namespace CaeMesh
                             int second = -1;
                             int numOfSides = cornersInside + (x == 1 ? 1 : 0) + (y == 1 ? 1 : 0);
                             int numOfRestSides = cornersOutside + (restX == 1 ? 1 : 0) + (restY == 1 ? 1 : 0);
-                            if (inside == 0 && numOfSides >= 3 && numOfSides <= 5)
+                            if (canFirst && numOfSides >= 3 && numOfSides <= 5)
                                 first = CountIrregularNodes(GetPartLengths(corners, numOfCorners[i + 1], cornersInside, i, j - i,
                                                                            k, x, y, n, lengths));
                             if (both && first < 0) continue;
-                            if (outside == 0 && numOfRestSides >= 3 && numOfRestSides <= 5)
+                            if (canSecond && numOfRestSides >= 3 && numOfRestSides <= 5)
                                 second = CountIrregularNodes(GetPartLengths(corners, numOfCorners[j + 1], cornersOutside, j,
                                                                             n - j + i, k, restY, restX, n, lengths));
                             var line = (i, j, k, x, y);

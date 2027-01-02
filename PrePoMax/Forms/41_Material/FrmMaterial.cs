@@ -125,6 +125,8 @@ namespace PrePoMax.Forms
             {
                 dgvData.HidePlot();
                 _frmHyperelasticPlot.Hide();
+                // The next material opens in the full editor
+                if (!_preview) _useSimpleEditor = false;
             }
         }
         private void TabPage_Paint(object sender, PaintEventArgs e)
@@ -514,7 +516,6 @@ namespace PrePoMax.Forms
                 ShowMaterial();
             }
             // Simple material editor
-            int delta;
             if (_useSimpleEditor)
             {                
                 if (_materialToEditName == null)
@@ -527,18 +528,9 @@ namespace PrePoMax.Forms
                     lvAddedProperties.Select();
                     lvAddedProperties_SelectedIndexChanged(null, null);
                 }
-                delta = tcProperties.Top - labAvailable.Top;
-                tcProperties.Top = labAvailable.Top;
-                tcProperties.Height += delta;
-                this.Height -= delta;
+                SetTopOfProperties(labAvailable.Top);
             }
-            else
-            {
-                delta = (tvProperties.Bottom + LogicalToDeviceUnits(5)) - tcProperties.Top;
-                tcProperties.Top = tvProperties.Bottom + LogicalToDeviceUnits(5);
-                tcProperties.Height -= delta;
-                this.Height += delta;
-            }
+            else SetTopOfProperties(tvProperties.Bottom + LogicalToDeviceUnits(5));
             //
             _controller.SetSelectByToOff();
             //
@@ -546,6 +538,21 @@ namespace PrePoMax.Forms
             dgvData.BuildAutocompleteMenu(_controller.GetAllParameterNames());
             //
             return true;
+        }
+        private void SetTopOfProperties(int top)
+        {
+            int delta = top - tcProperties.Top;
+            if (delta == 0) return;
+            //
+            int bottomDistance = gbProperties.Height - tcProperties.Bottom;
+            // The minimum height follows the height, otherwise it stops the form of the simple editor
+            Size minimumSize = new Size(MinimumSize.Width, MinimumSize.Height + delta);
+            if (delta < 0) MinimumSize = minimumSize;
+            Height += delta;
+            MinimumSize = minimumSize;
+            tcProperties.SetBounds(tcProperties.Left, top, tcProperties.Width, gbProperties.Height - bottomDistance - top);
+            //
+            UserControls.FormDpiScaler.UpdateBounds(this);
         }
         public void ShowMaterial()
         {

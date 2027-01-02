@@ -193,9 +193,6 @@
   <data name="Material" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Icons\Material\Material.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
-  <data name="SymbolsOn" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Icons\View\SymbolsOn.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
-  </data>
   <data name="Vector_plot" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Icons\Results\Vector_plot.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
@@ -210,6 +207,9 @@
   </data>
   <data name="Show" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Icons\Common\Show.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="ShowOnly" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Icons\Common\ShowOnly.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Vertical" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Icons\View\Vertical.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
@@ -309,9 +309,6 @@
   </data>
   <data name="Undeformed_Wireframe" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Icons\Results\Undeformed_Wireframe.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
-  </data>
-  <data name="SymbolsOff" type="System.Resources.ResXFileRef, System.Windows.Forms">
-    <value>..\Icons\View\SymbolsOff.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
   <data name="Deformed" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Icons\Results\Deformed.ico;System.Drawing.Bitmap, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>

@@ -38,8 +38,9 @@ namespace PrePoMax
         //
         [CategoryAttribute("Data")]
         [OrderedDisplayName(3, 10, "Offset")]
-        [DescriptionAttribute("Set the offset of the membrane mid-surface in regard to the selected geometry. "
-                              + "The unit is the membrane thickness.")]
+        [DescriptionAttribute("Set the offset of the selected geometry from the membrane mid-surface, positive in the direction " +
+                              "of the membrane normal. With 0.5 the selected geometry is the top surface of the membrane. " +
+                              "The unit is the membrane thickness.")]
         [TypeConverter(typeof(EquationConverter<StringDoubleConverter>))]
         public EquationString Offset
         {

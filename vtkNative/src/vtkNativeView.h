@@ -81,7 +81,7 @@ namespace vtkn
         void SetSize(int width, int height);
         void GetSize(int& width, int& height);
         void SetEventCallback(vtkn_event_callback callback, void* userData);
-        void SetBackground(bool gradient, const double* top, const double* bottom);
+        void SetBackground(int gradient, const double* top, const double* bottom);
         void SetAntiAliasing(bool antiAliasing);
         // The display pixels of a pixel at 96 DPI (vtkNativeView.cpp): the sizes in pixels of what the view draws
         // are given at 96 DPI and drawn scaled by it
@@ -155,7 +155,7 @@ namespace vtkn
         void SetExplodedViewOffsets(const std::map<std::string, std::array<double, 3>>& offsets);
         void SetAnimationFrame(int frameNumber);
         void SetAnimationFrame(int frameNumber, int nextFrameNumber, double weight);
-        void RenderToPng(const std::string& fileName, bool transparentBackground, int magnification);
+        void RenderToPng(const std::string& fileName, bool transparentBackground, int magnification, bool drawScene);
         void CreateSectionView(const vtkn_section_view& sectionView);
         void RemoveSectionView();
         void AddCaption(const std::string& name, const std::string& caption, const double position[3],
@@ -490,6 +490,8 @@ namespace vtkn
             vtkSmartPointer<vtkTextMapper> TextMapper;
         };
         vtkRenderer* GetCaptionRenderer(vtkn_layer layer);
+        bool DarkBackground = false;
+        void SetDarkBackground(bool dark);
         void AddCaptionEntry(CaptionEntry entry);
         void RemoveCaptions(vtkn_layer layer, const std::set<std::string>* names);
         void ApplyCaptionSelectionFormatting(CaptionEntry& entry);

@@ -9,7 +9,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.Serialization;
 using CaeGlobals;
 
 namespace CaeModel
@@ -17,11 +16,11 @@ namespace CaeModel
     // A shell section made of layers, written as a CalculiX composite shell. Layer 1 lies on the side opposite to the
     // shell normal and the layers stack along the normal. A symmetric layup is completed by its mirror image.
     [PmxType(3195)]
-    public class CompositeShellSection : ShellSection
+    public partial class CompositeShellSection : ShellSection
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private List<CompositeLayer> _layers;       //ISerializable
-        [PmxKey(1)] private bool _symmetric;                    //ISerializable
+        [PmxKey(0)] private List<CompositeLayer> _layers;
+        [PmxKey(1)] private bool _symmetric;
 
 
         // Properties                                                                                                               
@@ -36,22 +35,6 @@ namespace CaeModel
         {
             _symmetric = false;
             SetLayers(layers);
-        }
-        public CompositeShellSection(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_layers":
-                        _layers = (List<CompositeLayer>)entry.Value; break;
-                    case "_symmetric":
-                        _symmetric = (bool)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

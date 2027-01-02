@@ -750,11 +750,11 @@ extern "C"
     }
 
     vtkn_status VTKN_CALL vtkn_view_render_to_png(vtkn_view view, const char* file_name, int32_t transparent_background,
-                                                  int32_t magnification)
+                                                  int32_t magnification, int32_t draw_scene)
     {
         return GuardVtk([&]() {
             View::FromHandleOfGeometry(view)->RenderToPng(ToName(file_name, "file_name"), transparent_background != 0,
-                                                magnification);
+                                                magnification, draw_scene != 0);
             return VTKN_OK;
         });
     }

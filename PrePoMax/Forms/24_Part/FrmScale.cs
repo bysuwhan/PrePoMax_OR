@@ -19,12 +19,10 @@ using System.Drawing;
 
 namespace PrePoMax.Forms
 {
-    class FrmScale : UserControls.FrmProperties, IFormBase, IFormHighlight
+    class FrmScale : FrmTransformParts
     {
         // Variables                                                                                                                
         private ScaleParameters _scaleParameters;
-        private Controller _controller;
-        private string[] _partNames;
         private double[] _scaleCenter;
         private ContextMenuStrip cmsPropertyGrid;
         private System.ComponentModel.IContainer components;
@@ -35,17 +33,11 @@ namespace PrePoMax.Forms
         public Func<string[], double[], double[], bool, Task> ScaleGeometryPartsAsync;
 
 
-        // Properties                                                                                                               
-        public string[] PartNames { get { return _partNames; } set { _partNames = value; } }
-        
-
         // Constructors                                                                                                             
         public FrmScale(Controller controller) 
-            : base(1.7)
+            : base(controller)
         {
             InitializeComponent();
-            //
-            _controller = controller;
             //
             _scaleCenter = new double[3];
             //
@@ -98,137 +90,51 @@ namespace PrePoMax.Forms
         }
 
 
-        // Event handlers                                                                                                           
-        protected override void OnPropertyGridPropertyValueChanged()
-        {
-            Highlight();
-            //
-            base.OnPropertyGridPropertyValueChanged();
-        }
-        protected override void OnApply(bool onOkAddNew)
-        {
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                ScaleGeometryParts();
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                _controller.ScaleModelPartsCommand(_partNames, _scaleParameters.ScaleCenter, _scaleParameters.ScaleFactors,
-                                                   _scaleParameters.Copy);
-            else throw new NotSupportedException();
-            //
-            Highlight();
-        }
-        async private void ScaleGeometryParts()
-        {
-            try
-            {
-                Enabled = false;
-                await ScaleGeometryPartsAsync?.Invoke(_partNames, _scaleParameters.ScaleCenter, _scaleParameters.ScaleFactors,
-                                                      _scaleParameters.Copy);
-                Highlight(); // must be here to start after await
-            }
-            catch (Exception ex)
-            {
-                ExceptionTools.Show(this, ex);
-            }
-            finally
-            {
-                Enabled = true;
-            }
-            
-        }
+        // Event handlers                                                                                                            
         protected override bool OnPrepareForm(string stepName, string itemToEditName)
         {
-            // Clear
-            tsmiResetAll_Click(null, null);
-            _controller.ClearSelectionHistoryAndCallSelectionChanged();
-            _scaleParameters.Clear();
-            // Disable selection
-            _controller.SetSelectByToOff();
-            //
-            propertyGrid.Refresh();
-            //
-            Highlight();
-            //
-            propertyGrid.BuildAutocompleteMenu(_controller.GetAllParameterNames());
+            _scaleParameters = new ScaleParameters(_controller.Model.Properties.ModelSpace);
+            PrepareParameters(_scaleParameters);
             //
             return true;
         }
         private void tsmiResetAll_Click(object sender, EventArgs e)
         {
             _scaleParameters = new ScaleParameters(_controller.Model.Properties.ModelSpace);
-            propertyGrid.SelectedObject = _scaleParameters;
-            _controller.ClearAllSelection();
+            PrepareParameters(_scaleParameters);
         }
 
 
-        // Methods                                                                                                                  
-        public void PickedIds(int[] ids)
+        // Methods                                                                                                                   
+        protected override async Task TransformGeometryPartsAsync()
         {
-            Vec3D point = null;
-            FeMesh mesh = _controller.DisplayedMesh;
-            //
-            bool finished = false;
-            string propertyName = propertyGrid.SelectedGridItem.PropertyDescriptor.Name;
+            await ScaleGeometryPartsAsync(_partNames, _scaleParameters.ScaleCenter, _scaleParameters.ScaleFactors,
+                                          _scaleParameters.Copy);
+        }
+        protected override void TransformModelParts()
+        {
+            _controller.ScaleModelPartsCommand(_partNames, _scaleParameters.ScaleCenter, _scaleParameters.ScaleFactors,
+                                               _scaleParameters.Copy);
+        }
+        protected override PointSelectionMethodEnum GetPointSelectionMethod(string propertyName)
+        {
+            if (propertyName == nameof(_scaleParameters.ScaleCenterItemSet)) return _scaleParameters.ScaleCenterSelectionMethod;
+            else throw new NotSupportedException();
+        }
+        protected override void SetPoint(string propertyName, Vec3D point)
+        {
             if (propertyName == nameof(_scaleParameters.ScaleCenterItemSet))
             {
-                if (_scaleParameters.ScaleCenterSelectionMethod == PointSelectionMethodEnum.OnPoint &&
-                    ids.Length == 1)
-                {
-                    point = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    finished = true;
-                }
-                else if (_scaleParameters.ScaleCenterSelectionMethod == PointSelectionMethodEnum.BetweenTwoPoints &&
-                         ids.Length == 2)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    point = (v1 + v2) * 0.5;
-                    finished = true;
-                }
-                else if (_scaleParameters.ScaleCenterSelectionMethod == PointSelectionMethodEnum.CircleCenter &&
-                         ids.Length == 3)
-                {
-                    Vec3D v1 = new Vec3D(mesh.Nodes[ids[0]].Coor);
-                    Vec3D v2 = new Vec3D(mesh.Nodes[ids[1]].Coor);
-                    Vec3D v3 = new Vec3D(mesh.Nodes[ids[2]].Coor);
-                    Vec3D.GetCircle(v1, v2, v3, out double r, out point, out Vec3D axis);
-                    finished = true;
-                }
-                //
-                if (finished)
-                {
-                    _scaleParameters.CenterX = point.X;
-                    _scaleParameters.CenterY = point.Y;
-                    _scaleParameters.CenterZ = point.Z;
-                }
-            }
-            //
-            if (finished)
-            {
-                // Disable selection
-                this.Enabled = true;
-                _controller.SetSelectByToOff();
-                _controller.Selection.SelectItem = vtkSelectItem.None;
-                //
-                propertyGrid.Refresh();
-                //
-                _propertyItemChanged = true;
-                //
-                _controller.ClearSelectionHistory();
-                //
-                Highlight();
+                _scaleParameters.CenterX = point.X;
+                _scaleParameters.CenterY = point.Y;
+                _scaleParameters.CenterZ = point.Z;
             }
         }
-        public void Highlight()
+        protected override void HighlightTransform()
         {
             _scaleCenter[0] = _scaleParameters.CenterX;
             _scaleCenter[1] = _scaleParameters.CenterY;
             _scaleCenter[2] = _scaleParameters.CenterZ;
-            //
-            _controller.ClearAllSelection();
-            if (_controller.CurrentView == ViewGeometryModelResults.Geometry)
-                _controller.HighlightGeometryParts(_partNames);
-            else if (_controller.CurrentView == ViewGeometryModelResults.Model)
-                _controller.HighlightModelParts(_partNames, false, false);
             //
             if (_scaleParameters.FactorX != 0 && _scaleParameters.FactorY != 0 && _scaleParameters.FactorZ != 0)
             {

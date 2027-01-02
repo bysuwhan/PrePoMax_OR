@@ -204,6 +204,8 @@ namespace CaeMesh.Sweep
                 for (int e = 0; e < result.Length; e++) result[e] = only;
                 return result;
             }
+            if (projection.SourceTargetIds != null)
+                return data.SourceElementSurfaceIds.Select(id => projection.SourceTargetIds[id]).ToArray();
             // Source node -> index into the projection arrays, or -1 for a boundary node
             int[] projectionIndex = new int[data.NumNodes];
             for (int i = 0; i < projectionIndex.Length; i++) projectionIndex[i] = -1;

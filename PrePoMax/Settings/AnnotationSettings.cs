@@ -57,7 +57,7 @@ namespace PrePoMax
                 if (value != _backgroundType)
                 {
                     _backgroundType = value;
-                    if (_backgroundType == AnnotationBackgroundType.White) _drawBorder = true;
+                    if (_backgroundType == AnnotationBackgroundType.Filled) _drawBorder = true;
                 }
             }
         }
@@ -101,7 +101,7 @@ namespace PrePoMax
         }
         public void Reset()
         {
-            _backgroundType = AnnotationBackgroundType.White;
+            _backgroundType = AnnotationBackgroundType.Filled;
             _drawBorder = true;
             //
             _showNodeId = true;

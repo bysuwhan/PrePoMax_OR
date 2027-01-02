@@ -21,13 +21,13 @@ using System.Drawing;
 namespace CaeModel
 {
     [PmxType(3259)]
-    public class DLoad : VariablePressure, IDistribution, IPreviewable
+    public partial class DLoad : VariablePressure, IDistribution, IPreviewable
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private int _elementId;                     //ISerializable
-        [PmxKey(1)] private FeFaceName _elementFaceName;        //ISerializable
-        [PmxKey(2)] private EquationContainer _magnitude;       //ISerializable
-        [PmxKey(3)] private string _distributionName;           //ISerializable
+        [PmxKey(0)] private int _elementId;
+        [PmxKey(1)] private FeFaceName _elementFaceName;
+        [PmxKey(2)] private EquationContainer _magnitude;
+        [PmxKey(3)] private string _distributionName;
 
 
         // Properties                                                                                                               
@@ -54,35 +54,6 @@ namespace CaeModel
             _elementFaceName = FeFaceName.Empty;
             Magnitude = new EquationContainer(typeof(StringPressureConverter), magnitude, null, constant);
             _distributionName = Distribution.DefaultDistributionName;
-        }
-        public DLoad(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_regionName": //Compatibility for version v2.4.4
-                        _surfaceName = (string)entry.Value; break;
-                    case "_elementId":
-                        _elementId = (int)entry.Value; break;
-                    case "_elementFaceName":
-                        _elementFaceName = (FeFaceName)entry.Value; break;
-                    case "_magnitude":
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double valueDouble)
-                            Magnitude = new EquationContainer(typeof(StringPressureConverter), valueDouble);
-                        else
-                            SetMagnitude((EquationContainer)entry.Value, false);
-                        break;
-                    case "_distributionName":
-                        _distributionName = (string)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
-            // Compatibility for version v2.2.4
-            if (_distributionName == null) _distributionName = Distribution.DefaultDistributionName;
         }
 
 

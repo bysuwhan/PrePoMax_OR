@@ -14,7 +14,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.ComponentModel;
 using CaeGlobals;
-using System.Runtime.Serialization;
 
 namespace CaeModel
 {
@@ -33,10 +32,10 @@ namespace CaeModel
     }
 
     [PmxType(3244)]
-    public class ContactHistoryOutput : HistoryOutput
+    public partial class ContactHistoryOutput : HistoryOutput
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private ContactHistoryVariable _variables;          //ISerializable
+        [PmxKey(0)] private ContactHistoryVariable _variables;
 
 
         // Properties                                                                                                               
@@ -48,19 +47,6 @@ namespace CaeModel
             : base(name, contactPairName, RegionTypeEnum.ContactPair)
         {
             _variables = variables;
-        }
-        public ContactHistoryOutput(SerializationInfo info, StreamingContext context)
-          : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_variables":
-                    case "ContactHistoryOutput+_variables":     // Compatibility v2.1.0
-                        _variables = (ContactHistoryVariable)entry.Value; break;
-                }
-            }
         }
 
 

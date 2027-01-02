@@ -39,25 +39,19 @@ namespace UserControls
         {
             this.components = new System.ComponentModel.Container();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(FrmDiagramView));
-            this.zedGraph = new ZedGraph.ZedGraphControl();
+            this.plotView = new UserControls.PlotView();
             this.btnClose = new System.Windows.Forms.Button();
             this.SuspendLayout();
             // 
-            // zedGraph
+            // plotView
             // 
-            this.zedGraph.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.zedGraph.Location = new System.Drawing.Point(0, 0);
-            this.zedGraph.Name = "zedGraph";
-            this.zedGraph.ScrollGrace = 0D;
-            this.zedGraph.ScrollMaxX = 0D;
-            this.zedGraph.ScrollMaxY = 0D;
-            this.zedGraph.ScrollMaxY2 = 0D;
-            this.zedGraph.ScrollMinX = 0D;
-            this.zedGraph.ScrollMinY = 0D;
-            this.zedGraph.ScrollMinY2 = 0D;
-            this.zedGraph.Size = new System.Drawing.Size(584, 461);
-            this.zedGraph.TabIndex = 0;
-            this.zedGraph.UseExtendedPrintDialog = true;
+            this.plotView.BackColor = System.Drawing.Color.White;
+            this.plotView.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.plotView.Location = new System.Drawing.Point(0, 0);
+            this.plotView.Name = "plotView";
+            this.plotView.ShowGrid = false;
+            this.plotView.Size = new System.Drawing.Size(584, 461);
+            this.plotView.TabIndex = 0;
             // 
             // btnClose
             // 
@@ -78,7 +72,7 @@ namespace UserControls
             this.CancelButton = this.btnClose;
             this.ClientSize = new System.Drawing.Size(584, 461);
             this.Controls.Add(this.btnClose);
-            this.Controls.Add(this.zedGraph);
+            this.Controls.Add(this.plotView);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.MaximizeBox = false;
             this.MinimizeBox = false;
@@ -95,7 +89,7 @@ namespace UserControls
 
         #endregion
 
-        private ZedGraph.ZedGraphControl zedGraph;
+        private UserControls.PlotView plotView;
         private System.Windows.Forms.Button btnClose;
     }
 }

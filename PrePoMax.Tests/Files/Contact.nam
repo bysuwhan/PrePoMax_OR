@@ -1,0 +1,7 @@
+** Names based on slave
+*Nset,Nset=Slave_1
+12,
+3,
+** Names based on master
+*Nset,Nset=Master_1
+7,

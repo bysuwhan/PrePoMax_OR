@@ -30,7 +30,7 @@ namespace PrePoMax.Settings
         // Color spectrum values                                                                     
         [CategoryAttribute("Design")]
         [OrderedDisplayName(0, 10, "Background type")]
-        [DescriptionAttribute("Select the background type.")]
+        [DescriptionAttribute("Select the background type. Filled takes the color of the theme.")]
         public AnnotationBackgroundType BackgroundType
         {
             get { return _annotationSettings.BackgroundType; }

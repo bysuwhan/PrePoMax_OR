@@ -290,7 +290,7 @@ namespace APIs.Python
         {
             Resolve().ResetLegendRange();
         }
-        [PythonAPI("Writes a PNG of the viewport as it looks right now and returns the path. A file name that " +
+        [PythonAPI("Writes a PNG of the viewport and returns the path. A file name that " +
                    "is not given means a new file in the PrePoMax folder of the temporary folder, and a relative " +
                    "one is placed in that folder too, as the screenshot tool of the automation server places it; " +
                    "a missing directory is created. A transparent background leaves out the " +
@@ -298,12 +298,16 @@ namespace APIs.Python
                    "the legend and the labels keep their own colors. The magnification renders the picture that " +
                    "many times larger than the viewport, from 1 to 4, for a picture that is going to be printed. " +
                    "Only the model is drawn larger: the legend, the scale bar and the triad keep the size they " +
-                   "have on screen, so they come out smaller in a magnified picture.",
-                   Arguments = "file_name: str = None, transparent_background: bool = False, magnification: int = 1",
+                   "have on screen, so they come out smaller in a magnified picture. A light picture, which is " +
+                   "what is taken when nothing is said, shows a dark viewport with the light background and " +
+                   "dark text, so the picture does not depend on the theme of the session and suits a white " +
+                   "page; False takes the picture as the viewport shows it.",
+                   Arguments = "file_name: str = None, transparent_background: bool = False, magnification: int = 1, " +
+                               "light_picture: bool = True",
                    Returns = "str",
                    Example = "path = pmx.view.save_image('C:/temp/model.png', True, 2)")]
         public string save_image(object file_name = null, object transparent_background = null,
-                                 object magnification = null)
+                                 object magnification = null, object light_picture = null)
         {
             string fileName = PythonValueConverter.ToText(file_name, "file_name", true);
             if (fileName != null && fileName.Trim().Length == 0)
@@ -315,8 +319,9 @@ namespace APIs.Python
             if (scale < 1 || scale > MaxMagnification)
                 throw new PythonAPIException("The argument 'magnification' must be from 1 to " +
                                              MaxMagnification + ".");
+            bool light = light_picture == null || PythonValueConverter.ToBool(light_picture, "light_picture");
             //
-            return Resolve().SaveImage(fileName == null ? null : fileName.Trim(), transparent, scale);
+            return Resolve().SaveImage(fileName == null ? null : fileName.Trim(), transparent, scale, light);
         }
         [PythonAPI("Pulls the parts of the displayed view apart, the way the exploded view dialog does. The " +
                    "method is Disassembly, which moves each part the way it would be taken off, AssemblyCenter, " +

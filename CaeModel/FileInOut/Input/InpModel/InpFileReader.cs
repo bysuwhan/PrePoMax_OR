@@ -102,6 +102,7 @@ namespace FileInOut.Input
                 { "C3D20R", GetParabolicHexaElement },
                 { "DC3D20", GetParabolicHexaElement }
             };
+        private const int MaxUserKeywords = 100;
         private static List<string> _errors;
         private static List<string> _warnings;
         private static string[] _splitterComma = new string[] { "," };
@@ -115,13 +116,10 @@ namespace FileInOut.Input
                                                                               "*NSET",
                                                                               "*ELSET",
                                                                               "*SURFACE",
-                                                                              "*RIGID BODY",
                                                                               "*MATERIAL",
                                                                               "*DENSITY",
                                                                               "*ELASTIC",
                                                                               "*PLASTIC",
-                                                                              "*SOLID SECTION",
-                                                                              "*SHELL SECTION",
                                                                               "*STEP",
                                                                               "*STATIC",
                                                                               "*FREQUENCY",
@@ -163,10 +161,51 @@ namespace FileInOut.Input
                                                                                  "*USER MATERIAL"
         };
         private static HashSet<string> _surfaceInteractionKeywords = new HashSet<string> { "*FRICTION",
-                                                                                           "*GAP CONDUCTANCE",
-                                                                                           "*GAP HEAT GENERATION",
-                                                                                           "*SURFACE BEHAVIOR"
+                                                                                           "*GAPCONDUCTANCE",
+                                                                                           "*GAPHEATGENERATION",
+                                                                                           "*SURFACEBEHAVIOR"
         };
+
+        private static readonly HashSet<string> _keywordsAfterMaterials = new HashSet<string>
+        {
+            "*BEAMGENERALSECTION", "*BEAMSECTION", "*BOUNDARY", "*CLEARANCE", "*CONSTRAINT", "*DASHPOT", "*DISTRIBUTINGCOUPLING",
+            "*DISTRIBUTION", "*EQUATION", "*FLUIDSECTION", "*FRICTION", "*GAP", "*GAPCONDUCTANCE", "*GAPHEATGENERATION",
+            "*INITIALCONDITIONS", "*MASS", "*MPC", "*NCOPY", "*NETWORKMPC", "*NODALTHICKNESS", "*NORMAL", "*ORIENTATION",
+            "*PHYSICALCONSTANTS", "*PRE-TENSIONSECTION", "*RESTART", "*RIGIDBODY", "*SPRING", "*STEP", "*SUBMODEL",
+            "*SURFACEBEHAVIOR", "*TIMEPOINTS", "*TRANSFORM", "*USERELEMENT", "*USERSECTION", "*VALUESATINFINITY"
+        };
+        // The options the reader takes over, by keyword; any other option of these keywords is reported as not imported
+        private static readonly Dictionary<string, string[]> _readOptions = new Dictionary<string, string[]>
+        {
+            { "*NSET", new string[] { "NSET", "GENERATE" } },
+            { "*ELSET", new string[] { "ELSET", "GENERATE" } },
+            { "*SURFACE", new string[] { "NAME", "TYPE" } },
+            { "*RIGID BODY", new string[] { "NSET", "ELSET", "REF NODE", "ROT NODE" } },
+            { "*COUPLING", new string[] { "REF NODE", "SURFACE", "CONSTRAINT NAME", "ORIENTATION" } },
+            { "*TIE", new string[] { "NAME", "POSITION TOLERANCE", "ADJUST", "CYCLIC SYMMETRY", "MULTISTAGE", "FLUID PERIODIC",
+                                     "FLUID CYCLIC" } },
+            { "*CYCLIC SYMMETRY MODEL", new string[] { "N", "NGRAPH", "TIE", "ELSET", "CHECK" } },
+            { "*CONTACT PAIR", new string[] { "INTERACTION", "TYPE", "SMALL SLIDING", "ADJUST" } },
+            { "*SURFACE BEHAVIOR", new string[] { "PRESSURE-OVERCLOSURE" } },
+            { "*FRICTION", new string[] { } },
+            { "*GAP CONDUCTANCE", new string[] { "USER" } },
+            { "*MATERIAL", new string[] { "NAME" } },
+            { "*DENSITY", new string[] { } },
+            { "*SLIP WEAR", new string[] { } },
+            { "*ELASTIC", new string[] { "TYPE" } },
+            { "*PLASTIC", new string[] { "HARDENING" } },
+            { "*EXPANSION", new string[] { "ZERO", "TYPE" } },
+            { "*CONDUCTIVITY", new string[] { "TYPE" } },
+            { "*SPECIFIC HEAT", new string[] { } },
+            { "*SOLID SECTION", new string[] { "ELSET", "MATERIAL", "ORIENTATION", "COMPOSITE", "NODAL THICKNESS" } },
+            { "*SHELL SECTION", new string[] { "ELSET", "MATERIAL", "OFFSET", "ORIENTATION", "COMPOSITE", "NODAL THICKNESS" } },
+            { "*MEMBRANE SECTION", new string[] { "ELSET", "MATERIAL", "OFFSET", "ORIENTATION", "COMPOSITE",
+                                                  "NODAL THICKNESS" } },
+            { "*AMPLITUDE", new string[] { "NAME", "TIME", "SHIFTX", "SHIFTY" } },
+            { "*SURFACE INTERACTION", new string[] { "NAME" } }
+        };
+        private static readonly HashSet<string> _meshKeywords = new HashSet<string> { "*HEADING", "*INCLUDE", "*NODE",
+                                                                                      "*ELEMENT", "*END STEP" };
 
         // Callbacks                                                                                                                
         private static Action<string> WriteDataToOutputStatic;
@@ -180,7 +219,8 @@ namespace FileInOut.Input
         // Methods                                                                                                                  
         static public void Read(string fileName, ElementsToImport elementsToImport, FeModel model,
                                 Action<string> WriteDataToOutput,
-                                out CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> indexedUserKeywords)
+                                out CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> indexedUserKeywords,
+                                bool onlyMaterials = false)
         {
             WriteDataToOutputStatic = WriteDataToOutput;
             _errors = new List<string>();
@@ -227,13 +267,50 @@ namespace FileInOut.Input
                     new CaeGlobals.OrderedDictionary<string, ContactPair>("Contact Pairs", sc);
                 CaeGlobals.OrderedDictionary<string, Amplitude> amplitudes = new CaeGlobals.OrderedDictionary<string, Amplitude>("Amplitudes", sc);
                 CaeGlobals.OrderedDictionary<string, Step> steps = new CaeGlobals.OrderedDictionary<string, Step>("Steps", sc);
+                CaeGlobals.OrderedDictionary<string, InitialCondition> initialConditions =
+                    new CaeGlobals.OrderedDictionary<string, InitialCondition>("Initial Conditions", sc);
                 List<CalculixUserKeyword> userKeywords = new List<CalculixUserKeyword>();
+                //
+                bool twoD = model.Properties.ModelSpace.IsTwoD();
+                InpKeptElements keptElements = new InpKeptElements();
+                InpReferencePointReader referencePointReader =
+                    new InpReferencePointReader(mesh, twoD, referencePoints, dataSets);
+                InpInteractionReader interactionReader =
+                    new InpInteractionReader(mesh, twoD, referencePointReader, constraints, surfaceInteractions, contactPairs);
+                InpSectionReader sectionReader =
+                    new InpSectionReader(mesh, twoD, materials, sections, userKeywords, keptElements, dataSets);
+                InpPointElementReader pointElementReader =
+                    new InpPointElementReader(mesh, model.Properties.ModelSpace, referencePoints, keptElements, userKeywords);
+                InpStepReader stepReader = new InpStepReader(model, mesh, materials, referencePoints, constraints, contactPairs,
+                                                             amplitudes, steps, userKeywords,
+                                                             Path.GetDirectoryName(Path.GetFullPath(fileName)));
+                // The step reader checks the options of the keywords in the steps
+                bool isInStep = false;
+                bool isInMaterial = false;
+                bool areMassesRead = false;
+                List<string[]> lateConditions = new List<string[]>();
+                foreach (string[] keywordDataSet in dataSets)
+                {
+                    string normalizedKeyword = InpKeywordLine.Normalize(keywordDataSet[0].Split(',')[0]);
+                    if (normalizedKeyword == "*STEP") isInStep = true;
+                    bool isRead = !onlyMaterials || IsMaterialKeyword(normalizedKeyword);
+                    if (!isInStep && isRead) CheckReadOptions(keywordDataSet[0]);
+                    if (normalizedKeyword == "*ENDSTEP") isInStep = false;
+                }
                 //
                 for (int i = 0; i < dataSets.Length; i++)
                 {
                     dataSet = dataSets[i];
                     keyword = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
                     //
+                    if (onlyMaterials && keyword != "*MATERIAL")
+                    {
+                        string materialKeyword = InpKeywordLine.Normalize(keyword);
+                        if (_keywordsAfterMaterials.Contains(materialKeyword) || _knownKeywords.Contains(keyword) ||
+                            _readOptions.ContainsKey(keyword)) isInMaterial = isInMaterial && IsMaterialKeyword(materialKeyword);
+                        if (isInMaterial) AddWarning("The keyword of a material was not imported: " + dataSet[0]);
+                        continue;
+                    }
                     WriteDataToOutputStatic?.Invoke("Reading keyword line: " + dataSet[0]);
                     //
                     if (keyword == "*PART")
@@ -248,42 +325,39 @@ namespace FileInOut.Input
                             mesh.Parts.Replace(oldName, newName, part);
                         }
                     }
+                    else if (keyword == "*ELEMENT" && dataSet.Length > 1)
+                    {
+                        // The rows are left only of the elements that are not supported
+                        keptElements.AddElements(dataSet);
+                        AddModelKeyword(dataSet, userKeywords);
+                    }
                     else if (keyword == "*NSET")
                     {
                         GetNodeOrElementSet("NSET", dataSet, mesh, out name, out ids);
+                        ids = GetExistingIds(dataSet, ids, mesh.Nodes);
                         if (NamedClass.CheckNameError(name, null) != null) AddError(NamedClass.CheckNameError(name, null));
                         else if (ids != null) mesh.AddNodeSet(new FeNodeSet(name, ids));
                     }
                     else if (keyword == "*ELSET")
                     {
-                        GetNodeOrElementSet("ELSET", dataSet, mesh, out name, out ids);
+                        GetNodeOrElementSet("ELSET", dataSet, mesh, out name, out ids, keptElements);
+                        int numOfIds = ids == null ? 0 : ids.Length;
+                        ids = keptElements.KeepSet(name, ids, userKeywords);
+                        if (numOfIds > 0 && ids.Length == 0) continue;
+                        ids = GetExistingIds(dataSet, ids, mesh.Elements);
                         if (NamedClass.CheckNameError(name, null) != null) AddError(NamedClass.CheckNameError(name, null));
                         else if (ids != null) mesh.AddElementSet(new FeElementSet(name, ids));
                     }
                     else if (keyword == "*SURFACE")
                     {
-                        FeSurface surface = GetSurface(dataSet, mesh);
+                        FeSurface surface = GetSurface(dataSet, mesh, twoD);
                         if (surface != null) mesh.AddSurface(surface);
-                    }
-                    else if (keyword == "*RIGID BODY")
-                    {
-                        Constraint constraint = GetRigidBody(dataSet, nodes, constraints, referencePoints);
-                        if (constraint != null) constraints.Add(constraint.Name, constraint);
                     }
                     else if (keyword == "*MATERIAL")
                     {
                         Material material = GetMaterial(dataSets, ref i, userKeywords);
                         if (material != null) materials.Add(material.Name, material);
-                    }
-                    else if (keyword == "*SOLID SECTION")
-                    {
-                        SolidSection section = GetSolidSection(dataSet, sections);
-                        if (section != null) sections.Add(section.Name, section);
-                    }
-                    else if (keyword == "*SHELL SECTION")
-                    {
-                        ShellSection section = GetShellSection(dataSet, sections);
-                        if (section != null) sections.Add(section.Name, section);
+                        isInMaterial = true;
                     }
                     else if (keyword == "*AMPLITUDE")
                     {
@@ -297,17 +371,51 @@ namespace FileInOut.Input
                     }
                     else if (keyword == "*STEP")
                     {
-                        Step step = GetStep(dataSets, ref i, mesh, steps, contactPairs, userKeywords);
-                        if (step != null) steps.Add(step.Name, step);
+                        try
+                        {
+                            ReadModelConditions(lateConditions, stepReader, initialConditions, userKeywords);
+                            if (!areMassesRead)
+                                stepReader.SetMassSectionNames(pointElementReader.ReadMasses(sections, dataSets.Skip(i)));
+                            areMassesRead = true;
+                            stepReader.ReadStep(dataSets, ref i);
+                        }
+                        catch (Exception ex)
+                        {
+                            AddError("Failed to import step (" + ex.Message + "): " + dataSet[0]);
+                        }
                     }
+                    else if (keyword == "*BOUNDARY" || InpKeywordLine.Normalize(keyword) == "*INITIALCONDITIONS")
+                    {
+                        lateConditions.Add(dataSet);
+                        if (!lateConditions.Any(referencePointReader.AreNodesAwaited))
+                            ReadModelConditions(lateConditions, stepReader, initialConditions, userKeywords);
+                    }
+                    else if (keyword == "*SUBMODEL") stepReader.AddSubmodel(dataSet);
+                    else if (sectionReader.TryRead(dataSet) || interactionReader.TryRead(dataSets, ref i)) { }
+                    else if (stepReader.ReadModelKeyword(dataSet, initialConditions)) { }
                     else if (!_knownKeywords.Contains(keyword))
                     {
-                        // User keyword
-                        CalculixUserKeyword userKeyword = new CalculixUserKeyword(dataSet.ToRows(dataSet.Length));
-                        userKeyword.Parent = "Model";
-                        userKeywords.Add(userKeyword);
+                        // The type of a coupling belongs to it
+                        string nextKeyword = i + 1 < dataSets.Length ?
+                                             InpKeywordLine.Normalize(dataSets[i + 1][0].Split(',')[0]) : null;
+                        if (keyword == "*COUPLING" && (nextKeyword == "*KINEMATIC" || nextKeyword == "*DISTRIBUTING"))
+                            dataSet = dataSet.Concat(dataSets[++i]).ToArray();
+                        AddModelKeyword(dataSet, userKeywords);
                     }
+                    else if (!_meshKeywords.Contains(keyword))
+                        AddWarning("The keyword was not imported at this place of the file: " + dataSet[0]);
                 }
+                ReadModelConditions(lateConditions, stepReader, initialConditions, userKeywords);
+                InpModelUserKeywords modelUserKeywords = new InpModelUserKeywords(model);
+                if (onlyMaterials)
+                {
+                    AddMaterials(model, materials);
+                    indexedUserKeywords = GetIndexedUserKeywords(model, modelUserKeywords, userKeywords);
+                    return;
+                }
+                stepReader.Finish();
+                sectionReader.Finish();
+                referencePointReader.RemoveNodes(userKeywords);
                 //
                 if (elementsToImport != ElementsToImport.All)
                 {
@@ -320,30 +428,67 @@ namespace FileInOut.Input
                 mesh.DetectFaceTypes();
                 mesh.DetectEdgeTypes();
                 //
+                foreach (var entry in stepReader.CoordinateSystems) sectionReader.CoordinateSystems.Add(entry.Key, entry.Value);
+                InpUniqueNames uniqueNames = new InpUniqueNames();
+                bool isAdded = model.Mesh != null && (model.Mesh.Nodes.Count > 0 || model.Mesh.ReferencePoints.Count > 0) &&
+                               (userKeywords.Count > 0 || referencePoints.Count > 0);
+                int[] nodeIds = isAdded ? mesh.Nodes.Keys.ToArray() : null;
+                int[] elementIds = isAdded ? mesh.Elements.Keys.ToArray() : null;
+                if (model.Mesh != null)
+                {
+                    uniqueNames.RenameMeshItems(model, mesh, referencePoints);
+                    uniqueNames.RenameKeptItems(model, mesh, userKeywords);
+                }
+                uniqueNames.RenameModelItems(model, materials, sections, constraints, surfaceInteractions, contactPairs,
+                                             amplitudes, steps);
+                uniqueNames.RenameOrientationItems(model, sectionReader.CoordinateSystems, sectionReader.MaterialOrientations,
+                                                   initialConditions, steps);
+                //
+                MoveIdsAboveKeptElements(model, mesh);
                 model.ImportMesh(mesh, model.GetReservedPartNames(), false, false);
+                Dictionary<int, int> newNodeIds = GetNewIds(nodeIds, mesh.Nodes.Keys);
+                Dictionary<int, int> newElementIds = GetNewIds(elementIds, mesh.Elements.Keys);
+                if (isAdded) referencePointReader.RenumberNodes(model.Mesh, newNodeIds);
+                keptElements.RenumberNodes(newNodeIds);
                 // Add model items
                 foreach (var entry in referencePoints) model.Mesh.ReferencePoints.Add(entry.Key, entry.Value);
+                foreach (var entry in sectionReader.CoordinateSystems) model.Mesh.CoordinateSystems.Add(entry.Key, entry.Value);
+                foreach (var entry in sectionReader.MaterialOrientations) model.MaterialOrientations.Add(entry.Key, entry.Value);
                 foreach (var entry in materials) model.Materials.Add(entry.Key, entry.Value);
                 foreach (var entry in sections) model.Sections.Add(entry.Key, entry.Value);
                 foreach (var entry in constraints) model.Constraints.Add(entry.Key, entry.Value);
                 foreach (var entry in surfaceInteractions) model.SurfaceInteractions.Add(entry.Key, entry.Value);
                 foreach (var entry in contactPairs) model.ContactPairs.Add(entry.Key, entry.Value);
                 foreach (var entry in amplitudes) model.Amplitudes.Add(entry.Key, entry.Value);
+                foreach (var entry in initialConditions) model.InitialConditions.Add(entry.Key, entry.Value);
                 foreach (var entry in steps) model.StepCollection.AddStep(entry.Value, false);
+                pointElementReader.ReadSprings(model);
+                if (isAdded && keptElements.Count > 0)
+                {
+                    foreach (var entry in keptElements.GetNewIds(InpModelUserKeywords.GetElementIds(model)))
+                        newElementIds[entry.Key] = entry.Value;
+                }
+                uniqueNames.RenameInUserKeywords(userKeywords, newNodeIds, newElementIds);
+                foreach (CalculixUserKeyword userKeyword in userKeywords)
+                {
+                    if (new InpKeywordLine(userKeyword.FirstLine).Keyword == "*ELEMENT")
+                        AddWarning("The elements have no counterpart in the model and were kept as a user keyword: " +
+                                   userKeyword.FirstLine);
+                }
                 // Group user keywords
                 StringBuilder sb;
                 CalculixUserKeyword mergedKeyword;
                 List<CalculixUserKeyword> keywordsGroup;
-                Dictionary<string, List<CalculixUserKeyword>> keywordLineKeywords =
-                    new Dictionary<string, List<CalculixUserKeyword>>();
+                Dictionary<(object, string), List<CalculixUserKeyword>> keywordLineKeywords =
+                    new Dictionary<(object, string), List<CalculixUserKeyword>>();
                 //
-                if (userKeywords.Count > 100)
+                if (userKeywords.Count > MaxUserKeywords)
                 {
                     foreach (CalculixUserKeyword userKeyword in userKeywords)
                     {
-                        if (keywordLineKeywords.TryGetValue(userKeyword.FirstLine, out keywordsGroup))
-                            keywordsGroup.Add(userKeyword);
-                        else keywordLineKeywords.Add(userKeyword.FirstLine, new List<CalculixUserKeyword>() { userKeyword });
+                        (object, string) key = (userKeyword.Parent, userKeyword.FirstLine);
+                        if (keywordLineKeywords.TryGetValue(key, out keywordsGroup)) keywordsGroup.Add(userKeyword);
+                        else keywordLineKeywords.Add(key, new List<CalculixUserKeyword>() { userKeyword });
                     }
                     //
                     userKeywords = new List<CalculixUserKeyword>();
@@ -358,28 +503,68 @@ namespace FileInOut.Input
                         mergedKeyword.Parent = entry.Value.First().Parent;
                         userKeywords.Add(mergedKeyword);
                     }
+                    if (userKeywords.Count > MaxUserKeywords) userKeywords = MergeNeighbours(userKeywords);
                 }
-                // Add indices of user keywords
-                int[] indices;
-                Stack<int> indexStack = new Stack<int>();
-                List<CalculixKeyword> keywords =
-                    Output.CalculixFileWriter.GetModelKeywords(model, ConvertPyramidsToEnum.Wedges, null, true);
-                indexedUserKeywords = new CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword>("User Calculix keywords");
-                //
-                foreach (CalculixUserKeyword userKeyword in userKeywords)
-                {
-                    indexStack.Clear();
-                    indices = GetKeywordIndices(userKeyword, keywords, indexStack);
-                    if (indices != null)
-                    {
-                        Output.CalculixFileWriter.AddUserKeywordByIndices(keywords, indices, userKeyword);
-                        indexedUserKeywords.Add(indices, userKeyword);
-                    }
-                }
-
-
-
+                indexedUserKeywords = GetIndexedUserKeywords(model, modelUserKeywords, userKeywords);
             }
+        }
+        // The conditions keep their order, because a later one replaces an earlier one
+        private static void ReadModelConditions(List<string[]> dataSets, InpStepReader stepReader,
+                                                IDictionary<string, InitialCondition> initialConditions,
+                                                List<CalculixUserKeyword> userKeywords)
+        {
+            foreach (string[] dataSet in dataSets)
+            {
+                if (InpKeywordLine.Normalize(dataSet[0].Split(',')[0]) == "*BOUNDARY") stepReader.ReadModelBoundary(dataSet);
+                else if (!stepReader.ReadModelKeyword(dataSet, initialConditions)) AddModelKeyword(dataSet, userKeywords);
+            }
+            dataSets.Clear();
+        }
+        private static CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> GetIndexedUserKeywords(
+            FeModel model, InpModelUserKeywords modelUserKeywords, List<CalculixUserKeyword> userKeywords)
+        {
+            int[] indices;
+            Stack<int> indexStack = new Stack<int>();
+            List<CalculixKeyword> keywords = InpModelUserKeywords.GetKeywords(model);
+            CaeGlobals.OrderedDictionary<int[], CalculixUserKeyword> indexedUserKeywords = modelUserKeywords.AddTo(keywords);
+            //
+            foreach (CalculixUserKeyword userKeyword in userKeywords)
+            {
+                indexStack.Clear();
+                indices = keywords == null ? null : GetKeywordIndices(userKeyword, keywords, indexStack);
+                // A model keyword is placed before the first step, or at the end of a file without steps
+                if (indices == null && keywords != null && userKeyword.Parent is string)
+                {
+                    userKeyword.Parent = null;
+                    indices = new int[] { keywords.Count };
+                }
+                if (indices != null)
+                {
+                    Output.CalculixFileWriter.AddUserKeywordByIndices(keywords, indices, userKeyword);
+                    indexedUserKeywords.Add(indices, userKeyword);
+                }
+                else AddWarning("The keyword was not imported: " + userKeyword.FirstLine);
+            }
+            return indexedUserKeywords;
+        }
+        private static void AddMaterials(FeModel model, IDictionary<string, Material> materials)
+        {
+            foreach (var entry in materials)
+            {
+                string name = entry.Key;
+                if (model.Materials.ContainsKey(name))
+                {
+                    name += "_Imported";
+                    if (model.Materials.ContainsKey(name)) name = model.Materials.GetNextNumberedKey(name);
+                }
+                entry.Value.Name = name;
+                model.Materials.Add(name, entry.Value);
+            }
+        }
+        private static bool IsMaterialKeyword(string normalizedKeyword)
+        {
+            return normalizedKeyword == "*MATERIAL" ||
+                   _materialKeywords.Any(keyword => InpKeywordLine.Normalize(keyword) == normalizedKeyword);
         }
         static public FeMesh ReadMesh(string fileName, ElementsToImport elementsToImport, bool convertToSecondOrder)
         {
@@ -627,6 +812,20 @@ namespace FileInOut.Input
                 return ReadBlocks(file, counts, readModel, nodes, elements, nodeSets, elementSets);
             }
         }
+        // The solver takes the quotes for a part of the name, so all uses of the name have them
+        private static string RemoveQuotes(string line)
+        {
+            if (line.IndexOf('"') < 0) return line;
+            string[] parts = line.Split('"');
+            for (int i = 1; i < parts.Length; i += 2)
+            {
+                string option = InpKeywordLine.Normalize(parts[i - 1]);
+                if (line[0] == '*' && (option.EndsWith(",INPUT=") || option.EndsWith(",FILE="))) parts[i] = '"' + parts[i] + '"';
+                // The names of the model have no spaces
+                else parts[i] = parts[i].Trim().Replace(' ', '_');
+            }
+            return string.Concat(parts);
+        }
         private static List<int> CountBlockRows(FileStream file)
         {
             // Size the mesh dictionaries without keeping the numeric text in memory.
@@ -664,7 +863,10 @@ namespace FileInOut.Input
                     while (!line.IsEmpty && (line.Length < 2 || line[0] != '*')) line = rows.ReadLine();
                 }
                 if (line.Length < 2 || line[0] != '*') throw new InvalidDataException("The INP file changed while reading.");
-                string header = line.ToString();
+                string header = RemoveQuotes(line.ToString());
+                bool isText = header.StartsWith("*INCLUDE", StringComparison.OrdinalIgnoreCase) ||
+                              header.StartsWith("*HEADING", StringComparison.OrdinalIgnoreCase);
+                if (isText) header = line.ToString();
                 rows.BeginBlock(counts[i]);
                 bool meshBlock = ReadMeshBlock(header, rows, readModel, nodes, elements, nodeSets, elementSets);
                 // Keep headers for the model's second pass, but only retain rows it still needs.
@@ -672,7 +874,11 @@ namespace FileInOut.Input
                 {
                     string[] block = new string[meshBlock ? 1 : counts[i] + 1];
                     block[0] = header;
-                    for (int j = 1; j < block.Length; j++) block[j] = rows.ReadRow().ToString();
+                    for (int j = 1; j < block.Length; j++)
+                    {
+                        string row = rows.ReadRow().ToString();
+                        block[j] = isText ? row : RemoveQuotes(row);
+                    }
                     dataSets[i] = block;
                 }
                 // Drain ignored blocks and any unread rows following an element error.
@@ -681,12 +887,34 @@ namespace FileInOut.Input
             if (!rows.ReadLine().IsEmpty) throw new InvalidDataException("The INP file changed while reading.");
             return dataSets;
         }
+        // The mesh of the model does not know the elements kept in the user keywords, and would give their ids away
+        private static void MoveIdsAboveKeptElements(FeModel model, FeMesh mesh)
+        {
+            if (model.Mesh == null || mesh.Elements.Count == 0) return;
+            HashSet<int> keptIds = InpModelUserKeywords.GetKeptElementIds(model);
+            if (keptIds.Count == 0) return;
+            //
+            HashSet<int> pointNodeIds = model.Mesh.GetReferencePointNodeIds();
+            bool areNodesUsed = mesh.Nodes.Keys.Any(id => model.Mesh.Nodes.ContainsKey(id) || pointNodeIds.Contains(id));
+            bool areElementsUsed = mesh.Elements.Keys.Any(id => model.Mesh.Elements.ContainsKey(id) || keptIds.Contains(id));
+            if (!areNodesUsed && !areElementsUsed) return;
+            // The mesh is not renumbered again when it has no ids of the model
+            if (areNodesUsed) mesh.RenumberNodes(model.Mesh.GetMaxNodeIdWithReferencePoints() + 1);
+            mesh.RenumberElements(InpModelUserKeywords.GetElementIds(model).Max() + 1);
+        }
+        private static Dictionary<int, int> GetNewIds(int[] ids, IEnumerable<int> newIds)
+        {
+            // The renumbering keeps the order
+            if (ids == null || ids.SequenceEqual(newIds)) return new Dictionary<int, int>();
+            return ids.Zip(newIds, (id, newId) => (id, newId)).ToDictionary(pair => pair.id, pair => pair.newId);
+        }
         private static bool ReadMeshBlock(string header, InpLineReader rows, bool readModel, Dictionary<int, FeNode> nodes,
                                           Dictionary<int, FeElement> elements, Dictionary<string, FeNodeSet> nodeSets,
                                           List<InpElementSet> elementSets)
         {
             string keyword = header.Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
             if (keyword != "*NODE" && keyword != "*ELEMENT") return false;
+            if (readModel && keyword == "*ELEMENT" && !IsElementTypeSupported(header)) return false;
             if (readModel) WriteDataToOutputStatic?.Invoke("Reading keyword line: " + header);
             if (keyword == "*NODE") AddNodes(header, rows, nodes, nodeSets);
             else AddElements(header, rows, elements, elementSets);
@@ -717,6 +945,26 @@ namespace FileInOut.Input
             return dataSets.ToArray();
         }
         //
+        private static void AddModelKeyword(string[] dataSet, List<CalculixUserKeyword> userKeywords)
+        {
+            CalculixUserKeyword userKeyword = new CalculixUserKeyword(dataSet.ToRows(dataSet.Length));
+            userKeyword.Parent = "Model";
+            userKeywords.Add(userKeyword);
+        }
+        private static List<CalculixUserKeyword> MergeNeighbours(List<CalculixUserKeyword> userKeywords)
+        {
+            List<CalculixUserKeyword> mergedKeywords = new List<CalculixUserKeyword>();
+            for (int i = 0; i < userKeywords.Count; i++)
+            {
+                StringBuilder sb = new StringBuilder(userKeywords[i].Data.TrimEnd());
+                CalculixUserKeyword mergedKeyword = userKeywords[i];
+                while (i + 1 < userKeywords.Count && userKeywords[i + 1].Parent == mergedKeyword.Parent)
+                    sb.AppendLine().Append(userKeywords[++i].Data.TrimEnd());
+                mergedKeyword.Data = sb.ToString();
+                mergedKeywords.Add(mergedKeyword);
+            }
+            return mergedKeywords;
+        }
         private static int[] GetKeywordIndices(CalculixUserKeyword userKeyword, List<CalculixKeyword> calculixKeywords,
                                                Stack<int> stackIndices)
         {
@@ -727,7 +975,7 @@ namespace FileInOut.Input
             {
                 stackIndices.Push(i);
                 //
-                if (userKeyword.Parent.ToString() == "Model" && keyword is CalStepHeader)
+                if (userKeyword.Parent is string && keyword is CalStepHeader)
                 {
                     userKeyword.Parent = null;
                     while (stackIndices.Peek() == 0) stackIndices.Pop();
@@ -746,6 +994,24 @@ namespace FileInOut.Input
                     userKeyword.Parent = null;
                     count = keyword.Keywords.Count();
                     stackIndices.Push(count - 1);   // Last one in *End step
+                    return stackIndices.ToArray().Reverse().ToArray();
+                }
+                else if (userKeyword.Parent is InpBeforeBoundaries before && keyword is CalStepHeader header &&
+                         header.GetBase == before.Step)
+                {
+                    userKeyword.Parent = null;
+                    stackIndices.Push(keyword.Keywords.FindIndex(item => item is CalTitle title &&
+                                                                         title.Title == "Boundary conditions"));
+                    return stackIndices.ToArray().Reverse().ToArray();
+                }
+                else if (userKeyword.Parent is InpAfterStep afterStep && keyword is CalTitle && keyword.Keywords.Count > 0 &&
+                         keyword.Keywords[0] is CalStepHeader previousStep && previousStep.GetBase == afterStep.Step)
+                {
+                    userKeyword.Parent = null;
+                    stackIndices.Pop();
+                    count = i + 1;
+                    while (count < calculixKeywords.Count && calculixKeywords[count] is CalculixUserKeyword) count++;
+                    stackIndices.Push(count);
                     return stackIndices.ToArray().Reverse().ToArray();
                 }
                 else
@@ -768,8 +1034,9 @@ namespace FileInOut.Input
             int count = line.SplitAny(fields, FieldSeparators, StringSplitOptions.RemoveEmptyEntries);
             ReadOnlySpan<Range> values = fields.Slice(0, count);
             int id = int.Parse(line[values[0]]);
-            double x = double.Parse(line[values[1]]);
-            double y = double.Parse(line[values[2]]);
+            // The solver takes a missing coordinate as zero
+            double x = count > 1 ? double.Parse(line[values[1]]) : 0;
+            double y = count > 2 ? double.Parse(line[values[2]]) : 0;
             double z = count == 4 ? double.Parse(line[values[3]]) : 0;
             return new FeNode(id, x, y, z);
         }
@@ -951,6 +1218,12 @@ namespace FileInOut.Input
                 AddError(ex.Message);
             }
         }
+        private static bool IsElementTypeSupported(string header)
+        {
+            string elementType = new InpKeywordLine(header).GetUpper("TYPE");
+            // The writer has no trusses
+            return elementType == null || !elementType.StartsWith("T3D") && TryGetElementReader(elementType, out _, out _);
+        }
         private static bool TryGetElementReader(string elementType, out string supportedElementType,
                                                 out RowReader<FeElement> elementReader)
         {
@@ -988,7 +1261,8 @@ namespace FileInOut.Input
             return null;
         }
         // Node/Element set
-        private static void GetNodeOrElementSet(string keywordName, string[] lines, FeMesh mesh, out string name, out int[] ids)
+        private static void GetNodeOrElementSet(string keywordName, string[] lines, FeMesh mesh, out string name, out int[] ids,
+                                                InpKeptElements keptElements = null)
         {
             name = null;
             ids = null;
@@ -1055,6 +1329,9 @@ namespace FileInOut.Input
                             else
                             {
                                 setName = id.ToString();
+                                HashSet<int> keptIds = null;
+                                if (keptElements != null && keptElements.TryGetSet(setName, out keptIds)) setIds.AddRange(keptIds);
+                                //
                                 if (keywordName == "NSET" && mesh.NodeSets.TryGetValue(setName, out nodeSet))
                                 {
                                     setIds.AddRange(nodeSet.Labels);
@@ -1067,7 +1344,8 @@ namespace FileInOut.Input
                                 {
                                     setIds.AddRange(part.Labels);
                                 }
-                                else WriteDataToOutputStatic("The set named '" + setName + "' was not found.");
+                                else if (keptIds == null)
+                                    WriteDataToOutputStatic("The set named '" + setName + "' was not found.");
                             }
                         }
                     }
@@ -1080,8 +1358,18 @@ namespace FileInOut.Input
                 WriteDataToOutputStatic(ex.Message);
             }
         }
+        // The solver accepts a set with the ids of nodes or elements that do not exist, a set of the model is then invalid
+        private static int[] GetExistingIds<T>(string[] dataSet, int[] ids, Dictionary<int, T> items)
+        {
+            if (ids == null || ids.All(items.ContainsKey)) return ids;
+            //
+            int[] existingIds = ids.Where(items.ContainsKey).ToArray();
+            if (existingIds.Length == 0) return ids;
+            AddWarning((ids.Length - existingIds.Length) + " ids that do not exist were left out of the set: " + dataSet[0]);
+            return existingIds;
+        }
         // Surface
-        private static FeSurface GetSurface(string[] lines, FeMesh mesh)
+        private static FeSurface GetSurface(string[] lines, FeMesh mesh, bool twoD)
         {
             // *Surface, name=Surface-2, type=Element
             // internal-2_Surface-2_S2, S2
@@ -1142,7 +1430,8 @@ namespace FileInOut.Input
                         if (record1.Length == 2)
                         {
                             faceName = FeFaceName.Empty;
-                            Enum.TryParse<FeFaceName>(record1[1].ToUpper(), out faceName);
+                            if (twoD) faceName = GetFaceName2D(record1[1].ToUpper());
+                            else Enum.TryParse<FeFaceName>(record1[1].ToUpper(), out faceName);
                             if (faceName == FeFaceName.Empty)
                             {
                                 _errors.Add("The face type '" + record1[1] + "' of the surface '" + name +
@@ -1167,7 +1456,8 @@ namespace FileInOut.Input
                     // is kept, while elements given by their ids and element sets sharing a face type are collected
                     foreach (var entry in faceNameRegions)
                     {
-                        if (entry.Value.Count == 1 && !int.TryParse(entry.Value[0], out elementId))
+                        if (entry.Value.Count == 1 && !int.TryParse(entry.Value[0], out elementId) &&
+                            (mesh.ElementSets.ContainsKey(entry.Value[0]) || !mesh.Parts.ContainsKey(entry.Value[0])))
                         {
                             if (!mesh.ElementSets.ContainsKey(entry.Value[0]))
                                 _errors.Add("The element set '" + entry.Value[0] + "' of the surface '" + name +
@@ -1209,10 +1499,22 @@ namespace FileInOut.Input
                 return null;
             }
         }
+        private static FeFaceName GetFaceName2D(string name)
+        {
+            // The edges of the elements of a 2D model are the faces S3 to S6 of a shell element
+            if (name == "N") return FeFaceName.S1;
+            else if (name == "P") return FeFaceName.S2;
+            else if (name == "S1") return FeFaceName.S3;
+            else if (name == "S2") return FeFaceName.S4;
+            else if (name == "S3") return FeFaceName.S5;
+            else if (name == "S4") return FeFaceName.S6;
+            else return FeFaceName.Empty;
+        }
         private static string AddSurfaceElementSet(string surfaceName, FeFaceName faceName, List<string> regions, FeMesh mesh)
         {
             int elementId;
             bool allFound = true;
+            BasePart part;
             FeElementSet elementSet;
             HashSet<int> elementIds = new HashSet<int>();
             //
@@ -1228,6 +1530,7 @@ namespace FileInOut.Input
                     }
                 }
                 else if (mesh.ElementSets.TryGetValue(region, out elementSet)) elementIds.UnionWith(elementSet.Labels);
+                else if (mesh.Parts.TryGetValue(region, out part)) elementIds.UnionWith(part.Labels);
                 else
                 {
                     allFound = false;
@@ -1243,70 +1546,6 @@ namespace FileInOut.Input
                 if (!allFound) mesh.ElementSets[elementSetName].Valid = false;
             }
             return elementSetName;
-        }
-        // Rigid body
-        private static Constraint GetRigidBody(string[] lines, Dictionary<int, FeNode> nodes,
-                                               CaeGlobals.OrderedDictionary<string, Constraint> constraints,
-                                               CaeGlobals.OrderedDictionary<string, FeReferencePoint> referencePoints)
-        {
-            try
-            {
-                if (lines.Length > 1)
-                {
-                    _errors.Add("Only one line expected for the rigid body: " + lines[0]);
-                    return null;
-                }
-                //
-                string nodeSetName;
-                int nodeId1 = -1;
-                int nodeId2 = -1;
-                string[] record1;
-                string[] record2;
-                //*Rigid body, Nset=internal-2_Element-Selection, Ref node=57885, Rot node=57886
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length != 4)
-                {
-                    _errors.Add("Unsupported line formatting for the rigid body: " + lines[0]);
-                    return null;
-                }
-                //
-                record2 = record1[1].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                nodeSetName = record2[1];
-                //
-                record2 = record1[2].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                nodeId1 = int.Parse(record2[1]);
-                //
-                record2 = record1[3].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                nodeId2 = int.Parse(record2[1]);
-                // Check for existing reference point
-                string referencePointName = null;
-                foreach (var entry in referencePoints)
-                {
-                    if (entry.Value.CreatedFromRefNodeId1 == nodeId1)
-                    {
-                        referencePointName = entry.Key;
-                        break;
-                    }
-                }
-                // Create a new reference point if it was not found
-                if (referencePointName == null)
-                {
-                    referencePointName = referencePoints.GetNextNumberedKey("RP");
-                    FeNode node = nodes[nodeId1];
-                    FeReferencePoint referencePoint = new FeReferencePoint(referencePointName, node, nodeId2);
-                    referencePoints.Add(referencePointName, referencePoint);
-                }
-                //
-                string rigidBodyName = constraints.GetNextNumberedKey("Constraint");
-                RigidBody rigidBody = new RigidBody(rigidBodyName, referencePointName, nodeSetName,
-                                                    RegionTypeEnum.NodeSetName, false);
-                return rigidBody;                
-            }
-            catch
-            {
-                _errors.Add("Failed to import rigid body: " + lines[0]);
-                return null;
-            }
         }
         // Material
         private static Material GetMaterial(string[][] dataSets, ref int dataSetId, List<CalculixUserKeyword> userKeywords)
@@ -1364,7 +1603,7 @@ namespace FileInOut.Input
                         else if (keyword == "*ELASTIC")
                         {
                             string elasticityType = GetMaterialElasticityType(dataSet[0]);
-                            if (elasticityType == null || elasticityType == "ISO")
+                            if (elasticityType == null || elasticityType.StartsWith("ISO"))
                             {
                                 Elastic elastic = GetMaterialElasticity(dataSet, out temperatureDependent);
                                 if (elastic != null) material.AddProperty(elastic);
@@ -1415,13 +1654,13 @@ namespace FileInOut.Input
                             }
                         }
                         // Thermal
-                        else if (keyword == "*EXPANSION")
+                        else if (keyword == "*EXPANSION" && IsIsotropic(dataSet[0]))
                         {
                             ThermalExpansion thermalExpansion = GetMaterialThermalExpansion(dataSet, out temperatureDependent);
                             if (thermalExpansion != null) material.AddProperty(thermalExpansion);
                             if (temperatureDependent) material.TemperatureDependent = true;
                         }
-                        else if (keyword == "*CONDUCTIVITY")
+                        else if (keyword == "*CONDUCTIVITY" && IsIsotropic(dataSet[0]))
                         {
                             ThermalConductivity thermalConductivity =
                                 GetMaterialThermalConductivity(dataSet, out temperatureDependent);
@@ -1519,6 +1758,11 @@ namespace FileInOut.Input
                 _errors.Add("Failed to import slip wear: " + lines.ToRows());
                 return null;
             }
+        }
+        private static bool IsIsotropic(string keywordLine)
+        {
+            string type = GetMaterialElasticityType(keywordLine);
+            return type == null || !(type.StartsWith("ORTHO") || type.StartsWith("ANISO"));
         }
         private static string GetMaterialElasticityType(string keywordLine)
         {
@@ -1810,7 +2054,8 @@ namespace FileInOut.Input
                 foreach (var rec in record1)
                 {
                     record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length == 2 && record2[0].Trim().ToUpper() == "ZERO") zeroTemperature = double.Parse(record2[1]);
+                    if (record2.Length == 2 && record2[0].Trim().ToUpper() == "ZERO")
+                        zeroTemperature = InpKeywordLine.ParseDouble(record2[1]);
                 }
                 //
                 for (int i = 1; i < lines.Length; i++)
@@ -1826,6 +2071,11 @@ namespace FileInOut.Input
                     thermalExpansionTemp[i - 1] = new double[] { exp, T };
                 }
                 //
+                if (thermalExpansionTemp.All(row => row[0] == 0))
+                {
+                    AddWarning("The thermal expansion of 0 has no effect and was not imported.");
+                    return null;
+                }
                 ThermalExpansion thermalExpansion = new ThermalExpansion(thermalExpansionTemp);
                 thermalExpansion.ZeroTemperature = new EquationContainer(typeof(StringTemperatureConverter), zeroTemperature);
                 return thermalExpansion;
@@ -1904,84 +2154,6 @@ namespace FileInOut.Input
                 return null;
             }
         }
-        // Section
-        private static SolidSection GetSolidSection(string[] dataSet, CaeGlobals.OrderedDictionary<string, Section> sections)
-        {
-            // Solid section can exist in two (2) formats as shown below:
-            // *Solid Section, ELSET=STEEL_A, MATERIAL=STEEL_A
-            // *Solid Section, MATERIAL=STEEL_A, ELSET=STEEL_A
-            string regionName = null;
-            string materialName = null;
-            try
-            {
-                string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                foreach (var rec in record1)
-                {
-                    string[] record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length != 2) continue;
-                    else if (record2[0].Trim().ToUpper() == "ELSET") regionName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "MATERIAL") materialName = record2[1].Trim();
-                }
-                // Thickness for 2D
-                double thickness = 1;
-                if (dataSet.Length == 2)
-                {
-                    double.TryParse(dataSet[1], out thickness);
-                    if (thickness <= 0) thickness = 1;
-                }
-                //
-                string name = sections.GetNextNumberedKey("Section");
-                var section = new SolidSection(name, materialName, regionName, RegionTypeEnum.ElementSetName, thickness, false);
-                //
-                return section;
-            }
-            catch
-            {
-                _errors.Add("Failed to import section: " + dataSet.ToRows());
-                return null;
-            }
-        }
-        private static ShellSection GetShellSection(string[] dataSet, CaeGlobals.OrderedDictionary<string, Section> sections)
-        {
-            // *Shell section, Elset=S4R, Material=Material-1, Offset=0
-            // 5
-            string regionName = null;
-            string materialName = null;
-            double offset = 0;
-            try
-            {
-                string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                foreach (var rec in record1)
-                {
-                    string[] record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length != 2) continue;
-                    else if (record2[0].Trim().ToUpper() == "ELSET") regionName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "MATERIAL") materialName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "OFFSET") offset = double.Parse(record2[1]);
-                }
-                //
-                if (dataSet.Length == 2)
-                {
-                    record1 = dataSet[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    double thickness = double.Parse(record1[0]);
-                    //
-                    string name = sections.GetNextNumberedKey("Section");
-                    ShellSection section = new ShellSection(name, materialName, regionName, RegionTypeEnum.ElementSetName,
-                                                            thickness, false);
-                    section.Offset.SetEquationFromValue(offset);
-                    //
-                    return section;
-                }
-                else throw new Exception();
-            }
-            catch
-            {
-                _errors.Add("Failed to import section: " + dataSet.ToRows());
-                return null;
-            }
-        }
         // Surface interaction
         private static SurfaceInteraction GetSurfaceInteraction(string[][] dataSets, ref int dataSetId,
                                                                 List<CalculixUserKeyword> userKeywords)
@@ -2021,10 +2193,11 @@ namespace FileInOut.Input
                     {
                         dataSetId = i;
                         dataSet = dataSets[i];
-                        keyword = dataSet[0].Split(_splitter, StringSplitOptions.RemoveEmptyEntries)[0].Trim().ToUpper();
+                        keyword = InpKeywordLine.Normalize(dataSet[0].Split(',')[0]);
                         //
                         if (_surfaceInteractionKeywords.Contains(keyword))
                         {
+                            if (InpInteractionReader.TryReadProperty(surfaceInteraction, dataSet)) continue;
                             // User keyword
                             CalculixUserKeyword userKeyword = new CalculixUserKeyword(dataSet.ToRows(dataSet.Length));
                             userKeyword.Parent = surfaceInteraction;
@@ -2067,16 +2240,19 @@ namespace FileInOut.Input
                     record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
                     if (record2.Length != 2) continue;
                     else if (record2[0].Trim().ToUpper() == "NAME") amplitudeName = record2[1].Trim();
-                    else if (record2[0].Trim().ToUpper() == "TIME") totalTime = true;
-                    else if (record2[0].Trim().ToUpper() == "SHIFTX") shiftX = double.Parse(record2[1].Trim());
-                    else if (record2[0].Trim().ToUpper() == "SHIFTY") shiftY = double.Parse(record2[1].Trim());
+                    else if (record2[0].Trim().ToUpper() == "TIME") totalTime = record2[1].ToUpper().Contains("TOTAL");
+                    else if (record2[0].Trim().ToUpper() == "SHIFTX") shiftX = InpKeywordLine.ParseDouble(record2[1]);
+                    else if (record2[0].Trim().ToUpper() == "SHIFTY") shiftY = InpKeywordLine.ParseDouble(record2[1]);
                 }
                 // Read amplitude points
                 List<double> values = new List<double>();
                 for (int i = 1; i < dataSet.Length; i++)
                 {
                     record1 = dataSet[i].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    foreach (var rec in record1) values.Add(double.Parse(rec));
+                    foreach (var rec in record1)
+                    {
+                        if (rec.Trim().Length > 0) values.Add(InpKeywordLine.ParseDouble(rec));
+                    }
                 }
                 if (values.Count % 2 != 0) throw new Exception("There is an odd number of values defined for the amplitude.");
                 //
@@ -2106,958 +2282,6 @@ namespace FileInOut.Input
             {
                 _errors.Add("Failed to import amplitude: " + dataSet.ToRows());
                 return null;
-            }
-        }
-        // Step
-        private static Step GetStep(string[][] dataSets, ref int dataSetId, FeMesh mesh, CaeGlobals.OrderedDictionary<string, Step> steps,
-                                    CaeGlobals.OrderedDictionary<string, ContactPair> contactPairs, List<CalculixUserKeyword> userKeywords)
-        {
-            // *STEP, NAME=STEP-1, NLGEOM=NO, PERTURBATION -- ABAQUS
-            //
-            // *STEP, NLGEOM,INC = 1000 -- CALCULIX
-            bool nlgeom = false;
-            int frequency;
-            int? maxIncrements = null;
-            bool perturbation = false;
-            string[] dataSet = null;
-            try
-            {
-                dataSet = dataSets[dataSetId];
-                string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                string[] record2;
-                // Capture the options on the step line
-                foreach (var rec in record1)
-                {
-                    record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2.Length == 2) 
-                    {
-                        if (record2[0].Trim().ToUpper() == "NLGEOM")    // Look for ABAQUS Style "NLGEOM = YES"
-                        {
-                            if (record2[1].Trim().ToUpper() == "YES") nlgeom = true;
-                        }
-                        else if (record2[0].Trim().ToUpper() == "INC")
-                        {
-                            maxIncrements = int.Parse(record2[1].Trim());
-                        }
-                    }
-                    else if (record2.Length == 1) 
-                    {
-                        if (record2[0] == "NLGEOM") nlgeom = true;      // Look for Calculix stye "NLGEOM"
-                        else if (record2[0] == "PERTURBATION") perturbation = true;
-                    }
-                }
-                // Go to the next keyword in Step
-                dataSetId++;
-                // Get step type first
-                Step step = null;
-                int prevDataSetId = dataSetId;
-                while (dataSetId < dataSets.Length)
-                {
-                    dataSet = dataSets[dataSetId];
-                    //
-                    record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    string keyword = record1[0].Trim().ToUpper();
-                    // *Static, Solver=Spooles, Direct
-                    if (keyword == "*STATIC") step = GetStaticStep(dataSet);
-                    else if (keyword == "*FREQUENCY") step = GetFrequencyStep(dataSet);
-                    else if (keyword == "*BUCKLE") step = GetBuckleStep(dataSet);
-                    else if (keyword == "*DYNAMIC") step = GetDynamicStep(dataSet);
-                    else if (keyword == "*HEAT TRANSFER") step = GetHeatTransferStep(dataSet);
-                    else if (keyword == "*UNCOUPLED TEMPERATURE-DISPLACEMENT") step = GetUncoupledTempDispStep(dataSet);
-                    else if (keyword == "*COUPLED TEMPERATURE-DISPLACEMENT") step = GetCoupledTempDispStep(dataSet);
-                    else if (keyword == "*END STEP") break;
-                    //
-                    dataSetId++;
-                }
-                step.FieldOutputs.Clear();              // Clear default field outputs
-                step.Name = steps.GetNextNumberedKey("Step");
-                // Get step features
-                dataSetId = prevDataSetId;              // Go back to the beginning of the step
-                dataSetId++;
-                //
-                while (dataSetId < dataSets.Length)
-                {
-                    dataSet = dataSets[dataSetId];      // Next keyword                    
-                    //
-                    record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    string keyword = record1[0].Trim().ToUpper();
-                    //
-                    if (keyword == "*OUTPUT" && record1.Length > 1)
-                    {
-                        record2 = record1[1].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                        if (record2.Length > 1)
-                        {
-                            frequency = int.Parse(record2[1].Trim());
-                            step.OutputFrequency = frequency;
-                        }
-                    }
-                    else if (keyword == "*BOUNDARY") AddStepBoundaryCondition(step, dataSet, mesh);
-                    else if (keyword == "*CLOAD") AddStepCLoad(step, mesh, dataSet);
-                    else if (keyword == "*DLOAD") AddStepDLoad(step, dataSet);
-                    //
-                    else if (keyword == "*NODE FILE") AddStepNodalFieldOutput(step, dataSet);
-                    else if (keyword == "*EL FILE") AddStepElementFieldOutput(step, dataSet);
-                    else if (keyword == "*CONTACT FILE") AddStepContactFieldOutput(step, dataSet);
-                    //
-                    else if (keyword == "*NODE PRINT") AddStepNodalHistoryOutput(step, dataSet);
-                    else if (keyword == "*EL PRINT") AddStepElementHistoryOutput(step, dataSet);
-                    else if (keyword == "*CONTACT PRINT") AddStepContactHistoryOutput(step, dataSet, contactPairs);
-                    else if (keyword == "*END STEP") break;
-                    else
-                    {
-                        // User keyword
-                        CalculixUserKeyword userKeyword = new CalculixUserKeyword(dataSet.ToRows(dataSet.Length));
-                        userKeyword.Parent = step;
-                        userKeywords.Add(userKeyword);
-                    }
-                    //
-                    dataSetId++;
-                }
-                step.Nlgeom = nlgeom;
-                if (maxIncrements != null) step.MaxIncrements = (int)maxIncrements;
-                step.Perturbation = perturbation;
-                //
-                return step;
-            }
-            catch
-            {
-                _errors.Add("Failed to import step: " + (dataSet != null ? dataSet.ToRows() : ""));
-                return null;
-            }
-        }
-        private static StaticStep GetStaticStep(string[] dataSet)
-        {
-            string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            StaticStep staticStep = new StaticStep("Static");
-            //
-            for (int i = 1; i < record1.Length; i++)
-            {
-                record2 = record1[i].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length == 2)
-                {
-                    if (record2[0].Trim().ToUpper() == "SOLVER") staticStep.SolverType = GetSolverType(record2[1]);
-                }
-                else if (record2.Length == 1)
-                {
-                    if (record2[0].Trim().ToUpper() == "DIRECT") staticStep.Direct = true;
-                }
-            }
-            if (dataSet.Length == 2)
-            {
-                // If the second line exists the incrementation is Direct or Automatic
-                if (!staticStep.Direct) staticStep.IncrementationType = IncrementationTypeEnum.Automatic;
-                //
-                record2 = dataSet[1].Split(_splitterComma, StringSplitOptions.None); // must be none
-                //
-                if (record2.Length > 0 && record2[0].Trim().Length > 0)
-                    staticStep.InitialTimeIncrement = double.Parse(record2[0]);
-                if (record2.Length > 1 && record2[1].Trim().Length > 0)
-                    staticStep.TimePeriod = double.Parse(record2[1]);
-                if (record2.Length > 2 && record2[2].Trim().Length > 0)
-                    staticStep.MinTimeIncrement = double.Parse(record2[2]);
-                if (record2.Length > 3 && record2[3].Trim().Length > 0)
-                    staticStep.MaxTimeIncrement = double.Parse(record2[3]);
-            }
-            //
-            return staticStep;
-        }
-        private static FrequencyStep GetFrequencyStep(string[] dataSet)
-        {
-            string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            FrequencyStep frequencyStep = new FrequencyStep("Frequency");
-            //
-            for (int i = 1; i < record1.Length; i++)
-            {
-                record2 = record1[i].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length == 2)
-                {
-                    if (record2[0].Trim().ToUpper() == "SOLVER")
-                        frequencyStep.SolverType = GetSolverType(record2[1]);
-                    else if (record2[0].Trim().ToUpper() == "STORAGE" && record2[1].Trim().ToUpper() == "YES")
-                        frequencyStep.Storage = true;
-                }
-            }
-            if (dataSet.Length == 2)
-            {
-                record2 = dataSet[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                if (record2.Length > 0) frequencyStep.NumOfFrequencies = int.Parse(record2[0]);
-            }
-            //
-            return frequencyStep;
-        }
-        private static BuckleStep GetBuckleStep(string[] dataSet)
-        {
-            string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            BuckleStep buckleStep = new BuckleStep("Buckle");
-            //
-            for (int i = 1; i < record1.Length; i++)
-            {
-                record2 = record1[i].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length == 2)
-                {
-                    if (record2[0].Trim().ToUpper() == "SOLVER") buckleStep.SolverType = GetSolverType(record2[1]);
-                }
-            }
-            if (dataSet.Length == 2)
-            {
-                record2 = dataSet[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                if (record2.Length > 0) buckleStep.NumOfBucklingFactors = int.Parse(record2[0]);
-            }
-            //
-            return buckleStep;
-        }
-        private static DynamicStep GetDynamicStep(string[] dataSet)
-        {
-            //*Dynamic, Solver = Pardiso, Alpha = -0.06, Explicit = 1, Relative to absolute
-            //0.1, 1, 1E-05, 0.1
-            string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            DynamicStep dynamicStep = new DynamicStep("Dynamic");
-            //
-            for (int i = 1; i < record1.Length; i++)
-            {
-                record2 = record1[i].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length == 2)
-                {
-                    if (record2[0].Trim().ToUpper() == "SOLVER") dynamicStep.SolverType = GetSolverType(record2[1]);
-                    else if (record2[0].Trim().ToUpper() == "ALPHA") dynamicStep.Alpha = double.Parse(record2[1]);
-                    else if (record2[0].Trim().ToUpper() == "EXPLICIT")
-                        dynamicStep.SolutionProcedure = (SolutionProcedureEnum)int.Parse(record2[1]);
-                }
-                else if (record2.Length == 1)
-                {
-                    if (record2[0].Trim().ToUpper() == "DIRECT") dynamicStep.Direct = true;
-                    else if (record2[0].Trim().ToUpper().StartsWith("RELATIVE"))
-                        dynamicStep.RelativeToAbsolute = true;
-                }
-            }
-            if (dataSet.Length == 2)
-            {
-                // If the second line exists the incrementation is Direct or Automatic
-                if (!dynamicStep.Direct) dynamicStep.IncrementationType = IncrementationTypeEnum.Automatic;
-                //
-                record2 = dataSet[1].Split(_splitterComma, StringSplitOptions.None); // must be none
-                //
-                if (record2.Length > 0 && record2[0].Trim().Length > 0)
-                    dynamicStep.InitialTimeIncrement = double.Parse(record2[0]);
-                if (record2.Length > 1 && record2[1].Trim().Length > 0)
-                    dynamicStep.TimePeriod = double.Parse(record2[1]);
-                if (record2.Length > 2 && record2[2].Trim().Length > 0)
-                    dynamicStep.MinTimeIncrement = double.Parse(record2[2]);
-                if (record2.Length > 3 && record2[3].Trim().Length > 0)
-                    dynamicStep.MaxTimeIncrement = double.Parse(record2[3]);
-            }
-            //
-            return dynamicStep;
-        }
-        private static HeatTransferStep GetHeatTransferStep(string[] dataSet)
-        {
-            string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            HeatTransferStep heatTransferStep = new HeatTransferStep("Heat");
-            heatTransferStep.SteadyState = false;
-            //
-            for (int i = 1; i < record1.Length; i++)
-            {
-                record2 = record1[i].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length == 2)
-                {
-                    if (record2[0].Trim().ToUpper() == "SOLVER")
-                        heatTransferStep.SolverType = GetSolverType(record2[1]);
-                    else if (record2[0].Trim().ToUpper() == "DELTMX")
-                        heatTransferStep.Deltmx = double.Parse(record2[1]);
-                }
-                else if (record2.Length == 1)
-                {
-                    if (record2[0].Trim().ToUpper() == "DIRECT") heatTransferStep.Direct = true;
-                    else if (record2[0].Trim().ToUpper() == "STEADY STATE") heatTransferStep.SteadyState = true;
-                }
-            }
-            if (dataSet.Length == 2)
-            {
-                // If the second line exists the incrementation is Direct or Automatic
-                if (!heatTransferStep.Direct) heatTransferStep.IncrementationType = IncrementationTypeEnum.Automatic;
-                //
-                record2 = dataSet[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                if (record2.Length > 0) heatTransferStep.InitialTimeIncrement = double.Parse(record2[0]);
-                if (record2.Length > 1) heatTransferStep.TimePeriod = double.Parse(record2[1]);
-                if (record2.Length > 2) heatTransferStep.MinTimeIncrement = double.Parse(record2[2]);
-                if (record2.Length > 3) heatTransferStep.MaxTimeIncrement = double.Parse(record2[3]);
-            }
-            //
-            return heatTransferStep;
-        }
-        private static UncoupledTempDispStep GetUncoupledTempDispStep(string[] dataSet)
-        {
-            //                                                                                                                      
-            // This method was added by Frank Ebing                                                                                 
-            //                                                                                                                      
-            string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            UncoupledTempDispStep uncoupledTempDispStep = new UncoupledTempDispStep("UncoupledTempDispStep");
-            uncoupledTempDispStep.SteadyState = false;
-            //
-            for (int i = 1; i < record1.Length; i++)
-            {
-                record2 = record1[i].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length == 2)
-                {
-                    if (record2[0].Trim().ToUpper() == "SOLVER")
-                        uncoupledTempDispStep.SolverType = GetSolverType(record2[1]);
-                    else if (record2[0].Trim().ToUpper() == "DELTMX")
-                        uncoupledTempDispStep.Deltmx = double.Parse(record2[1]);
-                }
-                if (record2.Length == 1)
-                {
-                    if (record2[0].Trim().ToUpper() == "DIRECT") uncoupledTempDispStep.Direct = true;
-                    else if (record2[0].Trim().ToUpper() == "STEADY STATE") uncoupledTempDispStep.SteadyState = true;
-                }
-            }
-            if (dataSet.Length == 2)
-            {
-                // If the second line exists the incrementation is Direct or Automatic
-                if (!uncoupledTempDispStep.Direct) uncoupledTempDispStep.IncrementationType = IncrementationTypeEnum.Automatic;
-                //
-                record2 = dataSet[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                if (record2.Length > 0) uncoupledTempDispStep.InitialTimeIncrement = double.Parse(record2[0]);
-                if (record2.Length > 1) uncoupledTempDispStep.TimePeriod = double.Parse(record2[1]);
-                if (record2.Length > 2) uncoupledTempDispStep.MinTimeIncrement = double.Parse(record2[2]);
-                if (record2.Length > 3) uncoupledTempDispStep.MaxTimeIncrement = double.Parse(record2[3]);
-            }
-            //
-            return uncoupledTempDispStep;
-        }
-        private static CoupledTempDispStep GetCoupledTempDispStep(string[] dataSet)
-        {
-            //                                                                                                                      
-            // This method was added by Frank Ebing                                                                                 
-            //                                                                                                                      
-            string[] record1 = dataSet[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            CoupledTempDispStep coupledTempDispStep = new CoupledTempDispStep("CoupledTempDispStep");
-            coupledTempDispStep.SteadyState = false;
-            //
-            for (int i = 1; i < record1.Length; i++)
-            {
-                record2 = record1[i].Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length == 2)
-                {
-                    if (record2[0].Trim().ToUpper() == "SOLVER")
-                        coupledTempDispStep.SolverType = GetSolverType(record2[1]);
-                    else if (record2[0].Trim().ToUpper() == "DELTMX")
-                        coupledTempDispStep.Deltmx = double.Parse(record2[1]);
-                }
-                if (record2.Length == 1)
-                {
-                    if (record2[0].Trim().ToUpper() == "DIRECT") coupledTempDispStep.Direct = true;
-                    else if (record2[0].Trim().ToUpper() == "STEADY STATE") coupledTempDispStep.SteadyState = true;
-                }
-            }
-            if (dataSet.Length == 2)
-            {
-                // If the second line exists the incrementation is Direct or Automatic
-                if (!coupledTempDispStep.Direct) coupledTempDispStep.IncrementationType = IncrementationTypeEnum.Automatic;
-                //
-                record2 = dataSet[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                //
-                if (record2.Length > 0) coupledTempDispStep.InitialTimeIncrement = double.Parse(record2[0]);
-                if (record2.Length > 1) coupledTempDispStep.TimePeriod = double.Parse(record2[1]);
-                if (record2.Length > 2) coupledTempDispStep.MinTimeIncrement = double.Parse(record2[2]);
-                if (record2.Length > 3) coupledTempDispStep.MaxTimeIncrement = double.Parse(record2[3]);
-            }
-            //
-            return coupledTempDispStep;
-        }
-        private static SolverTypeEnum GetSolverType(string solverName)
-        {
-            SolverTypeEnum solverType = (SolverTypeEnum)Enum.Parse(typeof(SolverTypeEnum), solverName.Replace(" ", ""), true);
-            return solverType;
-        }
-        // BCs
-        private static void AddStepBoundaryCondition(Step step, string[] lines, FeMesh mesh)
-        {
-            // *Boundary, Amplitude=Amp-1
-            // Set_1, 2, 2
-            // Set_1, 3, 3, 0.001
-            // Set_1, 1, 3, 0
-            try
-            {
-                string name;
-                string nodeSetName;
-                int dof;
-                int nodeId;
-                double value;
-                Dictionary<string, FeNodeSet> nodeSets = new Dictionary<string, FeNodeSet>();
-                Dictionary<string, BoundaryCondition> boundaryConditions = new Dictionary<string, BoundaryCondition>();
-                HashSet<string> allBCNames = new HashSet<string>(step.BoundaryConditions.Keys);
-                // Amplitude
-                string amplitudeName = GetAmplitudeName(lines[0]);
-                //
-                for (var i = 1; i < lines.Length; i++)
-                {
-                    string[] recordBC = lines[i].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    // Create Boundary Condition
-                    // Get regionName
-                    string regionName = recordBC[0].Trim();
-                    // Create new internal node set if it does not exist
-                    if (!mesh.NodeSets.Keys.Contains(regionName) && int.TryParse(regionName, out nodeId))
-                    {
-                        nodeSetName = FeMesh.GetNextFreeInternalName(nodeSets, regionName);
-                        FeNodeSet nodeSet = new FeNodeSet(nodeSetName, new int[] { nodeId });
-                        nodeSets.Add(nodeSet.Name, nodeSet);
-                        //
-                        regionName = nodeSetName;
-                    }
-                    // Abaqus
-                    if (recordBC[1].Trim().ToUpper() == "ENCASTRE")
-                    {
-                        name = allBCNames.GetNextNumberedKey("Displacement_rotation");
-                        DisplacementRotation dispRotBC = new DisplacementRotation(name, regionName, RegionTypeEnum.NodeSetName,
-                                                                                  false, false, 0);
-                        dispRotBC.U1.SetEquationFromValue(0);
-                        dispRotBC.U2.SetEquationFromValue(0);
-                        dispRotBC.U3.SetEquationFromValue(0);
-                        dispRotBC.UR1.SetEquationFromValue(0);
-                        dispRotBC.UR2.SetEquationFromValue(0);
-                        dispRotBC.UR3.SetEquationFromValue(0);
-                        // Add
-                        boundaryConditions.Add(name, dispRotBC);
-                    }
-                    else
-                    {
-                        // Get the prescribed displacement
-                        int dofStart = int.Parse(recordBC[1]);
-                        int dofEnd = dofStart;
-                        if (recordBC.Length > 2 && int.TryParse(recordBC[2], out dof)) dofEnd = dof;
-                        double dofValue = 0;
-                        if (recordBC.Length == 4 && double.TryParse(recordBC[3], out value)) dofValue = value;
-                        //
-                        if (dofStart == 11)
-                        {
-                            name = allBCNames.GetNextNumberedKey("Temperature");
-                            TemperatureBC tempBC = new TemperatureBC(name, regionName, RegionTypeEnum.NodeSetName, dofValue, false);
-                            // Amplitude
-                            if (amplitudeName != null) tempBC.AmplitudeName = amplitudeName;
-                            // Add
-                            boundaryConditions.Add(name, tempBC);
-                        }
-                        else
-                        {
-                            name = allBCNames.GetNextNumberedKey("Displacement_rotation");
-                            DisplacementRotation dispRotBC = new DisplacementRotation(name, regionName, RegionTypeEnum.NodeSetName,
-                                                                                      false, false, 0);
-                            // Amplitude
-                            if (amplitudeName != null) dispRotBC.AmplitudeName = amplitudeName;
-                            // Assign DOF prescribed displacement
-                            for (var j = dofStart; j <= dofEnd; j++)
-                            {
-                                switch (j)
-                                {
-                                    case 1:
-                                        dispRotBC.U1.SetEquationFromValue(dofValue);
-                                        break;
-                                    case 2:
-                                        dispRotBC.U2.SetEquationFromValue(dofValue);
-                                        break;
-                                    case 3:
-                                        dispRotBC.U3.SetEquationFromValue(dofValue);
-                                        break;
-                                    case 4:
-                                        dispRotBC.UR1.SetEquationFromValue(dofValue);
-                                        break;
-                                    case 5:
-                                        dispRotBC.UR2.SetEquationFromValue(dofValue);
-                                        break;
-                                    case 6:
-                                        dispRotBC.UR3.SetEquationFromValue(dofValue);
-                                        break;
-                                }
-                            }
-                            // Add
-                            boundaryConditions.Add(name, dispRotBC);
-                        }
-                    }
-                    allBCNames.Add(name);
-                }
-                //
-                //MergeStepBoudaryConditions(boundaryConditions, nodeSets, step, mesh);
-                //
-                foreach (var entry in boundaryConditions) step.AddBoundaryCondition(entry.Value);
-                foreach (var entry in nodeSets) mesh.AddNodeSet(entry.Value);
-            }
-            catch
-            {
-                _errors.Add("Failed to import boundary condition: " + lines.ToRows());
-            }
-        }
-        // Loads
-        private static void AddStepCLoad(Step step, FeMesh mesh, string[] lines)
-        {
-            // *CLoad, Amplitude=Amp-1
-            // LD_BRTIP, 2, 10000 - Concentrated Force (f1,f2,f3)
-            // 6623, 1, 22.99137  - Concentrated Force (f1,f2,f3)
-            // LD_BRTIP, 6, 10000 - Moment (m1,m2,m3)
-            try
-            {
-                // CLoad can either be a concentrated force or moment
-                string nameCF;
-                string nameMom;
-                int nodeId;
-                FeNodeSet nodeSet;
-                // Amplitude
-                string amplitudeName = GetAmplitudeName(lines[0]);
-                //
-                for (var i = 1; i < lines.Length; i++)
-                {
-                    nameCF = step.Loads.GetNextNumberedKey("Concentrated_force");
-                    nameMom = step.Loads.GetNextNumberedKey("Moment");
-                    //
-                    string[] recordCL = lines[i].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    // Get regionName name or nodeId
-                    nodeId = -1;
-                    string regionName = recordCL[0].Trim();
-                    if (!mesh.NodeSets.ContainsKey(regionName)) int.TryParse(regionName, out nodeId);
-                    if (nodeId != -1)
-                    {
-                        regionName = mesh.NodeSets.GetNextNumberedKey("Auto_created");
-                        nodeSet = new FeNodeSet(regionName, new int[] { nodeId });
-                        mesh.NodeSets.Add(regionName, nodeSet);
-                    }
-                    // Get degree of freedom and value
-                    int dof = int.Parse(recordCL[1]); ;
-                    double dofValue = double.Parse(recordCL[2]);
-                    CLoad cfLoad = new CLoad(nameCF, regionName, RegionTypeEnum.NodeSetName, 0, 0, 0, false, false, 0);
-                    MomentLoad momentLoad = new MomentLoad(nameMom, regionName, RegionTypeEnum.NodeSetName, 0, 0, 0,
-                                                           false, false, 0);
-                    // Amplitude
-                    if (amplitudeName != null)
-                    {
-                        cfLoad.AmplitudeName = amplitudeName;
-                        momentLoad.AmplitudeName = amplitudeName;
-                    }
-                    // Values
-                    switch (dof)
-                    {
-                        case 1:
-                            cfLoad.F1.SetEquationFromValue(dofValue, true);
-                            step.AddLoad(cfLoad);
-                            break;
-                        case 2:
-                            cfLoad.F2.SetEquationFromValue(dofValue, true);
-                            step.AddLoad(cfLoad);
-                            break;
-                        case 3:
-                            cfLoad.F3.SetEquationFromValue(dofValue, true);
-                            step.AddLoad(cfLoad);
-                            break;
-                        case 4:
-                            momentLoad.M1.SetEquationFromValue(dofValue, true);
-                            step.AddLoad(momentLoad);
-                            break;
-                        case 5:
-                            momentLoad.M2.SetEquationFromValue(dofValue, true);
-                            step.AddLoad(momentLoad);
-                            break;
-                        case 6:
-                            momentLoad.M3.SetEquationFromValue(dofValue, true);
-                            step.AddLoad(momentLoad);
-                            break;
-                        default:
-                            _errors.Add("Failed to import load: " + lines.ToRows());
-                            break;
-                    }
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import load: " + lines.ToRows());
-            }
-        }
-        private static void AddStepDLoad(Step step, string[] lines)
-        {
-            // *DLoad, Amplitude=Amp-1
-            // Eall, GRAV, 9.81, 0, 0, -1
-            try
-            {
-                // DLoad as gravity force is the only force covered at this point
-                string[] recordDL;
-                string regionName;
-                string loadingType;
-                double gValue;
-                string name;
-                // Amplitude
-                string amplitudeName = GetAmplitudeName(lines[0]);
-                //
-                for (var i = 1; i < lines.Length; i++)
-                {
-                    recordDL = lines[i].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                    // Get regionName
-                    regionName = recordDL[0].Trim();
-                    // Get loading type
-                    loadingType = recordDL[1].Trim();
-                    if (loadingType.ToUpper() == "GRAV")
-                    {
-                        // Get Gravity value
-                        gValue = double.Parse(recordDL[2]);
-                        name = step.Loads.GetNextNumberedKey("Grav");
-                        //
-                        GravityLoad gLoad = new GravityLoad(name, regionName, RegionTypeEnum.ElementSetName,
-                                                            0, 0, 0, false, false, 0);
-                        //
-                        gLoad.F1.SetEquationFromValue(double.Parse(recordDL[3]) * gValue, true);
-                        gLoad.F2.SetEquationFromValue(double.Parse(recordDL[4]) * gValue, true);
-                        gLoad.F3.SetEquationFromValue(double.Parse(recordDL[5]) * gValue, true);
-                        //
-                        step.AddLoad(gLoad);
-                    }
-                    else _errors.Add("Failed to import distributed load: " + lines.ToRows());
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import gravity load: " + lines.ToRows());
-            }
-        }
-        private static string GetAmplitudeName(string line)
-        {
-            //
-            string amplitudeName = null;
-            string[] record1 = line.Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-            string[] record2;
-            //
-            foreach (var rec in record1)
-            {
-                record2 = rec.Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                if (record2.Length != 2) continue;
-                else if (record2[0].Trim().ToUpper() == "AMPLITUDE") amplitudeName = record2[1].Trim();
-            }
-            //
-            return amplitudeName;
-        }
-        // Field output
-        private static void AddStepNodalFieldOutput(Step step, string[] lines)
-        {
-            // *Node file, Frequency=2
-            // U, RF, NT
-            try
-            {
-                string name = step.FieldOutputs.GetNextNumberedKey("NF-Output");
-                NodalFieldVariable variables;
-                int? frequency = null;
-                string[] record1;
-                string[] record2;
-                // Line 1
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var rec in record1)
-                {
-                    record2 = rec.Trim().Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2[0].ToUpper().StartsWith("FREQUENCY"))
-                    {
-                        frequency = int.Parse(record2[1]);
-                    }
-                }
-                // Line 2
-                record1 = lines[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length > 0)
-                {
-                    variables = (NodalFieldVariable)Enum.Parse(typeof(NodalFieldVariable), record1[0].Replace(" ", ""), true);
-                    for (int i = 1; i < record1.Length; i++)
-                    {
-                        variables |= (NodalFieldVariable)Enum.Parse(typeof(NodalFieldVariable), record1[i].Replace(" ", ""), true);
-                    }
-                    NodalFieldOutput nodalFieldOutput = new NodalFieldOutput(name, variables);
-                    // Add to step
-                    step.FieldOutputs.Add(name, nodalFieldOutput);
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import nodal field output: " + lines.ToRows());
-            }
-        }
-        private static void AddStepElementFieldOutput(Step step, string[] lines)
-        {
-            // *Element file, Frequency=2
-            // S, E
-            try
-            {
-                string name = step.FieldOutputs.GetNextNumberedKey("EF-Output");
-                ElementFieldVariable variables;
-                int? frequency = null;
-                string[] record1;
-                string[] record2;
-                // Line 1
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var rec in record1)
-                {
-                    record2 = rec.Trim().Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2[0].ToUpper().StartsWith("FREQUENCY"))
-                    {
-                        frequency = int.Parse(record2[1]);
-                    }
-                }
-                // Line 2
-                record1 = lines[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length > 0)
-                {
-                    variables = (ElementFieldVariable)Enum.Parse(typeof(ElementFieldVariable), record1[0].Replace(" ", ""), true);
-                    for (int i = 1; i < record1.Length; i++)
-                    {
-                        record1[i] = record1[i].Trim().ToUpper();
-                        if (record1[i] != "NOE")
-                            variables |= (ElementFieldVariable)Enum.Parse(typeof(ElementFieldVariable),
-                                                                          record1[i].Replace(" ", ""), true);
-                    }
-                    ElementFieldOutput elementFieldOutput = new ElementFieldOutput(name, variables);
-                    // Add to step
-                    step.FieldOutputs.Add(name, elementFieldOutput);
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import element field output: " + lines.ToRows());
-            }
-        }
-        private static void AddStepContactFieldOutput(Step step, string[] lines)
-        {
-            // *Contact file, Frequency=2
-            // CDIS, CSTR
-            try
-            {
-                string name = step.FieldOutputs.GetNextNumberedKey("CF-Output");
-                ContactFieldVariable variables;
-                int? frequency = null;
-                string[] record1;
-                string[] record2;
-                // Line 1
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var rec in record1)
-                {
-                    record2 = rec.Trim().Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2[0].ToUpper().StartsWith("FREQUENCY"))
-                    {
-                        frequency = int.Parse(record2[1]);
-                    }
-                }
-                // Line 2
-                record1 = lines[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length > 0)
-                {
-                    variables = (ContactFieldVariable)Enum.Parse(typeof(ContactFieldVariable), record1[0].Replace(" ", ""), true);
-                    for (int i = 1; i < record1.Length; i++)
-                    {
-                        variables |= (ContactFieldVariable)Enum.Parse(typeof(ContactFieldVariable),
-                                                                      record1[i].Replace(" ", ""), true);
-                    }
-                    ContactFieldOutput contactFieldOutput = new ContactFieldOutput(name, variables);
-                    // Add to step
-                    step.FieldOutputs.Add(name, contactFieldOutput);
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import contact field output: " + lines.ToRows());
-            }
-        }
-        // History output
-        private static void AddStepNodalHistoryOutput(Step step, string[] lines)
-        {
-            //*Node print, Nset=Internal_Selection-7_Fz, Totals=Only, Totals=Yes
-            // U, RF, NT
-            try
-            {
-                string name = step.HistoryOutputs.GetNextNumberedKey("NH-Output");
-                NodalHistoryVariable variables;
-                string regionName = null;
-                int? frequency = null;
-                RegionTypeEnum regionType = RegionTypeEnum.None;
-                TotalsTypeEnum totalsType = TotalsTypeEnum.No;
-                string[] record1;
-                string[] record2;
-                // Line 1
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var rec in record1)
-                {
-                    record2 = rec.Trim().Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2[0].ToUpper().StartsWith("NSET"))
-                    {
-                        regionName = record2[1];
-                        regionType = RegionTypeEnum.NodeSetName;
-                    }
-                    else if (record2[0].ToUpper().StartsWith("TOTALS"))
-                    {
-                        totalsType = (TotalsTypeEnum)Enum.Parse(typeof(TotalsTypeEnum), record2[1].Replace(" ", ""), true);
-                    }
-                    else if (record2[0].ToUpper().StartsWith("FREQUENCY"))
-                    {
-                        frequency = int.Parse(record2[1]);
-                    }
-                }
-                // Line 2
-                record1 = lines[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length > 0)
-                {
-                    variables = (NodalHistoryVariable)Enum.Parse(typeof(NodalHistoryVariable), record1[0].Replace(" ", ""), true);
-                    for (int i = 1; i < record1.Length; i++)
-                    {
-                        variables |= (NodalHistoryVariable)Enum.Parse(typeof(NodalHistoryVariable),
-                                                                      record1[i].Replace(" ", ""), true);
-                    }
-                    if (regionName != null)
-                    {
-                        NodalHistoryOutput nodalHistoryOutput = new NodalHistoryOutput(name, variables, regionName, regionType);
-                        if (totalsType != TotalsTypeEnum.No) nodalHistoryOutput.TotalsType = totalsType;
-                        // Add to step
-                        step.HistoryOutputs.Add(name, nodalHistoryOutput);
-                    }
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import nodal history output: " + lines.ToRows());
-            }
-        }
-        private static void AddStepElementHistoryOutput(Step step, string[] lines)
-        {
-            //*El print, Elset=Internal_Selection-7_Fz, Totals=Only, Totals=Yes
-            // S, E, ME, PEEQ
-            try
-            {
-                string name = step.HistoryOutputs.GetNextNumberedKey("EH-Output");
-                ElementHistoryVariable variables;
-                string regionName = null;
-                int? frequency = null;
-                RegionTypeEnum regionType = RegionTypeEnum.None;
-                TotalsTypeEnum totalsType = TotalsTypeEnum.No;
-                string[] record1;
-                string[] record2;
-                // Line 1
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var rec in record1)
-                {
-                    record2 = rec.Trim().Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2[0].ToUpper().StartsWith("ELSET"))
-                    {
-                        regionName = record2[1];
-                        regionType = RegionTypeEnum.ElementSetName;
-                    }
-                    else if (record2[0].ToUpper().StartsWith("TOTALS"))
-                    {
-                        totalsType = (TotalsTypeEnum)Enum.Parse(typeof(TotalsTypeEnum), record2[1].Replace(" ", ""), true);
-                    }
-                    else if (record2[0].ToUpper().StartsWith("FREQUENCY"))
-                    {
-                        frequency = int.Parse(record2[1]);
-                    }
-                }
-                // Line 2
-                record1 = lines[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length > 0)
-                {
-                    variables = (ElementHistoryVariable)Enum.Parse(typeof(ElementHistoryVariable),
-                                                                   record1[0].Replace(" ", ""), true);
-                    for (int i = 1; i < record1.Length; i++)
-                    {
-                        variables |= (ElementHistoryVariable)Enum.Parse(typeof(ElementHistoryVariable),
-                                                                        record1[i].Replace(" ", ""), true);
-                    }
-                    if (regionName != null)
-                    {
-                        ElementHistoryOutput elementHistoryOutput = new ElementHistoryOutput(name, variables, regionName,
-                                                                                             regionType);
-                        if (totalsType != TotalsTypeEnum.No) elementHistoryOutput.TotalsType = totalsType;
-                        // Add to step
-                        step.HistoryOutputs.Add(name, elementHistoryOutput);
-                    }
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import element history output: " + lines.ToRows());
-            }
-        }
-        private static void AddStepContactHistoryOutput(Step step, string[] lines,
-                                                        CaeGlobals.OrderedDictionary<string, ContactPair> contactPairs)
-        {
-            //*Contact print, Elset=Internal_Selection-7_Fz, Totals=Only, Totals=Yes
-            // S, E, ME, PEEQ
-            try
-            {
-                string name = step.HistoryOutputs.GetNextNumberedKey("CH-Output");
-                ContactHistoryVariable variables;
-                string masterName = null;
-                string slaveName = null;
-                int? frequency = null;
-                TotalsTypeEnum totalsType = TotalsTypeEnum.No;
-                string[] record1;
-                string[] record2;
-                // Line 1
-                record1 = lines[0].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var rec in record1)
-                {
-                    record2 = rec.Trim().Split(_splitterEqual, StringSplitOptions.RemoveEmptyEntries);
-                    if (record2[0].ToUpper().StartsWith("MASTER"))
-                    {
-                        masterName = record2[1];
-                        //regionType = RegionTypeEnum.ElementSetName;
-                    }
-                    else if (record2[0].ToUpper().StartsWith("SLAVE"))
-                    {
-                        slaveName = record2[1];
-                        //regionType = RegionTypeEnum.ElementSetName;
-                    }
-                    else if (record2[0].ToUpper().StartsWith("TOTALS"))
-                    {
-                        totalsType = (TotalsTypeEnum)Enum.Parse(typeof(TotalsTypeEnum), record2[1].Replace(" ", ""), true);
-                    }
-                    else if (record2[0].ToUpper().StartsWith("FREQUENCY"))
-                    {
-                        frequency = int.Parse(record2[1]);
-                    }
-                }
-                // Line 2
-                record1 = lines[1].Split(_splitterComma, StringSplitOptions.RemoveEmptyEntries);
-                if (record1.Length > 0)
-                {
-                    variables = (ContactHistoryVariable)Enum.Parse(typeof(ContactHistoryVariable),
-                                                                   record1[0].Replace(" ", ""), true);
-                    for (int i = 1; i < record1.Length; i++)
-                    {
-                        variables |= (ContactHistoryVariable)Enum.Parse(typeof(ContactHistoryVariable),
-                                                                        record1[i].Replace(" ", ""), true);
-                    }
-                    // Find the contact pair
-                    if (masterName != null && slaveName != null)
-                    {
-                        string contactPairName = null;
-                        foreach (var entry in contactPairs)
-                        {
-                            if (entry.Value.MasterRegionName == masterName && entry.Value.SlaveRegionName == slaveName)
-                            {
-                                contactPairName = entry.Key;
-                                break;
-                            }
-                        }
-                        if (contactPairName != null)
-                        {
-                            ContactHistoryOutput contactHistoryOutput = new ContactHistoryOutput(name, variables, contactPairName);
-                            if (totalsType != TotalsTypeEnum.No) contactHistoryOutput.TotalsType = totalsType;
-                            // Add to step
-                            step.HistoryOutputs.Add(name, contactHistoryOutput);
-                        }
-                    }
-                }
-            }
-            catch
-            {
-                _errors.Add("Failed to import contact history output: " + lines.ToRows());
             }
         }
         private static void MergeEdgeElements(Dictionary<int, FeElement> elements)
@@ -3267,12 +2491,22 @@ namespace FileInOut.Input
             }
         }
         //
-        private static void AddError(string error)
+        private static void CheckReadOptions(string line)
+        {
+            InpKeywordLine keywordLine = new InpKeywordLine(line);
+            foreach (var entry in _readOptions)
+            {
+                if (InpKeywordLine.Normalize(entry.Key) != keywordLine.Keyword) continue;
+                foreach (string option in keywordLine.GetOptionTextsExcept(entry.Value))
+                    AddWarning("The option '" + option.Split('=')[0].Trim() + "' was not imported: " + line);
+            }
+        }
+        internal static void AddError(string error)
         {
             Errors.Add(error);
             if (WriteDataToOutputStatic != null) WriteDataToOutputStatic(error);
         }
-        private static void AddWarning(string warning)
+        internal static void AddWarning(string warning)
         {
             Warnings.Add(warning);
             if (WriteDataToOutputStatic != null) WriteDataToOutputStatic(warning);

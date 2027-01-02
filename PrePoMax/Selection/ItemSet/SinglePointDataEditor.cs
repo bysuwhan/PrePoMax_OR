@@ -33,7 +33,6 @@ namespace PrePoMax
         // Variables                                                                                                                
         private static Form _parentForm;
         private static Controller _controller;
-        private ItemSetData _itemSetData;
         
 
         // Properties                                                                                                               
@@ -44,7 +43,7 @@ namespace PrePoMax
         // Methods                                                                                                                  
         public override UITypeEditorEditStyle GetEditStyle(System.ComponentModel.ITypeDescriptorContext context)
         {
-            return UITypeEditorEditStyle.Modal;
+            return UITypeEditorEditStyle.None;
         }
         public override object EditValue(ITypeDescriptorContext context, IServiceProvider provider, object value)
         {
@@ -57,15 +56,25 @@ namespace PrePoMax
             //
             if (editorService != null)
             {
-                _itemSetData = value as ItemSetData;
-                _parentForm.Enabled = false;
-                //
-                _controller.SelectBy = CaeGlobals.vtkSelectBy.Node;
-                _controller.Selection.SelectItem = CaeGlobals.vtkSelectItem.Node;
-                _controller.ClearSelectionHistoryAndCallSelectionChanged();
+                StartPicking();
             }
             //
             return value;
+        }
+
+        // Selecting the row arms its picker - there is no second click on the editor button
+        public static bool IsPointRowSelected(PropertyGrid propertyGrid)
+        {
+            GridItem gridItem = propertyGrid.SelectedGridItem;
+            if (gridItem == null || gridItem.PropertyDescriptor == null) return false;
+            //
+            return gridItem.PropertyDescriptor.GetEditor(typeof(UITypeEditor)) is SinglePointDataEditor;
+        }
+        public static void StartPicking()
+        {
+            _controller.Selection.Clear();
+            _controller.SelectItem = CaeGlobals.vtkSelectItem.Node;
+            _controller.SelectBy = CaeGlobals.vtkSelectBy.Node;
         }
 
         // This method indicates to the design environment that 

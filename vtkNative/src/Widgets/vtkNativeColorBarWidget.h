@@ -20,6 +20,7 @@ namespace vtkn
     public:
         ColorBarWidget();
 
+        void SetTextStyle(const vtkn_text_style& style) override;
         void SetRenderer(vtkRenderer* renderer) override;
         void RemoveRenderer() override;
         void VisibilityOn() override;

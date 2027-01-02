@@ -335,7 +335,7 @@ namespace APIs.Python
             ValidateRegion(result, output, "nodes", RegionTypeEnum.NodeSetName, RegionTypeEnum.SurfaceName);
             string[] storedComponentNames;
             output.FieldName = ValidateFieldComponents(result, output.FieldName, output.ComponentNames,
-                                                       out storedComponentNames);
+                                                       out storedComponentNames, true);
             output.ComponentNames = storedComponentNames;
             if (output.StepId == -1)
             {
@@ -370,6 +370,12 @@ namespace APIs.Python
                                      output.StepId != -1 && output.StepIncrementId != -1))
                 throw new PythonAPIException("The argument 'harmonic' is used only for complex results with " +
                                              "complex_result_type='Real' and a single step_id and increment_id.");
+            string error = result.GetComplexHistoryError(output);
+            if (error != null)
+            {
+                string option = output.Harmonic ? "harmonic" : "complex_result_type";
+                throw new PythonAPIException($"Invalid '{option}' for 'field_name' and 'component_names'. " + error);
+            }
         }
         private static void ValidateFromEquation(FeResults result, ResultHistoryOutputFromEquation output,
                                                  string replacedName)
@@ -599,7 +605,7 @@ namespace APIs.Python
         // The field and its components are found regardless of case and returned in the spelling of the result, as
         // the result field outputs find their source field
         private static string ValidateFieldComponents(FeResults result, string fieldName, string[] componentNames,
-                                                      out string[] storedComponentNames)
+                                                      out string[] storedComponentNames, bool forHistory = false)
         {
             ValidateRequiredString(fieldName, "field_name");
             ValidateStringList(componentNames, "component_names");
@@ -611,7 +617,7 @@ namespace APIs.Python
             for (int i = 0; i < componentNames.Length; i++)
             {
                 storedComponentNames[i] = ResultFieldNameResolver.GetStoredComponentName(result, storedFieldName,
-                                                                                          componentNames[i]);
+                                                                                          componentNames[i], forHistory);
                 if (storedComponentNames[i] == null)
                     throw new PythonAPIException("The component '" + componentNames[i] +
                                                  "' does not exist in field '" + storedFieldName + "'.");

@@ -68,6 +68,11 @@ namespace UserControls
             if (start) ManagedMouseWheelStart();
         }
         //
+        protected override void OnLoad(EventArgs e)
+        {
+            DarkTheme.Apply(this);
+            base.OnLoad(e);
+        }
         protected override void Dispose(bool disposing)
         {
             // Remove this form to message filter - in order for PreFilterMessage to work

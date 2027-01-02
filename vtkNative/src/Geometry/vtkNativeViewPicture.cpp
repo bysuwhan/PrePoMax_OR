@@ -39,8 +39,9 @@ namespace vtkn
     }
 
     // Port of RenderToPNG, WritePng, WriteTransparentPng and ComposePng. The renders of a capture are not meant for
-    // the screen, so the buffer swap is off meanwhile and the scene is drawn once at the end
-    void View::RenderToPng(const std::string& fileName, bool transparentBackground, int magnification)
+    // the screen, so the buffer swap is off meanwhile and the scene is drawn once at the end. A caller that changed
+    // the view for the picture only draws the scene itself, after it has put the view back
+    void View::RenderToPng(const std::string& fileName, bool transparentBackground, int magnification, bool drawScene)
     {
         magnification = std::max(1, std::min(magnification, 8));
         int swapBuffers = RenderWindow->GetSwapBuffers();
@@ -106,10 +107,10 @@ namespace vtkn
         catch (...)
         {
             RenderWindow->SetSwapBuffers(swapBuffers);
-            RenderWindow->Render();
+            if (drawScene) RenderWindow->Render();
             throw;
         }
         RenderWindow->SetSwapBuffers(swapBuffers);
-        RenderWindow->Render();
+        if (drawScene) RenderWindow->Render();
     }
 }

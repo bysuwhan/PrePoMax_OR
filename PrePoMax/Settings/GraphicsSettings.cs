@@ -18,6 +18,7 @@ using System.IO;
 using DynamicTypeDescriptor;
 using System.Drawing;
 using System.Runtime.Serialization;
+using vtkControl;
 
 namespace PrePoMax
 {
@@ -32,6 +33,9 @@ namespace PrePoMax
 
         [StandardValue("Gradient", DisplayName = "Gradient", Description = "Two color background.")]
         Gradient,
+
+        [StandardValue("Radial", DisplayName = "Radial", Description = "Two color background from the center to the corners.")]
+        Radial,
     }
 
     [PmxType(10531)]
@@ -58,17 +62,16 @@ namespace PrePoMax
             }
             set
             {
-                if (value != _backgroundType)
-                {
-                    _backgroundType = value;
-                    if (_backgroundType == BackgroundType.White) _bottomColor = Color.White;
-                    else if (_backgroundType == BackgroundType.Solid) _bottomColor = Color.WhiteSmoke;
-                    else if (_backgroundType == BackgroundType.Gradient)
-                    {
-                        _topColor = Color.Gainsboro;
-                        _bottomColor = Color.WhiteSmoke;
-                    }
-                }
+                SetBackgroundType(value, false);
+            }
+        }
+        public vtkBackgroundGradient BackgroundGradient
+        {
+            get
+            {
+                if (_backgroundType == BackgroundType.Gradient) return vtkBackgroundGradient.Vertical;
+                else if (_backgroundType == BackgroundType.Radial) return vtkBackgroundGradient.Radial;
+                else return vtkBackgroundGradient.None;
             }
         }
         public Color TopColor { get { return _topColor; } set { _topColor = value; } }
@@ -128,11 +131,34 @@ namespace PrePoMax
         public void CheckValues()
         {
         }
-        public void Reset()
+        internal void SetBackgroundType(BackgroundType backgroundType, bool darkMode)
+        {
+            if (backgroundType == _backgroundType) return;
+            //
+            _backgroundType = backgroundType;
+            ResetBackgroundColors(darkMode);
+        }
+        internal void ResetBackground(bool darkMode)
         {
             _backgroundType = BackgroundType.Gradient;
-            _topColor = Color.Gainsboro;
-            _bottomColor = Color.WhiteSmoke;
+            ResetBackgroundColors(darkMode);
+        }
+        private void ResetBackgroundColors(bool darkMode)
+        {
+            if (_backgroundType == BackgroundType.White) _bottomColor = Color.White;
+            else if (_backgroundType == BackgroundType.Solid)
+            {
+                _bottomColor = darkMode ? Color.FromArgb(56, 56, 56) : Color.WhiteSmoke;
+            }
+            else
+            {
+                _topColor = darkMode ? Color.FromArgb(39, 39, 39) : Color.Gainsboro;
+                _bottomColor = darkMode ? Color.FromArgb(72, 72, 72) : Color.WhiteSmoke;
+            }
+        }
+        public void Reset()
+        {
+            ResetBackground(false);
             _ambientComponent = 0.6;
             _diffuseComponent = 0.6;
             _ambientOcclusion = false;

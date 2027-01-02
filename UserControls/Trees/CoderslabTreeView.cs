@@ -200,17 +200,23 @@ namespace UserControls
                 if (_disableMouse && ((m.Msg >= 512 && m.Msg <= 522) || (m.Msg >= 512 && m.Msg <= 522)))
                 {
                     // Eat message
+                    if (_clicksWhenDisabled) ProcessClickWhenDisabled(ref m);
                 }
                 else
                 {
                     // Scroll events
                     if (m.Msg == 277 || m.Msg == 276) OnBeforeScroll();
                     //
-                    base.WndProc(ref m);
+                    bool repaint = m.Msg == WM_PAINT || m.Msg == WM_PRINTCLIENT;
+                    if (repaint) _repainting = true;
+                    try { base.WndProc(ref m); }
+                    finally { if (repaint) _repainting = false; }
                     //
                     // The dotted lines are painted into the buffer of the tree at the end of its own repaint and the
-                    // drop indicator over the tree after every repaint.
-                    if (m.Msg == WM_REFLECT_NOTIFY && ShowLines && ShowRootLines) DrawDottedLinesOnCustomDraw(ref m);
+                    // drop indicator over the tree after every repaint. EndUpdate also sends the custom draw messages, but
+                    // with the screen instead of the buffer, where drawing the lines again would flicker.
+                    if (m.Msg == WM_REFLECT_NOTIFY && _repainting && ShowLines && ShowRootLines)
+                        DrawDottedLinesOnCustomDraw(ref m);
                     if (m.Msg == WM_PAINT && _dropInsertionLineNode != null) DrawDropInsertionLine();
                     if (m.Msg == 277 || m.Msg == 276) OnAfterScroll();
                     if (m.Msg == WM_REFLECT_NOTIFY || TreeViewLabelEditHooks.Pending) TreeViewLabelEditHooks.Update(this);
@@ -236,6 +242,7 @@ namespace UserControls
         // Dotted lines
         private string _dottedLineImageKey;
         private string _dottedLineToChildrenImageKey;
+        private bool _repainting;
         /// <summary>
         /// Sets the image keys of the nodes without an icon. The tree continues its dotted line over the empty image
         /// of such a node and, for the second key, down to the children of an expanded node.
@@ -332,6 +339,7 @@ namespace UserControls
         }
         // Drag and drop indicator
         private const int WM_PAINT = 0x000F;
+        private const int WM_PRINTCLIENT = 0x0318;
         private const int WM_REFLECT_NOTIFY = 0x204E;
         private const int NM_CUSTOMDRAW = -12;
         private const int CDDS_PREPAINT = 0x1;
@@ -407,7 +415,7 @@ namespace UserControls
             //
             _dragOverNode = node;
             _dragOverNodeBackColor = node.BackColor;
-            node.BackColor = Color.LightSteelBlue;
+            node.BackColor = DarkTheme.Enabled ? DarkTheme.Hover : Color.LightSteelBlue;
         }
         private void ClearDragOverNode()
         {
@@ -457,7 +465,7 @@ namespace UserControls
             //
             using (Graphics graphics = CreateGraphics())
             using (Pen pen = new Pen(Color.SteelBlue, 2))
-            using (SolidBrush penBackground = new SolidBrush(Color.White))
+            using (SolidBrush penBackground = new SolidBrush(DarkTheme.Enabled ? BackColor : Color.White))
             {
                 graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 int y = _dropInsertionLineBounds.Top + _dropInsertionLineHalfHeight;
@@ -496,11 +504,13 @@ namespace UserControls
 		private Color _unfocusedSelectionBackColor = SystemColors.Control;
 		private bool _changeHighlightOnFocusLost = true;
 		private bool _disableMouse = false;
+        private bool _clicksWhenDisabled = false;
         private bool _ensureSelectedNodeVisible = true;
         private bool _selectingNodeRange = false;
         private Color _mouseOverColor = Color.FromArgb((int)(SystemColors.Highlight.R + (255 - SystemColors.Highlight.R) * 0.8),
                                                        (int)(SystemColors.Highlight.G + (255 - SystemColors.Highlight.G) * 0.8),
                                                        (int)(SystemColors.Highlight.B + (255 - SystemColors.Highlight.B) * 0.8));
+        private bool _mouseOverWhenDisabled;
         private TreeNode _prevMouseOverNode;
         private Color[] _prevMouseOverNodeColors;
         private Timer _editTmer;
@@ -530,7 +540,31 @@ namespace UserControls
             get { return _relatedColor; }
             set { _relatedColor = value; }
         }
-        public bool DisableMouse { get { return _disableMouse; } set { _disableMouse = value; } }
+        public bool DisableMouse
+        {
+            get { return _disableMouse; }
+            set
+            {
+                if (value != _disableMouse) ClearMouseOverSelection();
+                _disableMouse = value;
+            }
+        }
+        // The tree can still be expanded and scrolled, and a clicked node is reported instead of being selected
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool ClicksWhenDisabled
+        {
+            get { return _clicksWhenDisabled; }
+            set
+            {
+                if (value != _clicksWhenDisabled) ClearMouseOverSelection();
+                _clicksWhenDisabled = value;
+            }
+        }
+        // The nodes that show the mouse over them while the mouse is disabled
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Func<TreeNode, bool> IsNodeClickableWhenDisabled { get; set; }
 		public bool EnsureSelectedNodeVisible
 		{
 			get { return _ensureSelectedNodeVisible; }
@@ -538,7 +572,9 @@ namespace UserControls
 		}
         // A range selected by a click or a key ends at the node the user went to, which is the only node the tree
         // scrolls to; scrolling to every node of the range on the way moves the scroll bar up and down
-        public bool SelectingNodeRange { get { return _selectingNodeRange; } }
+        [Browsable(false)]
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public bool SelectingNodeRange { get { return _selectingNodeRange; } set { _selectingNodeRange = value; } }
 		public bool ChangeHighlightOnFocusLost
 		{
 			get { return _changeHighlightOnFocusLost; }
@@ -555,6 +591,7 @@ namespace UserControls
 
         // Events                                                                                                                   
         public event Action<object> MouseOverNodeChangedEvent;
+        public event TreeNodeMouseClickEventHandler NodeClickedWhenDisabled;
 
 
         public CodersLabTreeView()
@@ -566,6 +603,33 @@ namespace UserControls
         
 
         // Methods                                                                                                                  
+        internal void RefreshNodeColors(TreeNodeCollection nodes)
+        {
+            foreach (TreeNode node in nodes)
+            {
+                htblSelectedNodesOrigColors.TryGetValue(node.GetHashCode(), out Color[] original);
+                Color color = original == null ? node.ForeColor : original[1];
+                if (color == Color.Black || color == DarkTheme.Text) color = DarkTheme.Ink;
+                else if (color == Color.Gray || color == DarkTheme.Muted) color = DarkTheme.HiddenText;
+                else if (color == Color.Red || color == DarkTheme.DeleteColor) color = HighlightForeErrorColor;
+                else if (color == DarkTheme.IncompleteOnLight || color == DarkTheme.IncompleteOnDark)
+                    color = DarkTheme.IncompleteText;
+                if (original != null)
+                {
+                    original[1] = color;
+                    node.BackColor = color == HighlightForeErrorColor ? color : SelectionBackColor;
+                    node.ForeColor = Color.White;
+                }
+                else if (node.ForeColor != color) node.ForeColor = color;
+                if (node.Nodes.Count > 0) RefreshNodeColors(node.Nodes);
+            }
+        }
+        public Color GetNodeForeColor(TreeNode node)
+        {
+            // The color of a selected node is kept until it is not selected any more
+            if (htblSelectedNodesOrigColors.TryGetValue(node.GetHashCode(), out Color[] originalColors)) return originalColors[1];
+            else return node.ForeColor;
+        }
         public void SetNodeForeColor(TreeNode node, Color color)
         {
             if (htblSelectedNodesOrigColors.TryGetValue(node.GetHashCode(), out Color[] originalColors))
@@ -581,10 +645,68 @@ namespace UserControls
             else
             {
                 node.ForeColor = color;
+                if (node == _prevMouseOverNode) _prevMouseOverNodeColors[1] = color;
             }
+        }
+        private void ProcessClickWhenDisabled(ref Message m)
+        {
+            const int mouseMove = 512;
+            const int leftButtonDown = 513;
+            const int leftButtonDoubleClick = 515;
+            const int rightButtonUp = 517;
+            const int mouseWheel = 522;
+            //
+            if (m.Msg == mouseWheel || m.Msg == mouseMove) base.WndProc(ref m);
+            else if (m.Msg == leftButtonDown || m.Msg == leftButtonDoubleClick || m.Msg == rightButtonUp)
+            {
+                long position = (long)m.LParam;
+                Point location = new Point((short)(position & 0xffff), (short)((position >> 16) & 0xffff));
+                TreeViewHitTestInfo hit = HitTest(location);
+                if (hit.Node == null) return;
+                //
+                if (hit.Location == TreeViewHitTestLocations.PlusMinus)
+                {
+                    if (m.Msg != rightButtonUp) hit.Node.Toggle();
+                }
+                else if (m.Msg != leftButtonDoubleClick &&
+                         (hit.Location == TreeViewHitTestLocations.Label || hit.Location == TreeViewHitTestLocations.Image))
+                {
+                    MouseButtons button = m.Msg == rightButtonUp ? MouseButtons.Right : MouseButtons.Left;
+                    NodeClickedWhenDisabled?.Invoke(this, new TreeNodeMouseClickEventArgs(hit.Node, button, 1,
+                                                                                          location.X, location.Y));
+                }
+            }
+        }
+        private void SetMouseOverNodeWhenDisabled(Point location)
+        {
+            TreeViewHitTestInfo hit = HitTest(location);
+            TreeNode node = hit.Location == TreeViewHitTestLocations.Label ||
+                            hit.Location == TreeViewHitTestLocations.Image ? hit.Node : null;
+            if (node != null && node == _prevMouseOverNode) return;
+            //
+            if (node == null || IsNodeClickableWhenDisabled == null || !IsNodeClickableWhenDisabled(node))
+            {
+                ClearMouseOverSelection();
+                return;
+            }
+            //
+            ClearMouseOverSelection(false);
+            _prevMouseOverNodeColors = new Color[] { node.BackColor, node.ForeColor };
+            _prevMouseOverNode = node;
+            _mouseOverWhenDisabled = true;
+            if (!IsNodeSelected(node)) node.BackColor = _mouseOverColor;
+            //
+            MouseOverNodeChangedEvent?.Invoke(this);
         }
         protected override void OnMouseMove(MouseEventArgs e)
         {
+            if (_disableMouse)
+            {
+                SetMouseOverNodeWhenDisabled(e.Location);
+                base.OnMouseMove(e);
+                return;
+            }
+            //
             TreeNode tn = this.GetNodeAt(e.X, e.Y);
             //
             if (tn != null && !IsNodeSelected(tn) && IsClickOnNode(tn, e))
@@ -607,7 +729,14 @@ namespace UserControls
         }
         private void ClearMouseOverSelection(bool invokeEvent = true)
         {
-            if (_prevMouseOverNode != null && !IsNodeSelected(_prevMouseOverNode))
+            if (_prevMouseOverNode != null && _mouseOverWhenDisabled)
+            {
+                // A part hidden or shown by a click changed the text color of its node
+                _prevMouseOverNode.BackColor = _prevMouseOverNodeColors[0];
+                //
+                if (invokeEvent) MouseOverNodeChangedEvent?.Invoke(this);
+            }
+            else if (_prevMouseOverNode != null && !IsNodeSelected(_prevMouseOverNode))
             {
                 _prevMouseOverNode.BackColor = _prevMouseOverNodeColors[0];
                 _prevMouseOverNode.ForeColor = _prevMouseOverNodeColors[1];
@@ -617,6 +746,7 @@ namespace UserControls
             //
             _prevMouseOverNode = null;
             _prevMouseOverNodeColors = null;
+            _mouseOverWhenDisabled = false;
         }
         private void EditTimer_Tick(object sender, EventArgs e)
         {
@@ -1626,7 +1756,7 @@ namespace UserControls
 			if (!IsNodeSelected(tn))
 			{
 				tn.BackColor = _selectionBackColor;
-				tn.ForeColor = this.BackColor;
+				tn.ForeColor = DarkTheme.Enabled ? Color.White : this.BackColor;
 				this.Invalidate();
 				this.Refresh();
 				Application.DoEvents();
@@ -2331,12 +2461,12 @@ namespace UserControls
 				if (node.ForeColor == _highlightForeErrorColor)
 				{
 					node.BackColor = _highlightForeErrorColor;
-					node.ForeColor = BackColor;
+                    node.ForeColor = BackColor;
 				}
 				else
 				{
 					node.BackColor = _selectionBackColor;
-					node.ForeColor = BackColor;
+					node.ForeColor = DarkTheme.Enabled ? Color.White : BackColor;
 				}
 			}
 			// Unfocused

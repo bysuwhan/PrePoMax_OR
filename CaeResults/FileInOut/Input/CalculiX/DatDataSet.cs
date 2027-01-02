@@ -19,6 +19,7 @@ namespace CaeResults
     {
         public int StepId;
         public int IncrementId;
+        public int ComplexSample;
         public double Time;
         public bool Mode;
         public string FieldName;

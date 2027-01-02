@@ -25,17 +25,23 @@ namespace CaeMesh
     internal class GmshQuadSurface : IQuadSurface
     {
         // Variables                                                                                                    
+        private const double LineCornerTolerance = 0.002;
+        private const double RightCorner = 0.9999;
+        private const double MinLineGain = 0.005;
+        private const double SmoothLineGrade = 0.98;
         private const int NumOfGridSmoothingSweeps = 50;
         private const double ParameterTolerance = 1E-6;
         private const double ParameterStep = 1E-6;
         private const double MaxPlacedDistance = 0.02;
         private const int NumOfPlaneSamples = 5;
+        private const int MaxFailedProjections = 1024;
         private const double PlaneTolerance = 1E-9;
         private readonly int _surfaceId;
         private readonly double[][] _uv;
         private readonly double _size;
         private GmshSurfaceProjector _projector;
         private bool _hasExactProjection;
+        private HashSet<(long, long, long)> _failedProjections;
 
 
         // Properties                                                                                                   
@@ -157,8 +163,36 @@ namespace CaeMesh
             return MoveOnTangents(surfaceId, xyz, uv, elements, freeNodes, (points, normals, cells, free, orientation) =>
                 QuadCornerRaiser.Raise(points, normals, cells, free, orientation, keepSides, longestSide, planes, images));
         }
+        /// <summary>
+        /// Smooths the lines of the mesh of the face as SmoothOnTangents smooths a region, by QuadLineSmoother, with the
+        /// places of the mirror images of the free nodes among them for each plane. A mesh graded above SmoothLineGrade
+        /// (QuadLineGrade) or with right corners only stays as it is. The new one is kept only when its grade is higher by
+        /// MinLineGain and no corner fell below the worst one there was.
+        /// </summary>
+        public static bool SmoothLinesOnTangents(int surfaceId, double[][] xyz, double[][] uv, int[][] elements,
+                                                 int[] freeNodes, GmshMirrorPlane[] planes, int[][] images)
+        {
+            double gradeBefore = 0;
+            return MoveOnTangents(surfaceId, xyz, uv, elements, freeNodes, (points, normals, cells, free, orientation) =>
+            {
+                gradeBefore = new QuadLineGrade(points, normals, cells).Mean;
+                double corner = QuadSmoothing.GetSpaceMinScaledJacobian(points, normals, cells, orientation);
+                if (gradeBefore > SmoothLineGrade || corner > RightCorner) return;
+                if (!QuadLineSmoother.Smooth(points, normals, cells, free, orientation, corner)) return;
+                for (int p = 0; p < planes.Length; p++)
+                {
+                    double[][] mirrored = images[p].Select(image => planes[p].Mirror(points[free[image]])).ToArray();
+                    for (int k = 0; k < free.Length; k++)
+                        points[free[k]] = points[free[k]].Zip(mirrored[k], (a, b) => 0.5 * (a + b)).ToArray();
+                }
+            }, (points, normals, cells, before, after) => after >= before - LineCornerTolerance -
+                                                                   QuadLineSmoother.CornerTolerance * Math.Abs(before) &&
+                                                          new QuadLineGrade(points, normals, cells).Mean >=
+                                                          gradeBefore + MinLineGain);
+        }
         private static bool MoveOnTangents(int surfaceId, double[][] xyz, double[][] uv, int[][] elements, int[] freeNodes,
-                                           Action<double[][], double[][], int[][], int[], double> move)
+                                           Action<double[][], double[][], int[][], int[], double> move,
+                                           Func<double[][], double[][], int[][], double, double, bool> isBetter = null)
         {
             if (freeNodes.Length == 0 || elements.Length == 0) return false;
             // The nodes of the elements alone, numbered anew
@@ -183,7 +217,8 @@ namespace CaeMesh
             if (unplaced.Count > 0)
                 surface.Project(localXyz, normals, unplaced, unplaced.Select(k => originalXyz[k]).ToArray());
             double after = QuadSmoothing.GetSpaceMinScaledJacobian(localXyz, normals, localElements, orientation);
-            if (!(after > 0) || !(after >= before)) return false;
+            if (!(after > 0)) return false;
+            if (isBetter == null ? !(after >= before) : !isBetter(localXyz, normals, localElements, before, after)) return false;
             foreach (var k in moved)
             {
                 xyz[nodes[k]] = localXyz[k];
@@ -403,6 +438,7 @@ namespace CaeMesh
             {
                 _projector = new GmshSurfaceProjector(_surfaceId);
                 _hasExactProjection = GmshSurfaceProjector.HasExactProjection(_surfaceId);
+                if (_hasExactProjection) _projector.SetAxialBounds(_size);
             }
             bool isStarted = _uv != null && previousXyz != null;
             if (_hasExactProjection && !isStarted) return Enumerable.Range(0, nodes.Count).ToList();
@@ -445,15 +481,32 @@ namespace CaeMesh
             left.Sort();
             return left;
         }
+        private static (long, long, long) GetProjectionKey(double[] point)
+        {
+            return (BitConverter.DoubleToInt64Bits(point[0]), BitConverter.DoubleToInt64Bits(point[1]),
+                    BitConverter.DoubleToInt64Bits(point[2]));
+        }
         public void Project(double[][] xyz, double[][] normals, IList<int> nodes, double[][] previousXyz)
         {
             if (nodes.Count == 0) return;
             List<int> left = ProjectBySteps(xyz, normals, nodes, previousXyz);
+            // A rejected move can leave the same tangent trial for the next smoothing sweep.
+            // Avoid asking gmsh to find parameters again for the exact same point on this face.
+            if (_failedProjections != null)
+            {
+                int count = 0;
+                for (int i = 0; i < left.Count; i++)
+                {
+                    int index = left[i];
+                    int node = nodes[index];
+                    if (!_failedProjections.Contains(GetProjectionKey(xyz[node]))) left[count++] = index;
+                    else if (previousXyz != null) xyz[node] = previousXyz[index];
+                }
+                left.RemoveRange(count, left.Count - count);
+            }
             if (left.Count == 0) return;
-            nodes = left.Select(i => nodes[i]).ToArray();
-            if (previousXyz != null) previousXyz = left.Select(i => previousXyz[i]).ToArray();
-            double[] coor = new double[3 * nodes.Count];
-            for (int i = 0; i < nodes.Count; i++) Array.Copy(xyz[nodes[i]], 0, coor, 3 * i, 3);
+            double[] coor = new double[3 * left.Count];
+            for (int i = 0; i < left.Count; i++) Array.Copy(xyz[nodes[left[i]]], 0, coor, 3 * i, 3);
             double[] closest;
             double[] parameters = null;
             double[] flatNormals = null;
@@ -468,15 +521,35 @@ namespace CaeMesh
                 valid = closest != null && closest.Length == coor.Length;
                 if (valid)
                 {
+                    // The closest point can be on the extension of a cone or cylinder. Searching for
+                    // parameters there is expensive and cannot give back a point between the rims.
+                    int count = 0;
+                    for (int i = 0; i < left.Count; i++)
+                    {
+                        int index = left[i];
+                        if (_projector.IsOutsideAxialBounds(closest, 3 * i))
+                        {
+                            if (previousXyz != null) xyz[nodes[index]] = previousXyz[index];
+                            continue;
+                        }
+                        if (i != count) Array.Copy(closest, 3 * i, closest, 3 * count, 3);
+                        left[count++] = index;
+                    }
+                    if (count == 0) return;
+                    if (count != left.Count)
+                    {
+                        left.RemoveRange(count, left.Count - count);
+                        Array.Resize(ref closest, 3 * count);
+                    }
                     Gmsh.Model.GetParametrization(2, _surfaceId, closest, out parameters);
-                    valid = parameters != null && parameters.Length == 2 * nodes.Count;
+                    valid = parameters != null && parameters.Length == 2 * left.Count;
                 }
                 if (valid)
                 {
                     Gmsh.Model.GetNormal(_surfaceId, parameters, out flatNormals);
                     Gmsh.Model.GetValue(2, _surfaceId, parameters, out values);
-                    valid = flatNormals != null && flatNormals.Length == coor.Length && values != null &&
-                            values.Length == coor.Length;
+                    valid = flatNormals != null && flatNormals.Length == closest.Length && values != null &&
+                            values.Length == closest.Length;
                 }
             }
             finally
@@ -484,9 +557,10 @@ namespace CaeMesh
                 Gmsh.Option.SetNumber("General.Verbosity", verbosity);
             }
             double tolerance2 = ParameterTolerance * _size * ParameterTolerance * _size;
-            for (int i = 0; i < nodes.Count; i++)
+            for (int i = 0; i < left.Count; i++)
             {
-                int node = nodes[i];
+                int index = left[i];
+                int node = nodes[index];
                 bool taken = valid;
                 double distance2 = 0;
                 double move2 = 0;
@@ -499,13 +573,21 @@ namespace CaeMesh
                     if (double.IsNaN(c) || double.IsInfinity(c) || double.IsNaN(n)) taken = false;
                     distance2 += (c - xyz[node][d]) * (c - xyz[node][d]);
                     if (previousXyz != null)
-                        move2 += (xyz[node][d] - previousXyz[i][d]) * (xyz[node][d] - previousXyz[i][d]);
+                        move2 += (xyz[node][d] - previousXyz[index][d]) * (xyz[node][d] - previousXyz[index][d]);
                     normal2 += n * n;
                     error2 += (values[3 * i + d] - c) * (values[3 * i + d] - c);
                 }
                 if (!taken || (previousXyz != null && distance2 > move2) || !(normal2 > 0) || !(error2 <= tolerance2))
                 {
-                    if (previousXyz != null) xyz[node] = previousXyz[i];
+                    // A distance rejection depends on the previous position. Only a failed round trip
+                    // from the closest point to its surface parameters and back is independent of it.
+                    if (taken && error2 > tolerance2 && _hasExactProjection)
+                    {
+                        if (_failedProjections == null) _failedProjections = new HashSet<(long, long, long)>();
+                        if (_failedProjections.Count < MaxFailedProjections)
+                            _failedProjections.Add(GetProjectionKey(xyz[node]));
+                    }
+                    if (previousXyz != null) xyz[node] = previousXyz[index];
                     continue;
                 }
                 double length = Math.Sqrt(normal2);

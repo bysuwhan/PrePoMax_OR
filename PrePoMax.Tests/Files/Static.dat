@@ -1,0 +1,29 @@
+
+                        S T E P       1
+
+
+                                INCREMENT     1
+
+
+ displacements (vx,vy,vz) for set TOP and time  0.5000000E+00
+
+         5  1.000000E-03 -2.000000E-03  0.000000E+00
+         6  3.000000E-03  0.000000E+00  5.000000E-01
+
+ forces (fx,fy,fz) for set BOTTOM and time  0.5000000E+00
+
+         1 -1.250000E+01  0.000000E+00  4.000000E+00
+
+                                INCREMENT     2
+
+
+ displacements (vx,vy,vz) for set TOP and time  0.1000000E+01
+
+         5  2.000000E-03 -4.000000E-03  0.000000E+00
+         6  6.000000E-03  0.000000E+00  1.000000E+00
+
+ stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set BODY and time  0.1000000E+01
+
+         1   1  1.000000E+02  0.000000E+00  0.000000E+00  0.000000E+00  0.000000E+00  0.000000E+00
+         1   2  0.000000E+00  0.000000E+00  0.000000E+00  0.000000E+00  7.000000E+00  9.000000E+00
+

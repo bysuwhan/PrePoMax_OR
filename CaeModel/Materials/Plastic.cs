@@ -29,8 +29,8 @@ namespace CaeModel
     public partial class Plastic : MaterialProperty
     {
         // Variables                                                                                                                
-        [PmxKey(0)] private EquationContainer[][] _stressStrainTemp;        //ISerializable
-        [PmxKey(1)] private PlasticHardening _hardening;                    //ISerializable
+        [PmxKey(0)] private EquationContainer[][] _stressStrainTemp;
+        [PmxKey(1)] private PlasticHardening _hardening;
 
 
         // Properties                                                                                                               
@@ -48,29 +48,6 @@ namespace CaeModel
         {
             SetStressStrainTemp(stressStrainTemp, false);
             _hardening = PlasticHardening.Isotropic;
-        }
-        public Plastic(SerializationInfo info, StreamingContext context)
-            : base(info, context)
-        {
-            foreach (SerializationEntry entry in info)
-            {
-                switch (entry.Name)
-                {
-                    case "_stressStrainTemp":
-                    case "<StressStrainTemp>k__BackingField":       // Compatibility for version v1.4.0
-                        // Compatibility for version v1.4.0
-                        if (entry.Value is double[][] values)
-                            SetStressStrainTemp(values, false);
-                        else
-                            SetStressStrainTemp((EquationContainer[][])entry.Value, false);
-                        break;
-                    case "_hardening":
-                    case "<Hardening>k__BackingField":              // Compatibility for version v1.4.0
-                        _hardening = (PlasticHardening)entry.Value; break;
-                    default:
-                        break;
-                }
-            }
         }
 
 

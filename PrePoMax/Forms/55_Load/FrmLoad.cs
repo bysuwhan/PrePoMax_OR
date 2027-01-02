@@ -30,7 +30,7 @@ namespace PrePoMax.Forms
         private ViewLoad _viewLoad;
         private Dictionary<PressureLoadTypeEnum, ViewLoad> _pressureViews;
         private Controller _controller;
-        private Selection _selectionCopy;
+        private bool _pickingPoint;
 
 
         // Properties                                                                                                               
@@ -128,11 +128,6 @@ namespace PrePoMax.Forms
         // Event handlers
         private void FrmLoad_EnabledChanged(object sender, EventArgs e)
         {
-            if (!Enabled)
-            {
-                _selectionCopy = _controller.Selection.DeepCopy(true, false);
-            }
-            //
             ShowHideSelectionForm();
         }
 
@@ -256,6 +251,14 @@ namespace PrePoMax.Forms
                     HighlightLoad();
                 }
             }
+            // Selecting the row of a point arms its picker and leaving it returns to the region
+            bool pickingPoint = SinglePointDataEditor.IsPointRowSelected(propertyGrid);
+            if ((pickingPoint || _pickingPoint) && Visible && !_closing)
+            {
+                ShowHideSelectionForm();
+                HighlightLoad();
+            }
+            _pickingPoint = pickingPoint;
             //
             base.OnPropertyGridSelectedGridItemChanged();
         }
@@ -1248,10 +1251,13 @@ namespace PrePoMax.Forms
                     _controller.HighlightCoordinateSystem(load.CoordinateSystemName);
             }
             catch { }
+            // The next pick is a node of the point
+            if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
         }
         private void ShowHideSelectionForm()
         {
-            if (FELoad != null && _viewLoad.IsRegionPickedInView() && Enabled)
+            if (FELoad != null && _viewLoad.IsRegionPickedInView() && Enabled &&
+                !SinglePointDataEditor.IsPointRowSelected(propertyGrid))
                 ItemSetDataEditor.SelectionForm.ShowIfHidden(this.Owner);
             else
                 ItemSetDataEditor.SelectionForm.Hide();
@@ -1260,7 +1266,8 @@ namespace PrePoMax.Forms
         }
         private void SetSelectItem()
         {
-            if (FELoad != null && _viewLoad.IsRegionPickedInView())
+            if (SinglePointDataEditor.IsPointRowSelected(propertyGrid)) SinglePointDataEditor.StartPicking();
+            else if (FELoad != null && _viewLoad.IsRegionPickedInView())
             {
                 if (FELoad is null) { }
                 else if (FELoad is CLoad) _controller.SetSelectItemToNode();
@@ -1299,7 +1306,7 @@ namespace PrePoMax.Forms
         //
         public void SelectionChanged(int[] ids)
         {
-            if (Enabled)
+            if (!SinglePointDataEditor.IsPointRowSelected(propertyGrid))
             {
                 if (FELoad != null && _viewLoad.SetRegionToPickedSelection(ids)) ShowHideSelectionForm();
                 //
@@ -1397,13 +1404,10 @@ namespace PrePoMax.Forms
                     //
                     if (changed)
                     {
-                        Enabled = true; // must be first for the selection to work
-                        //
                         propertyGrid.Refresh();
                         //
                         _propertyItemChanged = true;
                         //
-                        _controller.Selection = _selectionCopy;
                         Highlight();
                     }
                 }
@@ -1420,7 +1424,8 @@ namespace PrePoMax.Forms
             Load load = FELoad;
             if (load == null) return false;
             //
-            if (item is FeReferencePoint && Enabled && _viewLoad.SetRegionToPickedReferencePoint(item.Name))
+            if (item is FeReferencePoint && !SinglePointDataEditor.IsPointRowSelected(propertyGrid) &&
+                _viewLoad.SetRegionToPickedReferencePoint(item.Name))
                 ShowHideSelectionForm();
             else if (item is CoordinateSystem && _viewLoad.DynamicCustomTypeDescriptor
                      .GetProperty(nameof(_viewLoad.CoordinateSystemName)).IsBrowsable)

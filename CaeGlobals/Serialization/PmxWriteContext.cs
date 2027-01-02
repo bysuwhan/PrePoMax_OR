@@ -34,7 +34,7 @@ namespace CaeGlobals
         public PmxWriteContext()
         {
             _referenceIds = new Dictionary<object, int>(PmxReferenceComparer.Instance);
-            _streamingContext = new StreamingContext(StreamingContextStates.All);
+            _streamingContext = default(StreamingContext);
             _nextReferenceId = 0;
         }
 
