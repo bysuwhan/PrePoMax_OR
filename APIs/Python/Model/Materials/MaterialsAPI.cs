@@ -27,6 +27,16 @@ namespace APIs.Python.Model
 
 
         // Methods
+        [PythonAPI("Copy MildSteel_RTCL or HardenSteel from the bundled PrePoMaxShear library.",
+                   Arguments = "name: str", Returns = "Material",
+                   Example = "pmx.model.materials.add_shear('MildSteel_RTCL')")]
+        public MaterialAPI add_shear(object name)
+        {
+            string text = PythonValueConverter.ToText(name, "name", false);
+            _service.AddShearMaterial(text);
+            return this[text];
+        }
+
         [PythonAPI("Adds a material using command history. The properties are created by pmx.create. " +
                    "Set temperature_dependent to write the temperature column and every property row. A " +
                    "material that is not temperature dependent writes only the first row of every property " +

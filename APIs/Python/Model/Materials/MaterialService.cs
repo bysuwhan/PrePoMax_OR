@@ -54,6 +54,14 @@ namespace APIs.Python.Model
             //
             return material;
         }
+        public void AddShearMaterial(string name)
+        {
+            EnsureCommandsAvailable();
+            ValidateName(name, null);
+            Material material = _modelGateway.ReadShearMaterial(name);
+            if (material == null) throw new PythonAPIException("Unknown PrePoMaxShear material '" + name + "'.");
+            _modelGateway.AddMaterial(material);
+        }
         public void Add(string name, object properties, string description, object temperatureDependent)
         {
             ValidateName(name, null);

@@ -492,6 +492,7 @@ namespace PrePoMax.Python
             RefuseKeywordsThatCannotFollowMaterials("the materials were not set");
             _controller.SetMaterialsCommand(materials);
         }
+        public Material ReadShearMaterial(string name) => Forms.ShearMaterialLibrary.Read(name);
         public void AddMaterial(Material material)
         {
             _controller.AddMaterialCommand(material);

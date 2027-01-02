@@ -83,7 +83,7 @@ try {
         'Third-party notices are included with their components.'
     ) | Set-Content -LiteralPath "$app\SOURCES.txt" -Encoding utf8NoBOM
     $required = @('PrePoMaxShear.exe','PrePoMax.com','lib/PrePoMax.dll','lib/coreclr.dll','lib/hostfxr.dll',
-        'lib/vtkNative.dll','Meshers/Netgen/NetGenMesher.exe','LICENSE','materials.lib','settings.json',
+        'lib/vtkNative.dll','Meshers/Netgen/NetGenMesher.exe','LICENSE','materials.lib','PrePoMaxShear.lib','settings.json',
         'Solver/COPYING.txt','Solver/ccx_2.22.src.tar.bz2','Python/LICENSE.txt',
         'Python/python312.dll','Python/Lib/os.py','Models/Assembly.STEP','Tools/abqodb_to_ccxfrd.py',
         'Help/Python/Python_API_Overview.html','Solver/ccx_dynamic.exe','Solver/README_Install',

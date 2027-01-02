@@ -29,6 +29,7 @@
     <SelfContainedRuntimeFileList>$(BaseIntermediateOutputPath)SelfContainedRuntime.$(Configuration).files</SelfContainedRuntimeFileList>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="PrePoMaxShear.lib" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="CommandLineParser" Version="2.9.1" />
     <PackageReference Include="FastColoredTextBox.NET10" Version="2.16.26.9180" />
     <PackageReference Include="pythonnet" Version="3.1.0" />

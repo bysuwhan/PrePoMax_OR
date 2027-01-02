@@ -80,9 +80,11 @@ namespace PrePoMax.Forms
                 // Load material libraries
                 string fileName = Path.Combine(Tools.GetStartupPath(), Globals.MaterialLibraryFileName);
                 LoadMaterialLibraryFromFile(fileName);
+                LoadMaterialLibraryFromFile(ShearMaterialLibrary.FilePath);
                 //
                 foreach (var materialLibraryFile in _controller.Settings.General.GetMaterialLibraryFiles())
                 {
+                    if (ShearMaterialLibrary.IsBundled(materialLibraryFile)) continue;
                     LoadMaterialLibraryFromFile(materialLibraryFile);
                 }
                 //

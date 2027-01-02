@@ -92,9 +92,18 @@ assert pmx.jobs['Shear'].executable.endswith('starter_win64_sp.exe')
         endpoint.failing_python(f"pmx.create.plastic([[250,0,0]], hardening='Combined', c_hard={invalid})")
     endpoint.failing_python("pmx.create.plastic([[250,0,0]], rtcl=True, epscal=0)")
     run("assert pmx.jobs['Shear'].epscal == 0.8 and pmx.model.steps['TestStep'].get_value('output_mode') == 'TimeInterval'")
+    run("""
+mild = pmx.model.materials.add_shear('MildSteel_RTCL')
+assert mild.rtcl and mild.epscal == 0.8 and mild.property_count == 3
+hard = pmx.model.materials.add_shear('HardenSteel')
+assert not hard.rtcl and hard.property_count == 2
+""")
+    endpoint.failing_python("pmx.model.materials.add_shear('HardenSteel')")
+    endpoint.failing_python("pmx.model.materials.add_shear('UnknownSteel')")
     test_project = Path(session.directory) / "Dynamic.pmxsh"
     run(f"pmx.save({str(test_project)!r})")
     run(f"pmx.open({str(test_project)!r}, discard_changes=True)")
+    run("assert pmx.model.materials['MildSteel_RTCL'].epscal == 0.8 and pmx.model.materials['HardenSteel'].property_count == 2")
     run("s = pmx.model.steps['TestStep']\nassert s.get_value('open_radioss') and s.get_value('output_time_interval') == 0.02")
     run("assert s.get_value('target_step') == 2e-6 and s.get_value('step_factor') == 0.75")
     endpoint.failing_python("pmx.model.steps.replace_dynamic('TestStep', step_factor=1.1)")
