@@ -165,6 +165,7 @@ F 1027.0 System.Boolean _selectAll
 F 1027.1 System.Int32[] _itemIds
 F 1027.2 System.Boolean _isGeometryBased
 F 1027.3 CaeGlobals.GeometrySelectModeEnum _geometrySelectMode
+F 1027.100 System.Int32[] ReloadGeometryIds
 T 1028 class CaeGlobals.SelectionNodeInvert
 T 1029 class CaeGlobals.SelectionNodeMouse
 F 1029.0 System.Double[] _pickedPoint
@@ -2697,6 +2698,7 @@ F 5008.8 System.String _deformationFieldOutputName
 F 5008.9 #5004 _complexResultType
 F 5008.10 System.Single _complexAngleDeg
 F 5008.11 System.String _modelSpace
+F 5008.12 System.Int32 _radiossFrameCount
 T 5009 enum CaeResults.DataTypeEnum
 E 5009.0 member None
 E 5009.1 member Scalar
@@ -3023,6 +3025,7 @@ E 6101.10 member BlackBody
 E 6101.11 member Inferno
 E 6101.12 member Kindlmann
 E 6101.13 member Grayscale
+E 6101.10001 member RadiossPlastic
 T 6102 enum vtkControl.vtkColorSpectrumMinMaxType
 E 6102.0 member Automatic
 E 6102.1 member Manual
@@ -4932,6 +4935,10 @@ F 10543.7 System.Boolean _binaryResultsFile
 F 10543.8 System.String _abaqusExe
 F 10543.9 System.String _femasterExe
 F 10543.10 System.String _radiossExe
+F 10543.11 System.Boolean _radiossSmp
+F 10543.12 System.Int32 _radiossCount
+F 10543.13 System.Int32 _radiossSource
+F 10543.14 System.Boolean _radiossDoublePrecision
 T 10545 class PrePoMax.UnitSystemSettings
 F 10545.0 #1033 _modelUnitSystemType
 F 10545.1 #1033 _resultsUnitSystemType
@@ -5020,6 +5027,10 @@ T 10561 enum PrePoMax.ThemeEnum
 E 10561.0 member Light
 E 10561.1 member Dark
 E 10561.2 member System
+T 10990 class PrePoMax.Commands.CReloadGeometry
+F 10990.0 System.String _fileName
+F 10990.1 System.String[] _partMap
+F 10990.2 System.String[] _removeParts
 R F 10318.2 PrePoMax.ItemSetData _normalItemSetData
 R F 10398.0 System.Double _conductance
 R F 10398.1 System.Double _pressure
